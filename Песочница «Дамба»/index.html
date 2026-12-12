@@ -1183,6 +1183,97 @@ function softShadow(cv){const b=document.createElement('canvas');b.width=cv.widt
   g.filter='blur(1.1px)';g.drawImage(cv,0,0);g.filter='none';g.globalAlpha=.55;g.drawImage(cv,0,0);return b}
 
 // ---- from the game: screen washes (lines 1532-1558) ----
+// BEGIN engine/canvas2d.js
+// The caller chooses poses and orders the scene. The renderer owns Canvas operations and caches.
+function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
+  // World-space paths follow the camera transform at fill time. Weak keys let unloaded trees go.
+  const contactPaths = new WeakMap();
+  function drawContact(o) {
+    const x = o.x + .5, y = o.y + .5 - objLift(o);
+    let entry = contactPaths.get(o);
+    if (!entry || entry.x !== x || entry.y !== y || entry.mw !== o.mw || entry.type !== o.type) {
+      const rx = treeTypes.has(o.type) ? clamp(o.mw * .12, 4, 9) : clamp(o.mw * .28, 2.5, 8);
+      const path = new Path2D();
+      path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, Math.PI * 2);
+      entry = { x, y, mw: o.mw, type: o.type, path };
+      contactPaths.set(o, entry);
+    }
+    ctx.fill(entry.path);
+  }
+
+  // Lamps have fixed geometry and colour. Keep only the last gradient at the exact current
+  // intensity. Flickering lights replace it, so no rounding or history of old levels is needed.
+  function lampGradient(L, S, fl, tint) {
+    const key = tint ? 'tintGradient' : 'poolGradient';
+    const previous = S[key];
+    if (previous && previous.level === fl) return previous.gradient;
+    const r = tint ? S.r * .85 : S.r, g = L.createRadialGradient(0, 0, 0, 0, 0, r);
+    if (tint) {
+      g.addColorStop(0, `rgba(${S.tint},${.75 * fl})`);
+      g.addColorStop(.5, `rgba(${S.tint},${.35 * fl})`);
+      g.addColorStop(1, `rgba(${S.tint},0)`);
+    } else {
+      const a = S.a * fl;
+      if (S.fall === 'sq') for (const [u, k] of falloff) g.addColorStop(u, `rgba(${S.c},${a * k})`);
+      else { g.addColorStop(0, `rgba(${S.c},${a})`); g.addColorStop(1, `rgba(${S.c},0)`) }
+    }
+    S[key] = { level: fl, gradient: g };
+    return g;
+  }
+  function paintLamp(L, S, fl, tint) {
+    L.save(); L.translate(S.x, S.y); L.scale(1, S.sy || 1);
+    const r = tint ? S.r * .85 : S.r;
+    L.fillStyle = lampGradient(L, S, fl, tint);
+    L.fillRect(-r, -r, r * 2, r * 2);
+    L.restore();
+  }
+
+  function drawVegetation(o, x, y, pose, shear, clipY) {
+    const local = shear || clipY !== undefined;
+    if (local) {
+      ctx.save();
+      if (clipY !== undefined) {
+        ctx.beginPath();
+        ctx.rect(x - 20, clipY, o.mw + 40, o.mh + 20);
+        ctx.clip();
+      }
+      if (shear) {
+        const foot = Math.round(o.y + (o.ky || 0));
+        ctx.transform(1, 0, -shear, 1, shear * foot, 0);
+      }
+    }
+    if (!o.fcv) ctx.drawImage(o.cv, x, y);
+    else {
+      const c = clamp(pose, 0, o.fcv.length - 1), k = Math.floor(c), f = c - k;
+      ctx.drawImage(o.fcv[k], x, y);
+      if (f > .1 && k + 1 < o.fcv.length) {
+        ctx.globalAlpha = Math.min(1, f * 1.1);
+        ctx.drawImage(o.fcv[k + 1], x, y);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (local) ctx.restore();
+  }
+
+  function drawBloom(source, target, scale) {
+    const w = Math.max(8, (source.width * scale) >> 3);
+    const h = Math.max(8, (source.height * scale) >> 3);
+    if (target.width !== w || target.height !== h) {
+      target.width = w;
+      target.height = h;
+    }
+    const bg = target.getContext('2d');
+    bg.imageSmoothingEnabled = true;
+    bg.globalCompositeOperation = 'copy';
+    bg.drawImage(source, 0, 0, w, h);
+    bg.globalCompositeOperation = 'multiply';
+    for (let n = 0; n < 3; n++) bg.drawImage(target, 0, 0);
+  }
+
+  return { drawContact, paintLamp, drawVegetation, drawBloom };
+}
+// END engine/canvas2d.js
+
 const FX={};
 function fxInit(){if(FX.b)return;const mk=(tag,css)=>{const e=document.createElement(tag);e.style.cssText='position:fixed;left:0;top:0;pointer-events:none;'+css;cvs.after(e);return e};
   FX.v=mk('div','opacity:1');FX.w=mk('div','mix-blend-mode:screen;opacity:0');FX.c=mk('div','mix-blend-mode:soft-light;background:rgb(70,96,140);opacity:0');
@@ -1192,116 +1283,11 @@ function fxSize(w,h){fxInit();for(const k of['v','w','c','g','b']){FX[k].style.w
 const fxSet=(k,prop,v)=>{const key=k+prop;if(FX.last[key]===v)return;FX.last[key]=v;FX[k].style[prop]=v};
 const fxOp=(k,a)=>fxSet(k,'opacity',(Math.round(clamp(a,0,1)*200)/200).toString());
 let GFXLOW=false;
-// The world stays on its 2D canvas. Only the small, screen-blended glow layer changes backend.
-function canvasBloom(target) {
-  const bg = target.getContext('2d');
-  return {
-    name: 'canvas2d',
-    draw(source, w, h) {
-      if (target.width !== w || target.height !== h) { target.width = w; target.height = h }
-      bg.imageSmoothingEnabled = true;
-      bg.globalCompositeOperation = 'copy';
-      bg.drawImage(source, 0, 0, w, h);
-      bg.globalCompositeOperation = 'multiply';
-      for (let n = 0; n < 3; n++) bg.drawImage(target, 0, 0);
-    }
-  };
-}
-
-function attachShader(gl, program, type, code) {
-  const shader = gl.createShader(type);
-  try {
-    gl.shaderSource(shader, code);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-    gl.attachShader(program, shader);
-  } finally { gl.deleteShader(shader) }
-}
-
-function webglBloom(target) {
-  const gl = target.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
-  if (!gl) throw Error('WebGL2 unavailable');
-  const program = gl.createProgram(), texture = gl.createTexture();
-  function dispose() {
-    gl.useProgram(null);
-    gl.deleteTexture(texture);
-    gl.deleteProgram(program);
-  }
-  try {
-    attachShader(gl, program, gl.VERTEX_SHADER, `#version 300 es
-      out vec2 uv;
-      void main() {
-        vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-        uv = vec2(p.x, 1.0 - p.y);
-        gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-      }`);
-    attachShader(gl, program, gl.FRAGMENT_SHADER, `#version 300 es
-      precision highp float;
-      in vec2 uv;
-      uniform sampler2D scene;
-      out vec4 glow;
-      void main() {
-        vec3 c = floor(texture(scene, uv).rgb * 255.0 + 0.5);
-        // Match Chromium's opaque 8-bit Canvas multiply, including its rounding at each pass.
-        for (int i = 0; i < 3; i++) c = floor((c * c + 255.0) / 256.0);
-        glow = vec4(c / 255.0, 1.0);
-      }`);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
-    gl.disable(gl.DITHER);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  } catch (error) { dispose(); throw error }
-  let sw = 0, sh = 0;
-  return {
-    name: 'webgl2', dispose,
-    draw(source, w, h) {
-      if (gl.isContextLost()) throw Error('WebGL2 context lost');
-      const resize = target.width !== w || target.height !== h;
-      if (resize) { target.width = w; target.height = h }
-      gl.viewport(0, 0, w, h);
-      const allocate = sw !== source.width || sh !== source.height;
-      if (allocate) {
-        sw = source.width; sh = source.height;
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      } else {
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if ((allocate || resize) && gl.getError() !== gl.NO_ERROR) throw Error('WebGL2 bloom initialization or resize failed');
-    }
-  };
-}
-
-function drawBloom(source, w, h) {
-  if (!FX.bloom && new URLSearchParams(location.search).get('bloom') !== 'webgl2')
-    FX.bloom = canvasBloom(FX.b);
-  if (!FX.bloom || FX.bloom.name === 'webgl2') {
-    try {
-      if (!FX.bloom) FX.bloom = webglBloom(FX.b);
-      FX.bloom.draw(source, w, h);
-      return;
-    } catch (error) {
-      // A canvas cannot switch context types. Keep its layer order and CSS, including opacity.
-      console.warn('Bloom switched to Canvas 2D', error);
-      if (FX.bloom) FX.bloom.dispose();
-      const replacement = FX.b.cloneNode(false);
-      FX.b.replaceWith(replacement);
-      FX.b = replacement;
-      FX.bloom = canvasBloom(replacement);
-    }
-  }
-  FX.bloom.draw(source, w, h);
-}
 function drawPost(){fxInit();const sun=sunAmt(),wm=LT.warm||0,on=!GFXLOW,glow=on&&!BGBUSY&&(LT.dark||0)<.5;
   // (the glow needs a copy of the finished picture, which is costly; in the dark there is little bright to glow)
   if(!glow)fxOp('b',0);
   if(on){if(glow){
-    drawBloom(cvs, Math.max(8, (cvs.width * SC) >> 3), Math.max(8, (cvs.height * SC) >> 3));
+    drawBloom(cvs, FX.b, SC);
     fxOp('b',.16+.24*sun)}
     // warm light, cool shade: a soft-light wash in the colour of the hour
     fxSet('g','background',`rgb(255,${214-26*wm|0},${172-36*wm|0})`);fxOp('g',.1*sun+.04*wm);fxOp('c',sun<.7?.07*(1-sun*.6):0)}
@@ -8667,178 +8653,10 @@ function drawFlecks(cx0, cy0) { const sun = sunAmt() * LT.sunUp; if (sun < .05) 
     const w = WIND.s, ph = .5 + .5 * Math.sin(t * (.6 + 2.2 * w) + ci * 1.7 + cj * 2.3) * Math.min(1, .3 + w * 1.5), dx = Math.round(Math.sin(t * (1 + 2 * w) + ci) * w * 1.5);
     for (const [v, a] of [[0, ph], [1, 1 - ph]]) { const c = fleckChunk(ci, cj, v); if (!c || a < .03) continue; ctx.globalAlpha = a * sun * .9; ctx.drawImage(c, ci * CK + dx, cj * CK) } }
   ctx.restore() }
-// World-space paths follow the camera transform at fill time. Weak keys let unloaded trees go.
-const contactPaths = new WeakMap();
-function drawContact(o) {
-  const x = o.x + .5, y = o.y + .5 - objLift(o);
-  let entry = contactPaths.get(o);
-  if (!entry || entry.x !== x || entry.y !== y || entry.mw !== o.mw || entry.type !== o.type) {
-    const rx = TREES.has(o.type) ? clamp(o.mw * .12, 4, 9) : clamp(o.mw * .28, 2.5, 8);
-    const path = new Path2D();
-    path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, TAU);
-    entry = { x, y, mw: o.mw, type: o.type, path };
-    contactPaths.set(o, entry);
-  }
-  ctx.fill(entry.path);
-}
-// Adjacent generated sprites share one transparent pass. Never reorder across a Canvas draw.
-const forestBatch = new URLSearchParams(location.search).get('forest') === 'webgl2'
-  ? { pending: [], renderer: null, disabled: false } : null;
-
-function forestCandidate(o) {
-  return o && o.kind === 'gen' && !o._figs && !o.sp && !o.ncv && !o.pfr &&
-    !o.inB && !(o.bp && Math.abs(o.bp) > .02);
-}
-
-function createForestRenderer() {
-  const layer = document.createElement('canvas');
-  layer.width = layer.height = 1;
-  const gl = layer.getContext('webgl2', { alpha: true, premultipliedAlpha: true,
-    antialias: false, depth: false, stencil: false });
-  if (!gl) throw Error('WebGL2 unavailable');
-  const size = 2048, limit = 1024, stride = 7;
-  const program = gl.createProgram(), texture = gl.createTexture(), buffer = gl.createBuffer();
-  const data = new Float32Array(limit * stride);
-  let entries, x, y, row, viewport;
-  function reset() {
-    entries = new WeakMap();
-    x = y = row = 0;
-  }
-  function dispose() {
-    gl.useProgram(null);
-    gl.deleteBuffer(buffer);
-    gl.deleteTexture(texture);
-    gl.deleteProgram(program);
-  }
-  try {
-    attachShader(gl, program, gl.VERTEX_SHADER, `#version 300 es
-      layout(location=0) in vec4 rect;
-      layout(location=1) in vec3 sprite;
-      uniform vec2 viewport;
-      out vec2 uv;
-      out float opacity;
-      void main() {
-        vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-        vec2 offset = corner * rect.zw;
-        vec2 p = (rect.xy + offset) / viewport;
-        gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
-        uv = (sprite.xy + offset) / ${size}.0;
-        opacity = sprite.z;
-      }`);
-    attachShader(gl, program, gl.FRAGMENT_SHADER, `#version 300 es
-      precision highp float;
-      in vec2 uv;
-      in float opacity;
-      uniform sampler2D atlas;
-      out vec4 color;
-      void main() { color = texture(atlas, uv) * opacity; }`);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-    gl.useProgram(program);
-    viewport = gl.getUniformLocation(program, 'viewport');
-    gl.disable(gl.DITHER);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-    for (const [index, count, offset] of [[0, 4, 0], [1, 3, 4]]) {
-      gl.enableVertexAttribArray(index);
-      gl.vertexAttribPointer(index, count, gl.FLOAT, false, stride * 4, offset * 4);
-      gl.vertexAttribDivisor(index, 1);
-    }
-    if (gl.getError() !== gl.NO_ERROR) throw Error('Forest atlas initialization failed');
-    reset();
-  } catch (error) { dispose(); throw error }
-
-  // Immutable sprite canvases are the cache keys. Reset only between batches, never
-  // overwrite a rectangle referenced by another instance in the pending draw.
-  function pack(items, cx, cy) {
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i], image = item.image, w = image.width, h = image.height;
-      let slot = entries.get(image);
-      if (!slot) {
-        if (x + w > size) { x = 0; y += row; row = 0 }
-        if (y + h > size) return false;
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, image);
-        slot = { x, y };
-        entries.set(image, slot);
-        x += w;
-        row = Math.max(row, h);
-      }
-      const k = i * stride;
-      data[k] = item.x - cx; data[k + 1] = item.y - cy;
-      data[k + 2] = w; data[k + 3] = h;
-      data[k + 4] = slot.x; data[k + 5] = slot.y; data[k + 6] = item.alpha;
-    }
-    return true;
-  }
-  function draw(items, cx, cy) {
-    if (gl.isContextLost()) throw Error('Forest context lost');
-    if (items.length > limit || items.some(o => o.image.width > size || o.image.height > size)) return false;
-    let left = W, top = H, right = 0, bottom = 0;
-    for (const item of items) {
-      const px = item.x - cx, py = item.y - cy;
-      left = Math.min(left, px); top = Math.min(top, py);
-      right = Math.max(right, px + item.image.width);
-      bottom = Math.max(bottom, py + item.image.height);
-    }
-    left = Math.max(0, left); top = Math.max(0, top);
-    right = Math.min(W, right); bottom = Math.min(H, bottom);
-    const w = right - left, h = bottom - top;
-    if (w <= 0 || h <= 0) return true;
-    if (layer.width !== W || layer.height !== H) {
-      layer.width = W; layer.height = H;
-      gl.viewport(0, 0, W, H);
-      gl.uniform2f(viewport, W, H);
-    }
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(left, H - bottom, w, h);
-    if (!pack(items, cx, cy)) {
-      reset();
-      if (!pack(items, cx, cy)) return false;
-    }
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, items.length * stride);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, items.length);
-    if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw Error('Forest pass failed');
-    ctx.drawImage(layer, left, top, w, h, cx + left, cy + top, w, h);
-    return true;
-  }
-  return { draw, dispose };
-}
-
-function flushForest(batch, cx, cy) {
-  const items = batch.pending;
-  if (!items.length) return;
-  let drawn = false;
-  // Crossing from WebGL to Canvas has a fixed cost. Keep short runs on Canvas.
-  if (items.length >= 24 && !batch.disabled) {
-    try {
-      if (!batch.renderer) batch.renderer = createForestRenderer();
-      drawn = batch.renderer.draw(items, cx, cy);
-    } catch (error) {
-      console.warn('Forest switched to Canvas 2D', error);
-      if (batch.renderer) batch.renderer.dispose();
-      batch.renderer = null;
-      batch.disabled = true;
-    }
-  }
-  // Replay the resolved poses so a failed draw never advances the wind simulation twice.
-  if (!drawn) {
-    for (const item of items) {
-      ctx.globalAlpha = item.alpha;
-      ctx.drawImage(item.image, item.x, item.y);
-    }
-    ctx.globalAlpha = 1;
-  }
-  items.length = 0;
-}
-
+const FALL_SQ = [[0, 1], [.12, .9], [.3, .58], [.5, .3], [.75, .1], [1, 0]];
+const { drawContact, paintLamp, drawVegetation, drawBloom } = createCanvasRenderer({
+  ctx, objLift, treeTypes: TREES, falloff: FALL_SQ, clamp
+});
 function drawWorld() {
   RLB += (deckLift(R.x, R.y) - RLB) * Math.min(1, LASTDT * 14); JOLT.t += LASTDT; RLIFT = RLB + (R.foot ? 0 : joltLift()); worldT(); const cx0 = Math.floor(CAM.x), cy0 = Math.floor(CAM.y), night = LT.dark > .38;
   // the ground
@@ -8874,8 +8692,6 @@ function drawWorld() {
   for (const l of leaves) if (l.state === 0) list.push([l.gy, { leaf: l }]);
   for (const Wr of WIRES) if (Wr.bb[2] > cx0 && Wr.bb[0] < cx0 + W && Wr.bb[3] > cy0 && Wr.bb[1] < cy0 + H) list.push([Wr.key, { wire: Wr }]); list.sort((a, b) => a[0] - b[0]);
   for (const [, o] of list) {
-    const batchable = forestBatch && !forestBatch.disabled && !BGBUSY && !GFXLOW && forestCandidate(o);
-    if (!batchable && forestBatch && forestBatch.pending.length) flushForest(forestBatch, cx0, cy0);
     if (o && o.wire) { drawWire(o.wire); continue }
     if (o && o.cow) { drawCow(o.cow); continue } if (o && o.hen) { drawHen(o.hen); continue } if (o && o.dog) { drawDog(o.dog); continue }
     if (o && o.gull) { drawGull(o.gull); continue }
@@ -8889,14 +8705,7 @@ function drawWorld() {
     if (!o) { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])); const c = STAND.cv || a[R.f] || a.find(Boolean); ctx.drawImage(c, Math.round(R.x) - ROXS, Math.round(R.y - RLIFT) - ROYS); if (R.xf && R.xf.k === 'in') { const X = R.xf; ctx.globalAlpha = 1 - clamp(X.t / .32, 0, 1); ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = c; RF.rx = Math.round(R.x) - ROXS; RF.ry = Math.round(R.y - RLIFT) - ROYS }
       for (const b of INB) if (b.ready && VIS.includes(b)) drawSway(b, Math.round(b.x - b.ax + (b.kx || 0)), Math.round(b.y - b.ay + (b.ky || 0)), Math.round(R.y - RLIFT) - 3); continue }
     const x = Math.round(o.x - o.ax + (o.kx || 0)), y = Math.round(o.y - o.ay + (o.ky || 0) + (o.wob || 0) - objLift(o));
-    if (batchable) {
-      o._dx = x; o._dy = y;
-      if (o.fcv) drawPoses(o.fcv, frameF(o), x, y, forestBatch.pending);
-      else forestBatch.pending.push({ image: o._img = o.cv, x, y, alpha: 1 });
-      continue;
-    }
     if (o.fcv || o.bp && Math.abs(o.bp) > .02) drawSway(o, x, y); else if (o.pfr) { const k = o.p === 'boom' ? gateIdx(o) : o.p === 'wgate' ? wgateIdx(o) : o.p === 'wheel' ? wheelIdx(o) : flapIdx(o), lit = night && o.pfrN[k] && objLit(o) > .5; ctx.drawImage(o._img = lit ? o.pfrN[k] : o.pfr[k], x, y) } else ctx.drawImage(o._img = night && o.ncv ? o.ncv : o.cv, x, y); o._dx = x; o._dy = y; if (o._figs) for (const F of o._figs) figOver(o, F); if (o.sp && o.sp.pour) drawPour(o); if (o.sp && o.sp.wins && LT.dark > .25) drawWins(o, x, y) }
-  if (forestBatch) flushForest(forestBatch, cx0, cy0);
   // the rider behind a crown: his shape shows faintly through it, so he is never lost in the wood
   { const rx = Math.round(R.x) - ROXS, ry = Math.round(R.y) - ROYS; if (VIS.some(o => o.nk && o.y > R.y && R.x > o.x - o.ax && R.x < o.x - o.ax + o.mw && R.y - 10 > o.y - o.ay && R.y - 10 < o.y - o.ay + o.mh && o.mask[Math.round(R.y - 10 - o.y + o.ay) * o.mw + Math.round(R.x - o.x + o.ax)])) {
     if (HF) { ctx.globalAlpha = .42; ctx.drawImage(HF.cv, Math.round(R.x) - HF.ax, Math.round(R.y - RLIFT) - HF.ay); ctx.globalAlpha = 1; GHOSTN++ }
@@ -8906,25 +8715,12 @@ function drawWorld() {
   scrT();
   drawRain();
 }
-function drawPoses(frames, c, x, y, pending) {
-  c = clamp(c, 0, frames.length - 1);
-  const k = Math.floor(c), f = c - k;
-  if (pending) pending.push({ image: frames[k], x, y, alpha: 1 });
-  else ctx.drawImage(frames[k], x, y);
-  if (f > .1 && k + 1 < frames.length) {
-    const alpha = Math.min(1, f * 1.1);
-    if (pending) pending.push({ image: frames[k + 1], x, y, alpha });
-    else { ctx.globalAlpha = alpha; ctx.drawImage(frames[k + 1], x, y); ctx.globalAlpha = 1 }
-  }
-}
 // a swaying thing: its two nearest poses blended by how far between them it is, so it moves smoothly; pushed by the bike, it leans
 // away from it too (further over, and the sprite sheared about its foot). clipY: only what is below that line (the front of a bush
 // the bike is in, drawn again over its wheels)
 function drawSway(o, x, y, clipY) { let c = o.fcv ? frameF(o) : 0, sh = 0; if (o.bp && Math.abs(o.bp) > .02) { c += o.bp * 3.5 * (o.fcv ? o.fcv.length / 8 : 1); sh = o.bp * (SOFT[o.t].sh || .3) }
-  const fy = Math.round(o.y + (o.ky || 0)); if (sh || clipY !== undefined) { ctx.save(); if (clipY !== undefined) { ctx.beginPath(); ctx.rect(x - 20, clipY, o.mw + 40, o.mh + 20); ctx.clip() } if (sh) ctx.transform(1, 0, -sh, 1, sh * fy, 0) }
-  if (!o.fcv) ctx.drawImage(o.cv, x, y);
-  else drawPoses(o.fcv, c, x, y);
-  if (sh || clipY !== undefined) ctx.restore() }
+  drawVegetation(o, x, y, c, sh, clipY);
+}
 // ---- smoke from chimneys, fires burning at night ----
 const SMOKERS = [], FIRES = [], LIGHTS = [];
 function placeLights() { SMOKERS.length = FIRES.length = LIGHTS.length = 0; for (const o of OBJS) { if (o.kind !== 'prefab') continue; const r = pfBuild(o); for (const [x, y] of r.smoke || []) SMOKERS.push([o.x + x, o.y + y]); if (r.fire) { const P2 = p => p ? [o.x + p[0], o.y + p[1]] : null; FIRES.push({ x: o.x + r.fire[0], y: o.y + r.fire[1], size: r.fire[2], raised: r.fire[3], coals: r.fire[4], kind: r.kind, pot: P2(r.pot), potLow: P2(r.potLow), grill: r.grill ? r.grill.map(P2) : null, o, k: FIRES.length, I: 0, sm: 0, flame: 0, coal: 0, grow: 0, dying: 0 }); o.fireI = 0 } for (const L of r.lights || []) LIGHTS.push(Object.assign({}, L, { x: o.x + L.x, y: o.y + L.y, o, dly: h2(Math.round(o.x), Math.round(o.y), 91) * .09 })) } }
@@ -9062,32 +8858,6 @@ function drawSparks() { drawBreath(); for (const p of STEAM) { const u = p.t / p
 const litCv = document.createElement('canvas'), litCtx = litCv.getContext('2d'), beamCv = document.createElement('canvas'), beamCtx = beamCv.getContext('2d');
 function lampSrc() { if (!R.foot) return { x: R.x, y: R.y, yi: R.yi, psi: R.psi }; if (BIKE && BIKE.p === 'riderbike') { const yi = BIKE.params.yi; return { x: BIKE.x, y: BIKE.y, yi, psi: yi * YSTEP * D2R } } return null }
 function rLamp() { const S = lampSrc(); if (!S) return null; const yaw = S.yi * YSTEP, f = rProj(yaw, 22.5, 17), r = rProj(yaw, .95, 13.75); return { f: [S.x - ROXS + f[0], S.y - ROYS + f[1]], r: [S.x - ROXS + r[0], S.y - ROYS + r[1]], psi: S.psi, x: S.x, y: S.y } }
-// Lamps have fixed geometry and colour. Keep only the last gradient at the exact current
-// intensity. Flickering lights replace it, so no rounding or history of old levels is needed.
-function lampGradient(L, S, fl, tint) {
-  const key = tint ? 'tintGradient' : 'poolGradient';
-  const previous = S[key];
-  if (previous && previous.level === fl) return previous.gradient;
-  const r = tint ? S.r * .85 : S.r, g = L.createRadialGradient(0, 0, 0, 0, 0, r);
-  if (tint) {
-    g.addColorStop(0, `rgba(${S.tint},${.75 * fl})`);
-    g.addColorStop(.5, `rgba(${S.tint},${.35 * fl})`);
-    g.addColorStop(1, `rgba(${S.tint},0)`);
-  } else {
-    const a = S.a * fl;
-    if (S.fall === 'sq') for (const [u, k] of FALL_SQ) g.addColorStop(u, `rgba(${S.c},${a * k})`);
-    else { g.addColorStop(0, `rgba(${S.c},${a})`); g.addColorStop(1, `rgba(${S.c},0)`) }
-  }
-  S[key] = { level: fl, gradient: g };
-  return g;
-}
-function paintLamp(L, S, fl, tint) {
-  L.save(); L.translate(S.x, S.y); L.scale(1, S.sy || 1);
-  const r = tint ? S.r * .85 : S.r;
-  L.fillStyle = lampGradient(L, S, fl, tint);
-  L.fillRect(-r, -r, r * 2, r * 2);
-  L.restore();
-}
 // Reuse the same brightness for each lamp's light, tint and glare within a frame.
 const tintLights = [], glareLights = [];
 function drawLight() {
@@ -9188,7 +8958,6 @@ function homeLight(key, allNight) { const { night, hn } = nightKey(), r = mulber
 function objLit(o) { return o.p === 'tent' ? homeLight(o.id, false) : 0 }
 // how strongly a light shines now: street lamps come on one by one at dusk (each photocell its own), a worn one
 // flickers and now and then nearly dies; windows and lanterns with the dusk; fires as they burn
-const FALL_SQ = [[0, 1], [.12, .9], [.3, .58], [.5, .3], [.75, .1], [1, 0]];
 function lightLevel(S, dark) { if (S.k === 'fire') return (.74 + .26 * vn(t * 6 + S.x * .1, S.y * .1, 81)) * (S.o.fireI || 0) * clamp((dark - .05) / .2, 0, 1);
   if (S.win !== undefined) return homeLight(S.o.id + '#' + S.win, S.win === 0);
   if (S.tent) return homeLight(S.o.id, false);
