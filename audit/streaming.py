@@ -157,7 +157,7 @@ def instrument(html):
     return html
 
 
-def measure(browser, ref):
+def measure(browser, ref, simulation=False):
     name = f"{CAMP}/index.html"
     raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
@@ -166,6 +166,9 @@ def measure(browser, ref):
     fixed = early in html.split("const TREE_WSRC =", 1)[0]
     # Previous versions laid out the trail before reading the saved seed.
     html = instrument(html.replace(early, 'let SEED=1234;', 1) if fixed else html)
+    if simulation:
+        from simulation import instrument_simulation, summarize_simulation
+        html = instrument_simulation(html)
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -189,6 +192,8 @@ def measure(browser, ref):
             assert not data[phase]["orphanJobs"] and not data[phase]["staleTreeUsers"], data
         assert data["end"]["regionDrops"] > 0, data
     frames = rows[:-1]
+    if simulation:
+        data["simulation"] = summarize_simulation(frames)
     # The next RAF timestamp includes scheduling delays outside the callback.
     # Record both to avoid attributing every long interval to the game.
     data['visible_fleck_builds'] = sum(r['fleckMisses'] for r in frames)
@@ -214,9 +219,10 @@ def measure(browser, ref):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("refs", nargs="*", default=["WORKTREE"])
+    parser.add_argument("--simulation", action="store_true")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for ref in args.refs:
-            print(json.dumps(measure(browser, ref), ensure_ascii=False), flush=True)
+            print(json.dumps(measure(browser, ref, args.simulation), ensure_ascii=False), flush=True)
         browser.close()

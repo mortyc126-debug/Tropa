@@ -6229,10 +6229,55 @@ const BCLS = {
 };
 const bmix = (a, b, k) => [Math.round(a[0] + (b[0] - a[0]) * k), Math.round(a[1] + (b[1] - a[1]) * k), Math.round(a[2] + (b[2] - a[2]) * k)];
 const bdark = (c, k) => [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)];
-function bpaint(buf, w, h, test, colorAt, thr = .5) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let n = 0; for (const sy of [.17, .5, .83]) for (const sx of [.17, .5, .83]) if (test(x + sx, y + sy)) n++; if (n / 9 >= thr) { const c = colorAt(x + .5, y + .5); if (!c) continue; const i = (y * w + x) * 4; buf[i] = c[0]; buf[i + 1] = c[1]; buf[i + 2] = c[2]; buf[i + 3] = 255 } } }
-const bell = (cx, cy, rx, ry, rot) => { const c = Math.cos(rot), s = Math.sin(rot); return (x, y) => { const dx = x - cx, dy = y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry; return u * u + v * v <= 1 } };
-const bpoly = P => (x, y) => { let ins = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins } return ins };
-const bseg = (x0, y0, x1, y1, wd) => (x, y) => { const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2)), px = x0 + dx * t, py = y0 + dy * t; return Math.hypot(x - px, y - py) <= wd / 2 };
+// Each primitive covers only part of the sprite. Keep all nine coverage samples
+// inside its conservative bounds, including the round ends of thin segments.
+const birdSamples = [.17, .5, .83];
+function bpaint(buf, w, h, test, colorAt, thr = .5) {
+  const [left, top, right, bottom] = test.bounds;
+  const x0 = Math.max(0, Math.floor(left)), x1 = Math.min(w, Math.ceil(right));
+  const y0 = Math.max(0, Math.floor(top)), y1 = Math.min(h, Math.ceil(bottom));
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    let n = 0;
+    for (const sy of birdSamples) for (const sx of birdSamples) if (test(x + sx, y + sy)) n++;
+    if (n / 9 < thr) continue;
+    const c = colorAt(x + .5, y + .5);
+    if (!c) continue;
+    const i = (y * w + x) * 4;
+    buf[i] = c[0]; buf[i+1] = c[1]; buf[i+2] = c[2]; buf[i+3] = 255;
+  }
+}
+function bell(cx, cy, rx, ry, rot) {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const test = (x, y) => {
+    const dx = x - cx, dy = y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry;
+    return u * u + v * v <= 1;
+  };
+  const ex = Math.hypot(rx * c, ry * s), ey = Math.hypot(rx * s, ry * c);
+  test.bounds = [cx - ex, cy - ey, cx + ex, cy + ey];
+  return test;
+}
+function bpoly(points) {
+  const test = (x, y) => {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i], [xj, yj] = points[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  test.bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return test;
+}
+function bseg(x0, y0, x1, y1, wd) {
+  const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, r = wd / 2;
+  const test = (x, y) => {
+    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2));
+    return Math.hypot(x - (x0 + dx * t), y - (y0 + dy * t)) <= r;
+  };
+  test.bounds = [Math.min(x0,x1)-r, Math.min(y0,y1)-r, Math.max(x0,x1)+r, Math.max(y0,y1)+r];
+  return test;
+}
 // kind: { cls, k (size), pal: {crown, face, cheek, throat, bib, back, back2, rump, wing, wing2, wbar, breast, belly, tail, bill, leg, eye, spot, crest}, spots, longtail, tailk, billk }
 // pose: 'stand' | 'hop' | 'peck' | 'swim' | 'dabble' | 'cling' (up a trunk) | 'hammer' (the head thrown back to strike) | 'fup' | 'fmid' | 'fdn' | 'fold'; flip: facing left
 function birdArt(kind, pose, flip) {
