@@ -159,7 +159,8 @@ const LEAF_GLYPHS=[[[1,0],[0,1],[1,1],[2,1],[1,2]],[[0,0],[1,0],[1,1],[2,1]],[[1
 
 // ================= sprite buffers =================
 class Spr{
-  constructor(w,h){this.w=w|0;this.h=h|0;this.d=new Uint8ClampedArray(this.w*this.h*4)}
+  // Worker replies transfer ownership of their pixel buffers.
+  constructor(w,h,pixels){this.w=w|0;this.h=h|0;this.d=pixels ?? new Uint8ClampedArray(this.w*this.h*4)}
   set(x,y,c){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=this.w||y>=this.h)return;const i=(y*this.w+x)*4;this.d[i]=c[0];this.d[i+1]=c[1];this.d[i+2]=c[2];this.d[i+3]=c[3]===undefined?255:c[3]}
   get(x,y){const i=(y*this.w+x)*4;return[this.d[i],this.d[i+1],this.d[i+2],this.d[i+3]]}
   has(x,y){if(x<0||y<0||x>=this.w||y>=this.h)return false;return this.d[(y*this.w+x)*4+3]>0}
@@ -7805,15 +7806,14 @@ const TW = (() => { try { const url = URL.createObjectURL(new Blob([TREE_WSRC], 
 const TWJ = new Map(); let twId = 0;
 function twSend(E, job) { const ws = TW.filter(w => !w.dead); if (!ws.length) return false; const w = ws.reduce((a, b) => a.busy <= b.busy ? a : b), id = ++twId; TWJ.set(id, E); w.busy++;
   const r = mulberry(E.seed + 3), lf = E.nk.lf ? E.nk.lf[0] + (E.nk.lf[1] - E.nk.lf[0]) * r() : undefined; w.postMessage(Object.assign({ id, k: E.nk.k, seed: E.seed, lf, v: E.nk.v, sc: TREE_SC }, job)); return true }
-const sprOf = (w, h, d) => { const s = new Spr(w, h); s.d.set(d); return s };
-function libSetRest(E, w, h, ax, ay, d, leafPts, H, caps) { E.caps = caps || null; const s = sprOf(w, h, d); Object.assign(E, { ax, ay, w, h, cv: s.canvas(), mask: maskOf(s), pix: s.d, leafPts, canopy: Math.round(H * .3), fr: [], fcv: null, asked: false });
+function libSetRest(E, w, h, ax, ay, d, leafPts, H, caps) { E.caps = caps || null; const s = new Spr(w, h, d); Object.assign(E, { ax, ay, w, h, cv: s.canvas(), mask: maskOf(s), pix: s.d, leafPts, canopy: Math.round(H * .3), fr: [], fcv: null, asked: false });
   for (const o of E.users) libUse(o, E) }
 function libUse(o, E) { if (E.caps) o.caps = E.caps.map(([X0, N0, X1, N1, r]) => [o.x + X0 + T3S * N0, o.y - N0, o.x + X1 + T3S * N1, o.y - N1, r]); Object.assign(o, { E, ax: E.ax, ay: E.ay, cv: E.cv, mask: E.mask, mw: E.w, mh: E.h, pix: E.pix, leafPts: E.leafPts, canopy: E.canopy, csv: E.csv, fcv: E.fcv, ready: true }); shadowDirty(o) }
 function libSetFrames(E, F) { E.fcv = F; E.fasked = false; for (const o of E.users) o.fcv = E.fcv; TLIB_ST.frames++ }
 const PC = { tw: 0, twMs: 0, chunk: 0, chunkMs: 0, sh: 0, shMs: 0 };
 function twDone(m) { const t0 = performance.now(); twDone0(m); PC.tw++; PC.twMs += performance.now() - t0 }
 function twDone0(m) { const E = TWJ.get(m.id); TWJ.delete(m.id); if (!E) return;
-  if (m.frames) { if (!E.cv) return; const F = m.frames.map(d => sprOf(E.w, E.h, d).canvas()); libSetFrames(E, F) }
+  if (m.frames) { if (!E.cv) return; const F = m.frames.map(d => new Spr(E.w, E.h, d).canvas()); libSetFrames(E, F) }
   else { libSetRest(E, m.w, m.h, m.ax, m.ay, m.d, m.leafPts, m.H, m.caps); TLIB_ST.rest++ } }
 // here, on the main thread (no workers)
 function libRest(E) { const T = libGrow(E), R0 = renderTree(T, 0), P = Math.ceil(T.H * .13) + 1, w = R0.s.w + 2 * P, h = R0.s.h + 2, d = new Uint8ClampedArray(w * h * 4);
@@ -7941,19 +7941,40 @@ if (!RIDER_SRC.includes('OX=' + ROXS + ',OY=' + ROYS) || !RIDER_SRC.includes('co
 const riderLocal = new Function(RIDER_SRC + 'return riderPixels;')();
 const RSETS = new Map(), RPND = new Set(); const rk = (yi, li) => yi * 3 + li + 1;
 function rStore(yi, li, f, d) { let a = RSETS.get(rk(yi, li)); if (!a) { a = new Array(RIDER_N); a.n = 0; RSETS.set(rk(yi, li), a) } if (a[f]) return;
-  const c = document.createElement('canvas'); c.width = RW; c.height = RH; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d), RW, RH), 0, 0); a[f] = c; a.n++;
-  if (a.n === RIDER_N) { const m = new Uint8Array(RW * RH), dd = c.getContext('2d').getImageData(0, 0, RW, RH).data; for (let i = 0; i < m.length; i++) m[i] = dd[i * 4 + 3] ? 1 : 0; a.mask = m; a.sh = [] } }
+  const sprite = new Spr(RW, RH, d);
+  a[f] = sprite.canvas(); a.n++;
+  if (a.n === RIDER_N) { a.mask = maskOf(sprite); a.sh = [] } }
 const rReady = (yi, li) => { const a = RSETS.get(rk(yi, li)); return !!a && a.n === RIDER_N };
 const RWORK = [];
 try { const url = URL.createObjectURL(new Blob([RIDER_SRC + 'onmessage=e=>{const j=e.data,r=riderPixels(j.f,j.yaw,j.lean,j.steer,j.ps,j.br,j.fs,j.gk,j.gu,j.hr,j.dm||0,j.solo||0);postMessage({yi:j.yi,li:j.li,f:j.f,sk:j.sk,g:j.g,d:r.d},[r.d.buffer])};'], { type: 'text/javascript' }));
   for (let i = 0; i < Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)); i++) { const w = new Worker(url); w.busy = 0; w.onmessage = e => { const m = e.data; w.busy--; if (m.g !== HGEN) return; if (m.sk !== undefined) { stStore(m.sk, m.d); return } RPND.delete(rk(m.yi, m.li) * 32 + m.f); rStore(m.yi, m.li, m.f, m.d) }; w.onerror = () => { const k = RWORK.indexOf(w); if (k >= 0) RWORK.splice(k, 1); RPND.clear(); SPND.clear(); for (const x of RWORK) x.busy = 0 }; RWORK.push(w) } } catch (e) { }
 function rJob(yi, li, f) { const yaw = yi * YSTEP; return { yi, li, f, yaw, lean: li * LEAN_DEG, steer: li * STEER_DEG, hr: HERO.rc, g: HGEN } }
-function rNext() { // the next sprite to make: the present heading and lean; then the upright headings, coarse ones first
-  // (every 45°, then every 15°, then every 5°), nearest the present one first; then the leans the same way
-  if (!RORDER || RORDER.yi !== R.yi || RORDER.li !== R.li) { const cy = R.yi, o = [[cy, R.li], [cy, 0]], seen = new Set(o.map(([y, l]) => rk(y, l)));
-    const ring = li => { for (const st of [9, 3, 1]) for (let d = 0; d <= NY / 2; d++) for (const y of [(cy + d) % NY, (cy - d + NY) % NY]) { if (y % st) continue; const k = rk(y, li); if (!seen.has(k)) { seen.add(k); o.push([y, li]) } } };
-    ring(0); ring(1); ring(-1); RORDER = o; RORDER.yi = R.yi; RORDER.li = R.li }
-  for (const [yi, li] of RORDER) { const a = RSETS.get(rk(yi, li)); if (a && a.n === RIDER_N) continue; for (let k = 0; k < RIDER_N; k++) { const f = (R.f + k) % RIDER_N; if ((!a || !a[f]) && !RPND.has(rk(yi, li) * 32 + f)) return [yi, li, f] } } return null }
+// On foot, warm only upright directions every 15 degrees. Start at the rental
+// heading (south). The full queue resumes as soon as the hero mounts.
+const WALK_POSES = [];
+for (const step of [9, 3]) for (let d = 0; d < NY; d += step) {
+  const yi = (NY / 2 + d) % NY;
+  if (step === 9 || yi % 9) WALK_POSES.push([yi, 0]);
+}
+function rideOrder(yi, li) {
+  const order = [], seen = new Set();
+  function add(y, lean) {
+    const k = rk(y, lean);
+    if (!seen.has(k)) { seen.add(k); order.push([y, lean]) }
+  }
+  add(yi, li); add(yi, 0);
+  for (const lean of [0, 1, -1]) for (const step of [9, 3, 1]) {
+    for (let d = 0; d <= NY / 2; d++) for (const y of [(yi + d) % NY, (yi - d + NY) % NY]) {
+      if (y % step === 0) add(y, lean);
+    }
+  }
+  return order;
+}
+function rNext() {
+  if (!R.foot && (!RORDER || RORDER.yi !== R.yi || RORDER.li !== R.li)) {
+    RORDER = { yi: R.yi, li: R.li, poses: rideOrder(R.yi, R.li) };
+  }
+  for (const [yi, li] of R.foot ? WALK_POSES : RORDER.poses) { const a = RSETS.get(rk(yi, li)); if (a && a.n === RIDER_N) continue; for (let k = 0; k < RIDER_N; k++) { const f = (R.f + k) % RIDER_N; if ((!a || !a[f]) && !RPND.has(rk(yi, li) * 32 + f)) return [yi, li, f] } } return null }
 let RORDER = null;
 function rWarm() { if (RWORK.length) { let busy = RWORK.reduce((a, w) => a + w.busy, 0);
     // (the frames of a foot going down come first)
@@ -8085,8 +8106,8 @@ function stWant(yi, f0) { SQ.length = 0; const L = []; for (let j = 1; j <= ST_N
   for (let j = 1; j <= DM_N; j++) L.push('d' + j); L.push('pb');
   for (const tag of L) { const k = stKey(yi, f0, tag); if (!SPR_ST.has(k) && !SPND.has(k)) SQ.push([k, yi, f0, tag]) } }
 function stWantG(id) { for (let j = 1; j <= ST_G; j++) { const tag = 'g' + id + '_' + j, k = stKey(STAND.yi, STAND.f0, tag); if (!SPR_ST.has(k) && !SPND.has(k) && !SQ.some(q => q[0] === k)) SQ.push([k, STAND.yi, STAND.f0, tag]) } }
-function stStore(k, d) { const c = document.createElement('canvas'); c.width = RW; c.height = RH; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d), RW, RH), 0, 0);
-  const m = new Uint8Array(RW * RH); for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] ? 1 : 0; c.mask = m; c.sh = []; SPND.delete(k); SPR_ST.set(k, c);
+function stStore(k, d) { const sprite = new Spr(RW, RH, d), c = sprite.canvas();
+  c.mask = maskOf(sprite); c.sh = []; SPND.delete(k); SPR_ST.set(k, c);
   if (SPR_ST.size > 1200) { const keep = STAND.yi + '|' + STAND.f0 + '|'; let n = 0; for (const q of SPR_ST.keys()) { if (q.startsWith(keep)) continue; SPR_ST.delete(q); if (++n >= 400) break } } }
 const stGet = j => SPR_ST.get(stKey(STAND.yi, STAND.f0, 't' + j));
 const stGetG = (id, j) => SPR_ST.get(stKey(STAND.yi, STAND.f0, 'g' + id + '_' + j));
@@ -8983,7 +9004,11 @@ function sampleFrameTiming(now, busy) {
 // the check for a slow device waits till this is over
 let BGBUSY = true, bgT = 0;
 // (only the first loading counts: later, riding on into new forest, things are always being grown about the rider)
-function bgCheck() { if (!BGBUSY || t - bgT < .5) return; bgT = t; BGBUSY = TWJ.size > 0 || LIB_NEED.length > 0 || BQ.length > 0 || FBQ.length > 0 || [...RSETS.values()].filter(a => a.n === RIDER_N).length < NY * 3 }
+function riderWarmPending() {
+  if (R.foot) return WALK_POSES.some(([yi]) => !rReady(yi, 0));
+  return [...RSETS.values()].filter(a => a.n === RIDER_N).length < NY * 3;
+}
+function bgCheck() { if (!BGBUSY || !libT || t - bgT < .5) return; bgT = t; BGBUSY = TWJ.size > 0 || LIB_NEED.length > 0 || BQ.length > 0 || FBQ.length > 0 || riderWarmPending() }
 // (LONGLOG: the last long frames, where the rider was and what took the time, for the developer's tools)
 const WHY = {}, FT = {}, LONGLOG = []; let ftT = 0; const ft = k => { const n = performance.now(); FT[k] = (FT[k] || 0) + n - ftT; ftT = n };
 function frame(now) {
