@@ -69,6 +69,64 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     if (local) ctx.restore();
   }
 
+  // Integer world coordinates keep the cable crisp under camera translation.
+  // Overlaps require another paint because these colours are translucent.
+  function pixelLine(points) {
+    const path = new Path2D(), seen = new Set(), repeats = [];
+    for (let i = 2; i < points.length; i += 2) {
+      const x = points[i-2], y = points[i-1];
+      const dx = points[i]-x, dy = points[i+1]-y;
+      const steps = points.length === 4 ? Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))
+        : Math.max(Math.abs(dx), Math.abs(dy));
+      for (let k = i === 2 ? 0 : 1; k <= steps; k++) {
+        const px = Math.round(x + (steps ? dx*k/steps : 0));
+        const py = Math.round(y + (steps ? dy*k/steps : 0));
+        const key = px + ',' + py;
+        if (seen.has(key)) repeats.push(px, py);
+        else { seen.add(key); path.rect(px, py, 1, 1); }
+      }
+    }
+    return {path, repeats};
+  }
+
+  const cables = new WeakMap(), projections = new WeakMap();
+  function lineFor(cache, wire, points) {
+    let entry = cache.get(wire);
+    if (!entry || entry.points.length !== points.length ||
+        points.some((value, i) => value !== entry.points[i])) {
+      entry = {points, ...pixelLine(points)};
+      cache.set(wire, entry);
+    }
+    return entry;
+  }
+
+  function paintLine({path, repeats}) {
+    ctx.fill(path);
+    for (let i = 0; i < repeats.length; i += 2)
+      ctx.fillRect(repeats[i], repeats[i+1], 1, 1);
+  }
+
+  function paintCable(wire, points) {
+    const line = lineFor(cables, wire, points);
+    if (!wire.thin) {
+      ctx.save();
+      ctx.translate(0, 1);
+      ctx.fillStyle = 'rgba(20,20,24,.35)';
+      paintLine(line);
+      ctx.translate(0, -2);
+      ctx.fillStyle = wire.hv ? 'rgba(200,204,210,.4)' : 'rgba(150,150,156,.3)';
+      paintLine(line);
+      ctx.restore();
+    }
+    ctx.fillStyle = wire.thin ? 'rgba(34,32,34,.85)' : wire.hv ? 'rgba(78,80,86,.95)' : 'rgba(22,22,26,.97)';
+    paintLine(line);
+  }
+
+  function paintCableShadow(wire, x0, y0, x1, y1) {
+    if (x0 === x1 && y0 === y1) return;
+    paintLine(lineFor(projections, wire, [x0, y0, x1, y1]));
+  }
+
   function drawBloom(source, target, scale) {
     const w = Math.max(8, (source.width * scale) >> 3);
     const h = Math.max(8, (source.height * scale) >> 3);
@@ -84,5 +142,5 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     for (let n = 0; n < 3; n++) bg.drawImage(target, 0, 0);
   }
 
-  return { drawContact, paintLamp, drawVegetation, drawBloom };
+  return { paintCable, paintCableShadow, drawContact, paintLamp, drawVegetation, drawBloom };
 }

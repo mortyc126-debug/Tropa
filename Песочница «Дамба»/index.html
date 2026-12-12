@@ -1282,6 +1282,64 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     if (local) ctx.restore();
   }
 
+  // Integer world coordinates keep the cable crisp under camera translation.
+  // Overlaps require another paint because these colours are translucent.
+  function pixelLine(points) {
+    const path = new Path2D(), seen = new Set(), repeats = [];
+    for (let i = 2; i < points.length; i += 2) {
+      const x = points[i-2], y = points[i-1];
+      const dx = points[i]-x, dy = points[i+1]-y;
+      const steps = points.length === 4 ? Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))
+        : Math.max(Math.abs(dx), Math.abs(dy));
+      for (let k = i === 2 ? 0 : 1; k <= steps; k++) {
+        const px = Math.round(x + (steps ? dx*k/steps : 0));
+        const py = Math.round(y + (steps ? dy*k/steps : 0));
+        const key = px + ',' + py;
+        if (seen.has(key)) repeats.push(px, py);
+        else { seen.add(key); path.rect(px, py, 1, 1); }
+      }
+    }
+    return {path, repeats};
+  }
+
+  const cables = new WeakMap(), projections = new WeakMap();
+  function lineFor(cache, wire, points) {
+    let entry = cache.get(wire);
+    if (!entry || entry.points.length !== points.length ||
+        points.some((value, i) => value !== entry.points[i])) {
+      entry = {points, ...pixelLine(points)};
+      cache.set(wire, entry);
+    }
+    return entry;
+  }
+
+  function paintLine({path, repeats}) {
+    ctx.fill(path);
+    for (let i = 0; i < repeats.length; i += 2)
+      ctx.fillRect(repeats[i], repeats[i+1], 1, 1);
+  }
+
+  function paintCable(wire, points) {
+    const line = lineFor(cables, wire, points);
+    if (!wire.thin) {
+      ctx.save();
+      ctx.translate(0, 1);
+      ctx.fillStyle = 'rgba(20,20,24,.35)';
+      paintLine(line);
+      ctx.translate(0, -2);
+      ctx.fillStyle = wire.hv ? 'rgba(200,204,210,.4)' : 'rgba(150,150,156,.3)';
+      paintLine(line);
+      ctx.restore();
+    }
+    ctx.fillStyle = wire.thin ? 'rgba(34,32,34,.85)' : wire.hv ? 'rgba(78,80,86,.95)' : 'rgba(22,22,26,.97)';
+    paintLine(line);
+  }
+
+  function paintCableShadow(wire, x0, y0, x1, y1) {
+    if (x0 === x1 && y0 === y1) return;
+    paintLine(lineFor(projections, wire, [x0, y0, x1, y1]));
+  }
+
   function drawBloom(source, target, scale) {
     const w = Math.max(8, (source.width * scale) >> 3);
     const h = Math.max(8, (source.height * scale) >> 3);
@@ -1297,7 +1355,7 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     for (let n = 0; n < 3; n++) bg.drawImage(target, 0, 0);
   }
 
-  return { drawContact, paintLamp, drawVegetation, drawBloom };
+  return { paintCable, paintCableShadow, drawContact, paintLamp, drawVegetation, drawBloom };
 }
 // END engine/canvas2d.js
 
@@ -8905,7 +8963,7 @@ function drawFlecks(cx0, cy0) { const sun = sunAmt() * LT.sunUp; if (sun < .05) 
     for (const [v, a] of [[0, ph], [1, 1 - ph]]) { const c = fleckChunk(ci, cj, v); if (!c || a < .03) continue; ctx.globalAlpha = a * sun * .9; ctx.drawImage(c, ci * CK + dx, cj * CK) } }
   ctx.restore() }
 const FALL_SQ = [[0, 1], [.12, .9], [.3, .58], [.5, .3], [.75, .1], [1, 0]];
-const { drawContact, paintLamp, drawVegetation, drawBloom } = createCanvasRenderer({
+const { paintCable, paintCableShadow, drawContact, paintLamp, drawVegetation, drawBloom } = createCanvasRenderer({
   ctx, objLift, treeTypes: TREES, falloff: FALL_SQ, clamp
 });
 function drawWorld() {
@@ -8993,17 +9051,21 @@ function drawWire(Wr) { const [ax, ay] = Wr.a, [bx, by] = Wr.b, len = Math.hypot
     sway = (WINDX * WIND.s * (.5 + g) * 1.6 + Math.sin(t * 1.3 + Wr.ph) * .35 * (.3 + WIND.s)) * Math.min(1, len / 80);
   // the cable: a dark core, a dull sheen along its top and a soft dark edge under it, so it reads as a cable and not a
   // scratch (the thin drops to the buildings a single dark line)
-  const pts = []; let px = null, py = null;
-  for (let i = 0; i <= n; i++) { const u = i / n, b = 4 * u * (1 - u), x = Math.round(ax + (bx - ax) * u + sway * b), y = Math.round(ay + (by - ay) * u + Wr.sag * b);
-    if (px !== null) { const m = Math.max(Math.abs(x - px), Math.abs(y - py)); for (let k = 1; k <= m; k++) pts.push(Math.round(px + (x - px) * k / m), Math.round(py + (y - py) * k / m)) } else pts.push(x, y); px = x; py = y }
-  if (!Wr.thin) { ctx.fillStyle = 'rgba(20,20,24,.35)'; for (let i = 0; i < pts.length; i += 2) ctx.fillRect(pts[i], pts[i + 1] + 1, 1, 1); ctx.fillStyle = Wr.hv ? 'rgba(200,204,210,.4)' : 'rgba(150,150,156,.3)'; for (let i = 0; i < pts.length; i += 2) ctx.fillRect(pts[i], pts[i + 1] - 1, 1, 1) }
-  ctx.fillStyle = Wr.thin ? 'rgba(34,32,34,.85)' : Wr.hv ? 'rgba(78,80,86,.95)' : 'rgba(22,22,26,.97)'; for (let i = 0; i < pts.length; i += 2) ctx.fillRect(pts[i], pts[i + 1], 1, 1) }
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, b = 4 * u * (1 - u);
+    pts.push(Math.round(ax + (bx - ax) * u + sway * b), Math.round(ay + (by - ay) * u + Wr.sag * b));
+  }
+  paintCable(Wr, pts);
+}
 // the cables' shadows on the ground, thrown by the sun or the moon the way the trees' are
 function drawWireShadows(cx0, cy0) { if (!SHSET.length) return; let v = SHSET[0][0], a = SHSET[0][1]; for (const [vv, aa] of SHSET) if (aa > a) { v = vv; a = aa } const [sx, sy] = SUNV[v];
   ctx.fillStyle = `rgba(10,14,8,${clamp(a * 1.4, 0, .4)})`;
   for (const Wr of WIRES) { const ha = Wr.ga[1] - Wr.a[1], hb = Wr.gb[1] - Wr.b[1], x0 = Wr.ga[0] + sx * ha, y0 = Wr.ga[1] + sy * ha, x1 = Wr.gb[0] + sx * hb, y1 = Wr.gb[1] + sy * hb;
     if (Math.max(x0, x1) < cx0 - 2 || Math.min(x0, x1) > cx0 + W + 2 || Math.max(y0, y1) < cy0 - 2 || Math.min(y0, y1) > cy0 + H + 2) continue;
-    const m = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))); for (let k = 0; k <= m; k++) ctx.fillRect(Math.round(x0 + (x1 - x0) * k / m), Math.round(y0 + (y1 - y0) * k / m), 1, 1) } }
+    paintCableShadow(Wr, x0, y0, x1, y1);
+  }
+}
 function puff(x, y, rad, a, c = '200,200,204') { const g = ctx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2) }
 // ---- smoke: from the lodge's chimney, from burning and smouldering fires. Puffs of it are let go one by one and carried
 // off by the wind as it is now: straight up in still air, bent over and torn apart in a gale, flung about by the gusts;
