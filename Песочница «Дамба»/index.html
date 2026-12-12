@@ -1187,7 +1187,7 @@ const FX={};
 function fxInit(){if(FX.b)return;const mk=(tag,css)=>{const e=document.createElement(tag);e.style.cssText='position:fixed;left:0;top:0;pointer-events:none;'+css;cvs.after(e);return e};
   FX.v=mk('div','opacity:1');FX.w=mk('div','mix-blend-mode:screen;opacity:0');FX.c=mk('div','mix-blend-mode:soft-light;background:rgb(70,96,140);opacity:0');
   FX.g=mk('div','mix-blend-mode:soft-light;opacity:0');FX.b=mk('canvas','mix-blend-mode:screen;image-rendering:auto;opacity:0');
-  FX.bt=document.createElement('canvas');FX.last={}}
+  FX.last={}}
 function fxSize(w,h){fxInit();for(const k of['v','w','c','g','b']){FX[k].style.width=w+'px';FX[k].style.height=h+'px'}FX.cw=w;FX.ch=h;FX.last={}}
 const fxSet=(k,prop,v)=>{const key=k+prop;if(FX.last[key]===v)return;FX.last[key]=v;FX[k].style[prop]=v};
 const fxOp=(k,a)=>fxSet(k,'opacity',(Math.round(clamp(a,0,1)*200)/200).toString());
@@ -1195,11 +1195,13 @@ let GFXLOW=false;
 function drawPost(){fxInit();const sun=sunAmt(),wm=LT.warm||0,on=!GFXLOW,glow=on&&!BGBUSY&&(LT.dark||0)<.5;
   // (the glow needs a copy of the finished picture, which is costly; in the dark there is little bright to glow)
   if(!glow)fxOp('b',0);
-  if(on){if(glow){const cw=cvs.width*SC,ch=cvs.height*SC,bw=Math.max(8,cw>>3),bh=Math.max(8,ch>>3),B=FX.b,T=FX.bt;
-    if(B.width!==bw||B.height!==bh){B.width=T.width=bw;B.height=T.height=bh}
+  if(on){if(glow){const cw=cvs.width*SC,ch=cvs.height*SC,bw=Math.max(8,cw>>3),bh=Math.max(8,ch>>3),B=FX.b;
+    if(B.width!==bw||B.height!==bh){B.width=bw;B.height=bh}
     // (made afresh every frame: a glow kept from the frame before trails the moving picture by a pixel or two)
-    const bg=B.getContext('2d'),tg=T.getContext('2d');bg.imageSmoothingEnabled=true;bg.globalCompositeOperation='copy';bg.drawImage(cvs,0,0,bw,bh);
-    for(let n=0;n<3;n++){tg.globalCompositeOperation='copy';tg.drawImage(B,0,0);bg.globalCompositeOperation='multiply';bg.drawImage(T,0,0)}
+    const bg=B.getContext('2d');bg.imageSmoothingEnabled=true;bg.globalCompositeOperation='copy';bg.drawImage(cvs,0,0,bw,bh);
+    // Canvas snapshots a self-draw before compositing. Three squarings retain the same highlight curve.
+    bg.globalCompositeOperation='multiply';
+    for(let n=0;n<3;n++)bg.drawImage(B,0,0);
     fxOp('b',.16+.24*sun)}
     // warm light, cool shade: a soft-light wash in the colour of the hour
     fxSet('g','background',`rgb(255,${214-26*wm|0},${172-36*wm|0})`);fxOp('g',.1*sun+.04*wm);fxOp('c',sun<.7?.07*(1-sun*.6):0)}
@@ -8565,6 +8567,20 @@ function drawFlecks(cx0, cy0) { const sun = sunAmt() * LT.sunUp; if (sun < .05) 
     const w = WIND.s, ph = .5 + .5 * Math.sin(t * (.6 + 2.2 * w) + ci * 1.7 + cj * 2.3) * Math.min(1, .3 + w * 1.5), dx = Math.round(Math.sin(t * (1 + 2 * w) + ci) * w * 1.5);
     for (const [v, a] of [[0, ph], [1, 1 - ph]]) { const c = fleckChunk(ci, cj, v); if (!c || a < .03) continue; ctx.globalAlpha = a * sun * .9; ctx.drawImage(c, ci * CK + dx, cj * CK) } }
   ctx.restore() }
+// World-space paths follow the camera transform at fill time. Weak keys let unloaded trees go.
+const contactPaths = new WeakMap();
+function drawContact(o) {
+  const x = o.x + .5, y = o.y + .5 - objLift(o);
+  let entry = contactPaths.get(o);
+  if (!entry || entry.x !== x || entry.y !== y || entry.mw !== o.mw || entry.type !== o.type) {
+    const rx = TREES.has(o.type) ? clamp(o.mw * .12, 4, 9) : clamp(o.mw * .28, 2.5, 8);
+    const path = new Path2D();
+    path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, TAU);
+    entry = { x, y, mw: o.mw, type: o.type, path };
+    contactPaths.set(o, entry);
+  }
+  ctx.fill(entry.path);
+}
 function drawWorld() {
   RLB += (deckLift(R.x, R.y) - RLB) * Math.min(1, LASTDT * 14); JOLT.t += LASTDT; RLIFT = RLB + (R.foot ? 0 : joltLift()); worldT(); const cx0 = Math.floor(CAM.x), cy0 = Math.floor(CAM.y), night = LT.dark > .38;
   // the ground
@@ -8584,7 +8600,7 @@ function drawWorld() {
   drawFlecks(cx0, cy0); drawFrost(cx0, cy0); drawRings();
   drawWireShadows(cx0, cy0);
   // soft contact shadows under everything that stands
-  ctx.fillStyle = 'rgba(10,14,8,.2)'; for (const o of VIS) { if (o.flat || o._wk === 3) continue; const tree = TREES.has(o.type), rx = tree ? clamp(o.mw * .12, 4, 9) : clamp(o.mw * .28, 2.5, 8), ry = Math.max(1.6, rx * .42); ctx.beginPath(); ctx.ellipse(o.x + .5, o.y + .5 - objLift(o), rx, ry, 0, 0, TAU); ctx.fill() }
+  ctx.fillStyle = 'rgba(10,14,8,.2)'; for (const o of VIS) { if (o.flat || o._wk === 3) continue; drawContact(o) }
   ctx.beginPath(); ctx.ellipse(R.x + .5, R.y + .5 - RLIFT, R.foot ? 3.6 : 4.8, R.foot ? 1.6 : 2.1, 0, 0, TAU); ctx.fill();
   drawLeaves(true);
   // everything standing, back to front, the rider among them; flat things (decks) first
@@ -8768,7 +8784,36 @@ function drawSparks() { drawBreath(); for (const p of STEAM) { const u = p.t / p
 const litCv = document.createElement('canvas'), litCtx = litCv.getContext('2d'), beamCv = document.createElement('canvas'), beamCtx = beamCv.getContext('2d');
 function lampSrc() { if (!R.foot) return { x: R.x, y: R.y, yi: R.yi, psi: R.psi }; if (BIKE && BIKE.p === 'riderbike') { const yi = BIKE.params.yi; return { x: BIKE.x, y: BIKE.y, yi, psi: yi * YSTEP * D2R } } return null }
 function rLamp() { const S = lampSrc(); if (!S) return null; const yaw = S.yi * YSTEP, f = rProj(yaw, 22.5, 17), r = rProj(yaw, .95, 13.75); return { f: [S.x - ROXS + f[0], S.y - ROYS + f[1]], r: [S.x - ROXS + r[0], S.y - ROYS + r[1]], psi: S.psi, x: S.x, y: S.y } }
+// Lamps have fixed geometry and colour. Keep only the last gradient at the exact current
+// intensity. Flickering lights replace it, so no rounding or history of old levels is needed.
+function lampGradient(L, S, fl, tint) {
+  const key = tint ? 'tintGradient' : 'poolGradient';
+  const previous = S[key];
+  if (previous && previous.level === fl) return previous.gradient;
+  const r = tint ? S.r * .85 : S.r, g = L.createRadialGradient(0, 0, 0, 0, 0, r);
+  if (tint) {
+    g.addColorStop(0, `rgba(${S.tint},${.75 * fl})`);
+    g.addColorStop(.5, `rgba(${S.tint},${.35 * fl})`);
+    g.addColorStop(1, `rgba(${S.tint},0)`);
+  } else {
+    const a = S.a * fl;
+    if (S.fall === 'sq') for (const [u, k] of FALL_SQ) g.addColorStop(u, `rgba(${S.c},${a * k})`);
+    else { g.addColorStop(0, `rgba(${S.c},${a})`); g.addColorStop(1, `rgba(${S.c},0)`) }
+  }
+  S[key] = { level: fl, gradient: g };
+  return g;
+}
+function paintLamp(L, S, fl, tint) {
+  L.save(); L.translate(S.x, S.y); L.scale(1, S.sy || 1);
+  const r = tint ? S.r * .85 : S.r;
+  L.fillStyle = lampGradient(L, S, fl, tint);
+  L.fillRect(-r, -r, r * 2, r * 2);
+  L.restore();
+}
+// Reuse the same brightness for each lamp's light, tint and glare within a frame.
+const tintLights = [], glareLights = [];
 function drawLight() {
+  tintLights.length = glareLights.length = 0;
   const c = clamp(WX.cloud * .75 + WX.fog * .5 + WX.rain * .35, 0, 1), nf = .45 + .55 * LT.day;
   const sun = (1 - WX.cloud) * (1 - WX.fog * .7) * LT.day; scrT(); if (sun > .02) { ctx.fillStyle = `rgba(255,168,84,${.08 * sun})`; ctx.fillRect(0, 0, W, H) }
   const tint = [[40, 46, 60, .24 * WX.cloud * nf], [24, 34, 54, .16 * WX.rain * nf]], useMap = LT.dark > .1 || LT.warm > .05 || LT.lamp * LT.dark > .02 || (LT.white === false && LT.day < .98); LT.useMap = useMap;
@@ -8779,7 +8824,7 @@ function drawLight() {
   L.globalCompositeOperation = 'lighter'; L.setTransform(1, 0, 0, 1, -Math.floor(CAM.x), -Math.floor(CAM.y));
   const dark = LT.dark, lit = LT.lamp * clamp(dark * 1.6, 0, 1);
   // the bike's lamp: a widening beam along the way it points, a spill on the rider, the rear light on the ground
-  const LP = rLamp(); if (lit > .01 && LP) { const lp = LP, [fx, fy] = lp.f, dx = Math.sin(lp.psi), dy = -Math.cos(lp.psi), nx = -dy, ny = dx, Lb = Math.round(Math.min(W, H) * .42) + 30;
+  const LP = lit > .01 ? rLamp() : null; if (LP) { const lp = LP, [fx, fy] = lp.f, dx = Math.sin(lp.psi), dy = -Math.cos(lp.psi), nx = -dy, ny = dx, Lb = Math.round(Math.min(W, H) * .42) + 30;
     // the beam stops at the first solid thing on each of its rays (a wall, a car, a tree's trunk): it lights that
     // thing's face and leaves the ground behind it dark
     const NR = 13, hit = [], HITS = []; for (let i = 0; i < NR; i++) { const l = (i / (NR - 1) * 2 - 1) * 30, ex = dx * Lb + nx * l, ey = dy * Lb + ny * l, len = Math.hypot(ex, ey), ux = ex / len, uy = ey / len; let d = 6;
@@ -8801,17 +8846,25 @@ function drawLight() {
   if (R.foot && dark > .1) { const k = clamp((dark - .1) / .45, 0, 1), g = L.createRadialGradient(R.x, R.y - 5, 0, R.x, R.y - 5, 38); g.addColorStop(0, `rgba(170,182,214,${.3 * k})`); g.addColorStop(.6, `rgba(150,162,196,${.12 * k})`); g.addColorStop(1, 'rgba(150,162,196,0)'); L.fillStyle = g; L.fillRect(R.x - 38, R.y - 43, 76, 76) }
   foxfire(L, dark);
   // windows, lanterns and campfires: lit from dusk
-  const on = clamp((dark - .15) / .25, 0, 1);
-  if (on > 0 || LT.dark > .1) for (const S of LIGHTS) { if (S.x < CAM.x - 90 || S.x > CAM.x + W + 90 || S.y < CAM.y - 90 || S.y > CAM.y + H + 90) continue; const fl = lightLevel(S, dark); if (fl <= 0) continue;
-    L.save(); L.translate(S.x, S.y); L.scale(1, S.sy || 1); const g = L.createRadialGradient(0, 0, 0, 0, 0, S.r), a = S.a * fl;
-    if (S.fall === 'sq') for (const [u, k] of FALL_SQ) g.addColorStop(u, `rgba(${S.c},${a * k})`); else { g.addColorStop(0, `rgba(${S.c},${a})`); g.addColorStop(1, `rgba(${S.c},0)`) }
-    L.fillStyle = g; L.fillRect(-S.r, -S.r, S.r * 2, S.r * 2); L.restore() }
-  // the colour of the light: inside a sodium lamp's pool the cold blue of the night gives way to its orange
-  if (on > 0 || LT.dark > .1) { L.globalCompositeOperation = 'multiply'; for (const S of LIGHTS) { if (!S.tint || S.x < CAM.x - 120 || S.x > CAM.x + W + 120 || S.y < CAM.y - 90 || S.y > CAM.y + H + 90) continue; const fl = lightLevel(S, dark); if (fl <= 0) continue;
-    L.save(); L.translate(S.x, S.y); L.scale(1, S.sy || 1); const r = S.r * .85, g = L.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(${S.tint},${.75 * fl})`); g.addColorStop(.5, `rgba(${S.tint},${.35 * fl})`); g.addColorStop(1, `rgba(${S.tint},0)`); L.fillStyle = g; L.fillRect(-r, -r, r * 2, r * 2); L.restore() } }
+  if (dark > .1) for (const S of LIGHTS) {
+    if (S.y < CAM.y - 90 || S.y > CAM.y + H + 90) continue;
+    const pool = S.x >= CAM.x - 90 && S.x <= CAM.x + W + 90;
+    if (!pool && (!S.tint || S.x < CAM.x - 120 || S.x > CAM.x + W + 120)) continue;
+    const fl = lightLevel(S, dark);
+    if (fl <= 0) continue;
+    if (S.tint) tintLights.push(S, fl);
+    if (S.glare && fl > .01 && S.x >= CAM.x - 40 && S.x <= CAM.x + W + 40 &&
+        S.y >= CAM.y - 40 && S.y <= CAM.y + H + 40) glareLights.push(S, fl);
+    if (pool) paintLamp(L, S, fl, false);
+  }
+  // Apply the warm tint after all additive lights, preserving the original drawing order.
+  if (tintLights.length) {
+    L.globalCompositeOperation = 'multiply';
+    for (let i = 0; i < tintLights.length; i += 2) paintLamp(L, tintLights[i], tintLights[i + 1], true);
+  }
   scrT(); ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(litCv, 0, 0); ctx.restore();
   // the lamps themselves, seen in the dark: the bulb, the red tail light
-  if (lit > .01 && rLamp()) { worldT(); const lp = rLamp(); ctx.fillStyle = `rgba(255,244,214,${.9 * lit})`; ctx.fillRect(Math.round(lp.f[0]) - 1, Math.round(lp.f[1]), 2, 1); const p = .55 + .45 * Math.sin(t * 5.2); ctx.fillStyle = `rgba(255,70,50,${(.5 + .4 * p) * lit})`; ctx.fillRect(Math.round(lp.r[0]) - 1, Math.round(lp.r[1]), 2, 1) } }
+  if (LP) { worldT(); const lp = LP; ctx.fillStyle = `rgba(255,244,214,${.9 * lit})`; ctx.fillRect(Math.round(lp.f[0]) - 1, Math.round(lp.f[1]), 2, 1); const p = .55 + .45 * Math.sin(t * 5.2); ctx.fillStyle = `rgba(255,70,50,${(.5 + .4 * p) * lit})`; ctx.fillRect(Math.round(lp.r[0]) - 1, Math.round(lp.r[1]), 2, 1) } }
 // ---- fog: two drifting textures over everything, thinner toward the bottom of the screen ----
 let FOGG = null;
 // Band boundaries and fade weights depend on viewport height alone.
@@ -8865,7 +8918,8 @@ function lightLevel(S, dark) { if (S.k === 'fire') return (.74 + .26 * vn(t * 6 
   return clamp((dark - .15) / .25, 0, 1) }
 // the glare round a lamp's head: seen through the dark air, wider in fog and drizzle
 function drawGlare() { if (LT.dark < .12) return; worldT(); ctx.save(); ctx.globalCompositeOperation = 'lighter'; const haze = clamp(WX.fog * 1.2 + WX.rain * .5, 0, 1);
-  for (const S of LIGHTS) { if (!S.glare || S.x < CAM.x - 40 || S.x > CAM.x + W + 40 || S.y < CAM.y - 40 || S.y > CAM.y + H + 40) continue; const v = lightLevel(S, LT.dark); if (v <= .01) continue;
+  for (let i = 0; i < glareLights.length; i += 2) {
+    const S = glareLights[i], v = glareLights[i + 1];
     const r = 6 + 14 * haze, g = ctx.createRadialGradient(S.x, S.y, 0, S.x, S.y, r); g.addColorStop(0, `rgba(255,206,140,${.5 * v})`); g.addColorStop(.35, `rgba(255,170,90,${(.16 + .14 * haze) * v})`); g.addColorStop(1, 'rgba(255,160,80,0)'); ctx.fillStyle = g; ctx.fillRect(S.x - r, S.y - r, r * 2, r * 2);
     if (haze > .15) { const h = 50 * haze, gg = ctx.createLinearGradient(S.x, S.y, S.x, S.y + h); gg.addColorStop(0, `rgba(255,180,100,${.12 * haze * v})`); gg.addColorStop(1, 'rgba(255,180,100,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(S.x - 2, S.y); ctx.lineTo(S.x + 2, S.y); ctx.lineTo(S.x + 16, S.y + h); ctx.lineTo(S.x - 16, S.y + h); ctx.closePath(); ctx.fill() } }
   ctx.restore() }

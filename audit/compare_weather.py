@@ -11,9 +11,9 @@ from bench import CAMP, ROOT, URL, summarize
 from check_atmosphere import with_reference
 
 
-def compare(browser):
+def compare(browser, reference=with_reference, modes=None, verify=None):
     content = (ROOT / CAMP / 'index.html').read_bytes()
-    html = with_reference(instrument(content.decode()))
+    html = reference(instrument(content.decode()))
     page = browser.new_page(viewport={'width': 1280, 'height': 720})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -24,7 +24,7 @@ def compare(browser):
     page.goto(URL)
     page.wait_for_function('window.fxReady', timeout=120000)
     page.wait_for_timeout(3000)
-    modes = ['original', 'rain', 'updated', 'fog', 'original', 'fog', 'updated', 'rain', 'original']
+    modes = modes or ['original', 'rain', 'updated', 'fog', 'original', 'fog', 'updated', 'rain', 'original']
     for mode in modes:
         page.evaluate("s => {window.fxRows = null; useVersion(s)}", mode)
         page.wait_for_timeout(450)
@@ -38,6 +38,8 @@ def compare(browser):
                               chromium=browser.version,
                               callback_mean_ms=round(mean(r['cost'] for r in rows[:-1]), 2),
                               **data), ensure_ascii=False), flush=True)
+    if verify:
+        verify(page)
     page.close()
 
 
