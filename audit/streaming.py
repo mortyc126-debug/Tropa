@@ -14,8 +14,13 @@ let route = null, hits = 0, blocking = 0, syncShadows = 0;
 let scans = 0, examined = 0, builds = 0, regionDrops = 0;
 function inventory() {
   const active = new Set(OBJS);
+  const missing = {};
+  for (const o of OBJS) if (!o.ready) {
+    const type = o.t || o.p;
+    missing[type] = (missing[type] || 0) + 1;
+  }
   const trees = [...TLIB.values()];
-  return {scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
+  return {missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
     staleTreeUsers:trees.reduce((s,e)=>s+e.users.filter(o=>!active.has(o)).length,0),
     unusedTrees:trees.filter(e=>!e.users.length).length,
     unusedPoses:trees.filter(e=>!e.users.length && e.fcv).length,
@@ -51,9 +56,11 @@ function frame(now) {
   hits = blocking = syncShadows = 0;
   if (route) {
     const n = route.rows.length;
-    R.x = route.x + 2 * Math.min(n,1536-n);
-    R.psi = n < 768 ? Math.PI/2 : -Math.PI/2;
-    R.v = 60;
+    if (route.end) { R.v = 0; } else {
+      R.x = route.x + 2 * Math.min(n,1536-n);
+      R.psi = n < 768 ? Math.PI/2 : -Math.PI/2;
+      R.v = 60;
+    }
   }
 """
 FINISH = """
@@ -63,16 +70,32 @@ FINISH = """
     window.firstFrame = true;
   }
   if (route) {
-    route.rows.push({now, cost:performance.now()-started, sections:{...FT},
-      x:R.x, y:R.y, low:GFXLOW, busy:BGBUSY, hits, blocking, syncShadows});
-    if (route.rows.length === 769) route.turn = inventory();
-    if (route.rows.length === 1537) {
-      route.end = inventory();
-      route.sync_ms = Math.round(PC.shMs - route.before);
-      delete route.before;
-      route.shadow_pixels = compareShadows();
-      window.result = route;
-      return;
+    if (route.end) {
+      route.drain_frames++;
+      const i=Math.floor(R.x/RG), j=Math.floor(R.y/RG);
+      let loaded=true;
+      for(let y=j-2;y<=j+2;y++) for(let x=i-2;x<=i+2;x++)
+        if (!REGIONS.has(lkey(x,y))) loaded=false;
+      if (loaded && !BQ.length && OBJS.every(o=>o.ready)) {
+        route.drain_ms = Math.round(performance.now()-route.stopped);
+        delete route.stopped;
+        route.settled = inventory();
+        window.result = route;
+        return;
+      }
+      if (route.drain_frames > 900) throw Error('Objects still pending '+JSON.stringify(inventory()));
+    } else {
+      route.rows.push({now, cost:performance.now()-started, sections:{...FT},
+        x:R.x, y:R.y, low:GFXLOW, busy:BGBUSY, hits, blocking, syncShadows});
+      if (route.rows.length === 769) route.turn = inventory();
+      if (route.rows.length === 1537) {
+        route.end = inventory();
+        route.sync_ms = Math.round(PC.shMs - route.before);
+        delete route.before;
+        route.shadow_pixels = compareShadows();
+        route.stopped = performance.now();
+        route.drain_frames = 0;
+      }
     }
   } else if (!BGBUSY) route = {rows:[], x:R.x, start:inventory(), before:PC.shMs};
 """
@@ -92,6 +115,9 @@ def instrument(html):
         if html.count(marker) != 1:
             raise ValueError(marker)
         html = html.replace(marker, repl)
+    # Align region updates with the replay clock, independent of startup duration.
+    html = html.replace('regionStream.update(x, y, t, force)',
+                        'regionStream.update(x, y, route ? 1000 + (route.rows.length + (route.drain_frames || 0))/30 : t, force)')
     if 'function buildQueue() {' in html:
         scan = ('function buildQueue() {', 'scans++; examined+=OBJS.length;')
     else:
@@ -113,9 +139,9 @@ def measure(browser, ref):
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
     html = raw.decode()
     early = 'let SEED=(Math.random()*1e9)|0;'
-    fixed = early in html
+    fixed = early in html.split("const TREE_WSRC =", 1)[0]
     # Previous versions laid out the trail before reading the saved seed.
-    html = instrument(html.replace(early, 'let SEED=1234;', 1))
+    html = instrument(html.replace(early, 'let SEED=1234;', 1) if fixed else html)
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))

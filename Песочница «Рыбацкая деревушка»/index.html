@@ -179,9 +179,19 @@ class Spr{
       if(y>0&&src[i-row+3]){f=dark;j=i-row}else if(x>0&&src[i-1]){f=dark;j=i-4}else if(y<h-1&&src[i+row+3]){f=lit;j=i+row}else if(x<w-1&&src[i+7]){f=lit;j=i+4}else continue;
       if(!(f>0))continue;d[i]=src[j]*f;d[i+1]=src[j+1]*f;d[i+2]=src[j+2]*f*1.08;d[i+3]=255}}
   bbox(){let x0=this.w,y0=this.h,x1=-1,y1=-1;for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++)if(this.d[(y*this.w+x)*4+3]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return[x0,y0,x1,y1]}
-  cropTo(x0,y0,x1,y1){const n=new Spr(x1-x0+1,y1-y0+1);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if(x<0||y<0||x>=this.w||y>=this.h)continue;const i=(y*this.w+x)*4,j=((y-y0)*n.w+(x-x0))*4;for(let c=0;c<4;c++)n.d[j+c]=this.d[i+c]}return n}
-  crop(){let x0=this.w,y0=this.h,x1=-1,y1=-1;for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++)if(this.d[(y*this.w+x)*4+3]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
-    if(x1<0)return{s:this,dx:0,dy:0};const n=new Spr(x1-x0+1,y1-y0+1);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=(y*this.w+x)*4,j=((y-y0)*n.w+(x-x0))*4;for(let c=0;c<4;c++)n.d[j+c]=this.d[i+c]}return{s:n,dx:x0,dy:y0}}
+  cropTo(x0,y0,x1,y1){
+    const n=new Spr(x1-x0+1,y1-y0+1), left=Math.max(0,x0), right=Math.min(this.w,x1+1);
+    if(right<=left)return n;
+    for(let y=Math.max(0,y0);y<=Math.min(y1,this.h-1);y++){
+      const i=(y*this.w+left)*4;
+      n.d.set(this.d.subarray(i,i+(right-left)*4),((y-y0)*n.w+left-x0)*4);
+    }
+    return n
+  }
+  crop(){
+    const [x0,y0,x1,y1]=this.bbox();
+    return x1<0?{s:this,dx:0,dy:0}:{s:this.cropTo(x0,y0,x1,y1),dx:x0,dy:y0}
+  }
   canvas(){const c=document.createElement('canvas');c.width=this.w;c.height=this.h;c.getContext('2d').putImageData(new ImageData(this.d,this.w,this.h),0,0);return c}
 }
 class Tone{ // shading field: value per pixel, owner id per pixel
@@ -266,16 +276,29 @@ function swayOffsets(cs,k){if(!cs.offs){const n=cs.clumps.length,seen=new Set(),
       for(let tries=0;seen.has(o.join());tries++){const j=order[(f+tries)%Math.max(1,Math.ceil(n*.6))];o[j][(tries>>1)%2]+=(f+tries)%2?1:-1;if(tries>40)break}
       seen.add(o.join());all.push(o)}cs.offs=all}
   return cs.offs[k]}
-function sprDiff(a,b){let d=0;for(let i=3;i<a.d.length;i+=4)if(a.d[i]!==b.d[i]||a.d[i-3]!==b.d[i-3]||a.d[i-2]!==b.d[i-2])d++;return d}
+// Keep the original alpha/red/green comparison and stop once the pose qualifies.
+function distinctPose(s,prev,need){
+  const a=s.d;
+  for(const p of prev){
+    const b=p.d;
+    let count=0;
+    for(let i=3;i<a.length;i+=4){
+      if(a[i]===b[i] && a[i-3]===b[i-3] && a[i-2]===b[i-2])continue;
+      if(++count>=need)break;
+    }
+    if(count<need)return false;
+  }
+  return true
+}
 // A pose may still come out looking like an earlier one when the clump that moved is hidden behind others;
 // then the next visible top clump is nudged a pixel and the pose drawn again, until it is a new picture.
 function uniqueCrownFrame(cs,k,prev){let s=crownFrame(cs,k);const need=6;
   const order=cs.clumps.map((c,i)=>i).sort((a,b)=>cs.clumps[a].y-cs.clumps[b].y);
-  for(let t=0;t<8;t++){let worst=1e9;for(const p of prev)worst=Math.min(worst,sprDiff(s,p));if(worst>=need)break;
+  for(let t=0;t<8;t++){if(distinctPose(s,prev,need))break;
     const j=order[t%Math.min(order.length,3)];cs.offs[k][j][t&2?1:0]+=(k+t)%2?1:-1;s=crownFrame(cs,k)}
   return s}
 function uniquePlantFrame(c,k,prev){let s;for(let t=0;t<5;t++){s=MAKERS[c.type](mulberry(c.seed),c.seed,c.hint,swayU(k)+(t?(t%2?1:-1)*.07*Math.ceil(t/2):0),k+t*3).s;
-    let worst=1e9;for(const p of prev)worst=Math.min(worst,sprDiff(s,p));if(worst>=4)break}return s}
+    if(distinctPose(s,prev,4))break}return s}
 function crownFrame(cs,k){const s=new Spr(cs.base.w,cs.base.h);s.d.set(cs.base.d);
   const offs=swayOffsets(cs,k),tb=composeCrown(cs.layers,offs,s.w,s.h,cs.clipY);
   if(cs.tints)paintOwn(tb,s,cs);else tb.paint(s,cs.pal);if(cs.rows)shadeUnderCrown(s,tb,cs.rows);
@@ -8101,7 +8124,7 @@ function stage2(o) { // one step; true when the thing is finished
   let cr; if (g.frames) { let b = [1e9, 1e9, -1, -1]; for (const f of g.frames) { const q = f.bbox(); if (q[2] < 0) continue; b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] }
     g.frames = g.frames.map(f => f.cropTo(b[0], b[1], b[2], b[3])); cr = { s: g.frames[REST], dx: b[0], dy: b[1] } } else cr = g.s.crop();
   o.ax = g.ax - cr.dx; o.ay = g.ay - cr.dy; const s = cr.s; if (MOSSY.has(o.t)) mossTrunk(o, g.frames || [s]); if (RIMT.has(o.t)) { if (g.frames) g.frames.forEach(rimSpr); else rimSpr(s) }
-  o.cv = s.canvas(); o.fcv = g.frames ? g.frames.map(f => f.canvas()) : null; o.mask = maskOf(s); o.mw = s.w; o.mh = s.h;
+  o.fcv = g.frames ? g.frames.map(f => f.canvas()) : null; o.cv = o.fcv ? o.fcv[REST] : s.canvas(); o.mask = maskOf(s); o.mw = s.w; o.mh = s.h;
   if (g.tb) { const a = []; for (let y = 0; y < g.tb.h; y++) for (let x = 0; x < g.tb.w; x++) { const v = g.tb.v[y * g.tb.w + x]; if (v === v) a.push([x - cr.dx, y - cr.dy]) } const r = mulberry(o.seed + 5); o.leafPts = []; for (let i = 0; i < Math.min(160, a.length); i++) o.leafPts.push(a[Math.floor(r() * a.length)]) }
   else if (g.leafPts && g.leafPts.length) o.leafPts = g.leafPts.map(p => [p[0] - cr.dx, p[1] - cr.dy]);
   if (FOOTFROM.has(o.t)) footFromMask(o);
