@@ -1477,8 +1477,6 @@ function drip(){const h=SND.hits;if(!h||!h.length)return;const o=h[Math.floor(Ma
 function buildFog(){const fh=240,px=Math.max(3,Math.round(W*.025)),py=Math.round(fh*.03),s=new Spr(W,fh);
   for(let y=0;y<fh;y++)for(let x=0;x<W;x++){const n=fbmP(x/W*px,y/fh*py,SEED+60,px,py),a=clamp((n-.36)*2.2,0,1);if(a>0)s.set(x,y,[214,216,218,Math.round(a*a*(3-2*a)*220)])}
   fogTex=s.canvas()}
-const fogLayer=document.createElement('canvas'),fctx=fogLayer.getContext('2d');
-
 
 // ---- from the game: gusts (lines 1909-1909) ----
 const gustNow=()=>clamp(.55+.45*Math.sin(t*.66+Math.sin(t*.21)*1.6)*(.6+.8*vn(t*.05,4,31))-.15,0,1);
@@ -8414,11 +8412,35 @@ function drawRain() { if (!drops.length && !splashes.length) return; const r = W
   if (r > .4) { const k = (r - .4) / .6, sl = RAINSL * H; for (let i = 0; i < 3; i++) { const wdt = 70 + 50 * h2(i, 1, 404), sp = 18 + RAINW * .8 + 10 * i, x = ((t * sp + i * (W + 260) / 3) % (W + 260)) - 130, a = (.035 + .03 * Math.sin(t * .4 + i * 2)) * k;
     const g = ctx.createLinearGradient(x, 0, x + wdt, 0); g.addColorStop(0, 'rgba(196,206,218,0)'); g.addColorStop(.5, `rgba(196,206,218,${a.toFixed(3)})`); g.addColorStop(1, 'rgba(196,206,218,0)'); ctx.fillStyle = g;
     ctx.beginPath(); ctx.moveTo(x - sl, 0); ctx.lineTo(x + wdt - sl, 0); ctx.lineTo(x + wdt, H); ctx.lineTo(x, H); ctx.closePath(); ctx.fill() } }
-  // the streaks, far to near: the tail faint, the head brighter
-  // (pixel by pixel, crisp like everything else: the tail a fainter grey-blue, the last two pixels at the head brighter)
-  for (let l = 0; l < 3; l++) { const len = Math.round([3, 5, 8][l] * inten), al = [.3, .45, .62][l];
-    ctx.fillStyle = `rgba(170,188,212,${(al * .6).toFixed(3)})`; for (const d of drops) if (d.l === l) for (let i = 2; i <= len; i++) ctx.fillRect(Math.round(d.x - RAINSL * i), Math.round(d.y) - i, 1, 1);
-    ctx.fillStyle = `rgba(214,226,240,${al.toFixed(3)})`; for (const d of drops) if (d.l === l) { ctx.fillRect(Math.round(d.x), Math.round(d.y), 1, 1); ctx.fillRect(Math.round(d.x - RAINSL), Math.round(d.y) - 1, 1, 1) } }
+  // Keep the layer order and overlap of individual drops, but draw adjacent
+  // pixels in the same column as one rectangle. All coordinates are integers.
+  for (let l = 0; l < 3; l++) {
+    const len = Math.round([3, 5, 8][l] * inten);
+    const al = [.3, .45, .62][l];
+    ctx.fillStyle = `rgba(170,188,212,${(al * .6).toFixed(3)})`;
+    if (len >= 2) for (const d of drops) {
+      if (d.l !== l) continue;
+      const y = Math.round(d.y);
+      if (y < 2 || y - len >= H) continue;
+      let bottom = 2, x = Math.round(d.x - RAINSL * 2);
+      for (let i = 3; i <= len; i++) {
+        const col = Math.round(d.x - RAINSL * i);
+        if (x === col) continue;
+        if (x >= 0 && x < W) ctx.fillRect(x, y - i + 1, 1, i - bottom);
+        x = col; bottom = i;
+      }
+      if (x >= 0 && x < W) ctx.fillRect(x, y - len, 1, len - bottom + 1);
+    }
+    ctx.fillStyle = `rgba(214,226,240,${al.toFixed(3)})`;
+    for (const d of drops) {
+      if (d.l !== l) continue;
+      const y = Math.round(d.y);
+      if (y < 0 || y > H) continue;
+      const x = Math.round(d.x), tip = Math.round(d.x - RAINSL);
+      if (x === tip) ctx.fillRect(x, y - 1, 1, 2);
+      else { ctx.fillRect(x, y, 1, 1); ctx.fillRect(tip, y - 1, 1, 1) }
+    }
+  }
   // the splashes: a flat spot as the drop hits, then two droplets thrown out and falling back
   for (const s of splashes) { const x = Math.round(s.x), y = Math.round(s.y), u = s.t / .26, a = (s.b === 2 ? .85 : .6) * (1 - u * .8);
     ctx.fillStyle = `rgba(214,226,238,${a.toFixed(2)})`; if (s.t < .05) { ctx.fillRect(x - 1, y, 3, 1); continue }
@@ -8740,13 +8762,39 @@ function drawLight() {
   if (lit > .01 && rLamp()) { worldT(); const lp = rLamp(); ctx.fillStyle = `rgba(255,244,214,${.9 * lit})`; ctx.fillRect(Math.round(lp.f[0]) - 1, Math.round(lp.f[1]), 2, 1); const p = .55 + .45 * Math.sin(t * 5.2); ctx.fillStyle = `rgba(255,70,50,${(.5 + .4 * p) * lit})`; ctx.fillRect(Math.round(lp.r[0]) - 1, Math.round(lp.r[1]), 2, 1) } }
 // ---- fog: two drifting textures over everything, thinner toward the bottom of the screen ----
 let FOGG = null;
-function drawFog() { if (WX.fog < .03) return; scrT(); if (!fogTex || fogTex.width !== W) buildFog(); const fh = fogTex.height, f = WX.fog * .85, NB = 16, bands = [];
-  for (let i = 0; i < NB; i++) { const m = (i + .5) / NB, u = clamp((m - .25) / .75, 0, 1); bands.push([i / NB, (i + 1) / NB, 1 - .66 * u * u * (3 - 2 * u)]) }
-  const layer = (off, dx, a) => { const oy = ((off % fh) + fh) % fh, ox = ((dx % W) + W) % W; for (const [b0, b1, ba] of bands) { ctx.globalAlpha = f * a * ba; const ya = Math.floor(H * b0), yb = Math.floor(H * b1);
-    for (let y = ya; y < yb;) { const sy = (y + oy) % fh, h = Math.min(yb - y, fh - sy); ctx.drawImage(fogTex, 0, sy, W - ox, h, ox, y, W - ox, h); if (ox > 0) ctx.drawImage(fogTex, W - ox, sy, ox, h, 0, y, ox, h); y += h } } };
-  layer(Math.floor(CAM.y * .92 + FOGY), Math.floor(FOGX) - Math.floor(CAM.x), 1); layer(Math.floor(CAM.y * 1.15 + 90 + FOGY * 1.4), Math.floor(FOGX * 1.4 + W / 2) - Math.floor(CAM.x), .7);
+// Band boundaries and fade weights depend on viewport height alone.
+let fogBands = [], fogHeight = 0;
+function drawFog() {
+  if (WX.fog < .03) return;
+  scrT();
+  if (!fogTex || fogTex.width !== W) buildFog();
+  if (fogHeight !== H) {
+    fogHeight = H;
+    fogBands = [];
+    for (let i = 0; i < 16; i++) {
+      const u = clamp(((i + .5) / 16 - .25) / .75, 0, 1);
+      const alpha = 1 - .66 * u * u * (3 - 2 * u);
+      const top = Math.floor(H * i / 16), end = Math.floor(H * (i + 1) / 16);
+      fogBands.push({ top, end, alpha });
+    }
+  }
+  drawFogLayer(Math.floor(CAM.y * .92 + FOGY), Math.floor(FOGX) - Math.floor(CAM.x), 1);
+  drawFogLayer(Math.floor(CAM.y * 1.15 + 90 + FOGY * 1.4), Math.floor(FOGX * 1.4 + W / 2) - Math.floor(CAM.x), .7);
   if (!FOGG || FOGG.h !== H) { FOGG = ctx.createLinearGradient(0, 0, 0, H); FOGG.addColorStop(0, 'rgba(206,210,214,.62)'); FOGG.addColorStop(.7, 'rgba(206,210,214,.22)'); FOGG.addColorStop(1, 'rgba(206,210,214,.12)'); FOGG.h = H }
   ctx.globalAlpha = WX.fog; ctx.fillStyle = FOGG; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
+function drawFogLayer(off, dx, opacity) {
+  const fh = fogTex.height, oy = ((off % fh) + fh) % fh, ox = ((dx % W) + W) % W;
+  const alpha = WX.fog * .85 * opacity;
+  for (const band of fogBands) {
+    ctx.globalAlpha = alpha * band.alpha;
+    for (let y = band.top; y < band.end;) {
+      const sy = (y + oy) % fh, h = Math.min(band.end - y, fh - sy);
+      ctx.drawImage(fogTex, 0, sy, W - ox, h, ox, y, W - ox, h);
+      if (ox > 0) ctx.drawImage(fogTex, W - ox, sy, ox, h, 0, y, ox, h);
+      y += h;
+    }
+  }
+}
 // ---- the lamp's glow in murky air ----
 // ---- the lights people switch on and off: a window, a lantern in a tent. Each draws its night afresh like the fires: whether
 // it is lit at all, when after dusk it goes on, when it goes off (the reception window keeps burning all night) ----
