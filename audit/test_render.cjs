@@ -15,7 +15,7 @@ const {drawContact, paths, lampGradient} = new Function(`
   const objLift = o => o.lift, TAU = Math.PI*2, TREES = new Set(['pine']);
   const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
   class Path2D { ellipse(...args) { this.args = args; } }
-  ${section('const contactPaths =', 'function drawWorld()')}
+  ${section('const contactPaths =', '// Adjacent generated sprites')}
   ${section('const FALL_SQ =', 'function lightLevel(')}
   ${section('function lampGradient(', 'function paintLamp(')}
   return {drawContact, paths, lampGradient};
