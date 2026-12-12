@@ -1190,16 +1190,115 @@ function fxSize(w,h){fxInit();for(const k of['v','w','c','g','b']){FX[k].style.w
 const fxSet=(k,prop,v)=>{const key=k+prop;if(FX.last[key]===v)return;FX.last[key]=v;FX[k].style[prop]=v};
 const fxOp=(k,a)=>fxSet(k,'opacity',(Math.round(clamp(a,0,1)*200)/200).toString());
 let GFXLOW=false;
+// The world stays on its 2D canvas. Only the small, screen-blended glow layer changes backend.
+function canvasBloom(target) {
+  const bg = target.getContext('2d');
+  return {
+    name: 'canvas2d',
+    draw(source, w, h) {
+      if (target.width !== w || target.height !== h) { target.width = w; target.height = h }
+      bg.imageSmoothingEnabled = true;
+      bg.globalCompositeOperation = 'copy';
+      bg.drawImage(source, 0, 0, w, h);
+      bg.globalCompositeOperation = 'multiply';
+      for (let n = 0; n < 3; n++) bg.drawImage(target, 0, 0);
+    }
+  };
+}
+
+function webglBloom(target) {
+  const gl = target.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+  if (!gl) throw Error('WebGL2 unavailable');
+  const program = gl.createProgram(), texture = gl.createTexture();
+  function dispose() {
+    gl.useProgram(null);
+    gl.deleteTexture(texture);
+    gl.deleteProgram(program);
+  }
+  function attach(type, code) {
+    const shader = gl.createShader(type);
+    try {
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    } finally { gl.deleteShader(shader) }
+  }
+  try {
+    attach(gl.VERTEX_SHADER, `#version 300 es
+      out vec2 uv;
+      void main() {
+        vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        uv = vec2(p.x, 1.0 - p.y);
+        gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+      }`);
+    attach(gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float;
+      in vec2 uv;
+      uniform sampler2D scene;
+      out vec4 glow;
+      void main() {
+        vec3 c = floor(texture(scene, uv).rgb * 255.0 + 0.5);
+        // Match Chromium's opaque 8-bit Canvas multiply, including its rounding at each pass.
+        for (int i = 0; i < 3; i++) c = floor((c * c + 255.0) / 256.0);
+        glow = vec4(c / 255.0, 1.0);
+      }`);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    gl.disable(gl.DITHER);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  } catch (error) { dispose(); throw error }
+  let sw = 0, sh = 0;
+  return {
+    name: 'webgl2', dispose,
+    draw(source, w, h) {
+      if (gl.isContextLost()) throw Error('WebGL2 context lost');
+      const resize = target.width !== w || target.height !== h;
+      if (resize) { target.width = w; target.height = h }
+      gl.viewport(0, 0, w, h);
+      const allocate = sw !== source.width || sh !== source.height;
+      if (allocate) {
+        sw = source.width; sh = source.height;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if ((allocate || resize) && gl.getError() !== gl.NO_ERROR) throw Error('WebGL2 bloom initialization or resize failed');
+    }
+  };
+}
+
+function drawBloom(source, w, h) {
+  if (!FX.bloom && new URLSearchParams(location.search).get('bloom') !== 'webgl2')
+    FX.bloom = canvasBloom(FX.b);
+  if (!FX.bloom || FX.bloom.name === 'webgl2') {
+    try {
+      if (!FX.bloom) FX.bloom = webglBloom(FX.b);
+      FX.bloom.draw(source, w, h);
+      return;
+    } catch (error) {
+      // A canvas cannot switch context types. Keep its layer order and CSS, including opacity.
+      console.warn('Bloom switched to Canvas 2D', error);
+      if (FX.bloom) FX.bloom.dispose();
+      const replacement = FX.b.cloneNode(false);
+      FX.b.replaceWith(replacement);
+      FX.b = replacement;
+      FX.bloom = canvasBloom(replacement);
+    }
+  }
+  FX.bloom.draw(source, w, h);
+}
 function drawPost(){fxInit();const sun=sunAmt(),wm=LT.warm||0,on=!GFXLOW,glow=on&&!BGBUSY&&(LT.dark||0)<.5;
   // (the glow needs a copy of the finished picture, which is costly; in the dark there is little bright to glow)
   if(!glow)fxOp('b',0);
-  if(on){if(glow){const cw=cvs.width*SC,ch=cvs.height*SC,bw=Math.max(8,cw>>3),bh=Math.max(8,ch>>3),B=FX.b;
-    if(B.width!==bw||B.height!==bh){B.width=bw;B.height=bh}
-    // (made afresh every frame: a glow kept from the frame before trails the moving picture by a pixel or two)
-    const bg=B.getContext('2d');bg.imageSmoothingEnabled=true;bg.globalCompositeOperation='copy';bg.drawImage(cvs,0,0,bw,bh);
-    // Canvas snapshots a self-draw before compositing. Three squarings retain the same highlight curve.
-    bg.globalCompositeOperation='multiply';
-    for(let n=0;n<3;n++)bg.drawImage(B,0,0);
+  if(on){if(glow){
+    drawBloom(cvs, Math.max(8, (cvs.width * SC) >> 3), Math.max(8, (cvs.height * SC) >> 3));
     fxOp('b',.16+.24*sun)}
     // warm light, cool shade: a soft-light wash in the colour of the hour
     fxSet('g','background',`rgb(255,${214-26*wm|0},${172-36*wm|0})`);fxOp('g',.1*sun+.04*wm);fxOp('c',sun<.7?.07*(1-sun*.6):0)}
