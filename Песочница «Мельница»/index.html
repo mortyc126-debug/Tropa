@@ -8970,14 +8970,19 @@ function buildQueue() { return OBJS.filter(o => !o.ready && !o.waiting).sort((a,
 let BQ = [], BQT = 0;
 function warmGround(t0, ms) {
   // Distance to the screen edge, so tall and wide screens get the same protection.
+  const x = Math.floor(CAM.x), y = Math.floor(CAM.y);
+  const left = Math.floor(x / CK), right = Math.floor((x + W) / CK);
+  const top = Math.floor(y / CK), bottom = Math.floor((y + H) / CK);
   let best = null, bd = Infinity;
-  for (let j = Math.floor(CAM.y / CK) - 1; j <= Math.floor((CAM.y + H) / CK) + 1; j++) {
-    for (let i = Math.floor(CAM.x / CK) - 1; i <= Math.floor((CAM.x + W) / CK) + 1; i++) {
+  for (let j = top - 1; j <= bottom + 1; j++) {
+    for (let i = left - 1; i <= right + 1; i++) {
       const key = ckey(i, j);
       if (CHUNKS.has(key)) continue;
-      const dx = Math.max(0, CAM.x - (i + 1) * CK, i * CK - CAM.x - W);
-      const dy = Math.max(0, CAM.y - (j + 1) * CK, j * CK - CAM.y - H);
-      const d = Math.hypot(dx, dy) - (CBAND.has(key) ? 60 : 0);
+      const visible = i >= left && i <= right && j >= top && j <= bottom;
+      const dx = Math.max(0, x - (i + 1) * CK, i * CK - x - W);
+      const dy = Math.max(0, y - (j + 1) * CK, j * CK - y - H);
+      // A neighbouring tile touching the edge can have zero distance too.
+      const d = (visible ? -CK : Math.hypot(dx, dy)) - (CBAND.has(key) ? 60 : 0);
       if (d < bd) { bd = d; best = [i, j] }
     }
   }
@@ -9034,8 +9039,7 @@ async function startUp() { resize(); placeLights(); placeWires(); regionsAbout(R
   else { elLoadT.textContent = 'Велосипедист…'; const t0 = performance.now(); while (!rReady(R.yi, 0) && performance.now() - t0 < 6000) { rWarm(); await new Promise(r => setTimeout(r, 16)) } }
   DAY.h = 10.2; { const w = wxNow(); WX.now = w; WX.cur = w.name; WX.timer = 1; WX.rain = w.rain; WX.fog = w.fog; WX.cloud = w.cloud; WIND.s = WIND.ts = lerpT(WXWIND, w.wind); WIND.a = WIND.ta = dirToA(w.dir) } WET = 0; computeLight();
   await warmVisibleShadows();
-  elLoad.hidden = true; if (GAMEMODE && !HERO0) heroPick(true);
-  last = performance.now(); requestAnimationFrame(frame) }
+  elLoad.hidden = true; if (GAMEMODE && !HERO0) heroPick(true); last = performance.now(); requestAnimationFrame(frame) }
 
 // ================= the loop =================
 let last = performance.now(), hudT = 0, FDT = 1 / 60;
