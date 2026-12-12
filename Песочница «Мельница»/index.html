@@ -8941,7 +8941,42 @@ async function startUp() { resize(); placeLights(); placeWires(); regionsAbout(R
   elLoad.hidden = true; if (GAMEMODE && !HERO0) heroPick(true); DAY.h = 10.2; { const w = wxNow(); WX.now = w; WX.cur = w.name; WX.timer = 1; WX.rain = w.rain; WX.fog = w.fog; WX.cloud = w.cloud; WIND.s = WIND.ts = lerpT(WXWIND, w.wind); WIND.a = WIND.ta = dirToA(w.dir) } WET = 0; computeLight(); last = performance.now(); requestAnimationFrame(frame) }
 
 // ================= the loop =================
-let last = performance.now(), hudT = 0, FDT = 1 / 60; const PERF = { n: 0, t: 0, slow: 0 };
+let last = performance.now(), hudT = 0, FDT = 1 / 60;
+// Frame timestamps measure real elapsed time. Only simulation uses the capped step.
+const PERF = { last: null, displayMs: 0, displayN: 0, qualityMs: 0, qualityN: 0, slow: 0, fast: 0 };
+function resetFrameTiming() {
+  PERF.last = null;
+  PERF.displayMs = PERF.displayN = PERF.qualityMs = PERF.qualityN = 0;
+}
+function sampleFrameTiming(now, busy) {
+  const previous = PERF.last;
+  PERF.last = now;
+  if (previous === null || now <= previous) return;
+  const elapsed = now - previous;
+  PERF.displayMs += elapsed;
+  PERF.displayN++;
+  if (PERF.displayMs >= 500) {
+    DEV.fps = 1000 * PERF.displayN / PERF.displayMs;
+    PERF.displayMs = PERF.displayN = 0;
+  }
+  // Exclude warmup and interruptions (e.g. a notification) from quality decisions.
+  if (busy || elapsed > 250) {
+    PERF.qualityMs = PERF.qualityN = 0;
+    return;
+  }
+  PERF.qualityMs += elapsed;
+  PERF.qualityN++;
+  if (PERF.qualityMs < 2500) return;
+  const fps = 1000 * PERF.qualityN / PERF.qualityMs;
+  PERF.qualityMs = PERF.qualityN = 0;
+  if (!GFXLOW) {
+    PERF.slow = fps < 42 ? PERF.slow + 1 : 0;
+    if (PERF.slow >= 3) { GFXLOW = true; PERF.fast = 0 }
+  } else {
+    PERF.fast = fps > 55 ? PERF.fast + 1 : 0;
+    if (PERF.fast >= 4) { GFXLOW = false; PERF.slow = 0 }
+  }
+}
 // still growing things in the background (trees and their poses, the rider's sprites, the ground about): glow off, and
 // the check for a slow device waits till this is over
 let BGBUSY = true, bgT = 0;
@@ -8950,7 +8985,7 @@ function bgCheck() { if (!BGBUSY || t - bgT < .5) return; bgT = t; BGBUSY = TWJ.
 // (LONGLOG: the last long frames, where the rider was and what took the time, for the developer's tools)
 const WHY = {}, FT = {}, LONGLOG = []; let ftT = 0; const ft = k => { const n = performance.now(); FT[k] = (FT[k] || 0) + n - ftT; ftT = n };
 function frame(now) {
-  if (now - last > 100 && last > 0) { LONGF++; if (!BGBUSY) LONGF2++; let bk = 'gc/браузер', bv = 25; for (const k in FT) if (FT[k] > bv) { bv = FT[k]; bk = k } WHY[bk] = (WHY[bk] || 0) + 1; LONGLOG.push([Math.round(now - last), Math.round(R.x), Math.round(R.y), Object.entries(FT).filter(e => e[1] > 8).map(e => e[0] + ' ' + Math.round(e[1])).join(', ')]); if (LONGLOG.length > 80) LONGLOG.shift() } for (const k in FT) FT[k] = 0; ftT = performance.now(); const rdt = clamp((now - last) / 1000, 0, .05); last = now; FDT += (rdt - FDT) * .05; const dt = Math.abs(rdt - FDT) < FDT * .3 ? FDT : rdt; LASTDT = paused ? 0 : dt; DEV.fps += (1 / Math.max(.001, rdt) - DEV.fps) * .05;
+  if (now - last > 100 && last > 0) { LONGF++; if (!BGBUSY) LONGF2++; let bk = 'gc/браузер', bv = 25; for (const k in FT) if (FT[k] > bv) { bv = FT[k]; bk = k } WHY[bk] = (WHY[bk] || 0) + 1; LONGLOG.push([Math.round(now - last), Math.round(R.x), Math.round(R.y), Object.entries(FT).filter(e => e[1] > 8).map(e => e[0] + ' ' + Math.round(e[1])).join(', ')]); if (LONGLOG.length > 80) LONGLOG.shift() } for (const k in FT) FT[k] = 0; ftT = performance.now(); const rdt = clamp((now - last) / 1000, 0, .05); last = now; FDT += (rdt - FDT) * .05; const dt = Math.abs(rdt - FDT) < FDT * .3 ? FDT : rdt; LASTDT = paused ? 0 : dt;
   if (!paused) { t += dt;
     const gm = stepDay(dt), auto = WX.mode === 'auto'; WX.now = wxNow(); if (auto) WX.cur = WX.now.name;
     const tgt = auto ? WX.now : STATES[WX.mode], kk = tc => Math.min(1, auto ? gm / tc : dt * .22), mist = 0;
@@ -8960,18 +8995,16 @@ function frame(now) {
     if (WX.rain > .08) { const cap = Math.min(1, .12 + WX.rain * .92); if (WET < cap) WET = Math.min(cap, WET + gm * WX.rain * .045); else WET = Math.max(cap, WET - gm * .006) } else WET = Math.max(0, WET - gm * .011 * (1 - .55 * WX.cloud) * (1 - .5 * WX.fog) * (.3 + .7 * LT.day));
     ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) { if (!BIKE || Math.hypot(BIKE.x - R.x, BIKE.y - R.y) > 18 || wantDir(true)) { R.mountReq = false; AUTOW = null; R.mwT = 0 } else mountTry(dt) } if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(dt); stepStand(dt); stepRider(dt) } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
   sndUpdate(dt); ft('звук'); rWarm(); heroWarm(paused ? (INTRO.on ? 2 : 8) : 2.5); if (!INTRO.on) dmWarm(); ft('велосипедист'); buildSome(paused ? (INTRO.on ? 3 : 8) : 4); ft('фоновая сборка');
-  if (INTRO.on) { requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
+  if (INTRO.on) { resetFrameTiming(); requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
   scrT(); ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, W, H);
   drawWorld(); ft('мир'); drawSmoke(); drawFog(); drawLight(); drawLife(); ft('свет'); drawGlare(); drawMurk();
   drawRays(Math.max(sunAmt() * .55, RAYS.a * (WX.fog > .25 ? 1.25 : .85)) * LT.sunUp, RAYS.a * LT.sunUp); drawPost(); ft('эффекты'); drawDev(); camShift();
-  // like the game: if frames come too slowly, drop the costly glow of the finished picture (once, for good)
-  // (a window with a pause in it, the phone busy taking a screenshot or a notification pulled down, does not count;
-  // and a device that was judged slow but then runs fast for a while gets the full picture back)
-  bgCheck(); if (!paused && !document.hidden && !BGBUSY) { const gap = (now - (PERF.lt || now)) / 1000; PERF.lt = now; if (gap > .25) PERF.bad = true; PERF.n++; PERF.t += rdt;
-    if (PERF.t > 2.5) { const fps = PERF.n / PERF.t; if (!PERF.bad) { if (!GFXLOW) { if (fps < 42) PERF.slow++; else PERF.slow = 0; if (PERF.slow >= 3) { GFXLOW = true; PERF.fast = 0 } } else { if (fps > 55) PERF.fast = (PERF.fast || 0) + 1; else PERF.fast = 0; if (PERF.fast >= 4) { GFXLOW = false; PERF.slow = 0 } } } PERF.n = PERF.t = 0; PERF.bad = false } } else PERF.lt = now;
+  bgCheck();
+  if (paused || document.hidden) resetFrameTiming();
+  else sampleFrameTiming(now, BGBUSY);
   drawMap(); hudT -= dt; if (hudT <= 0) { hudT = .25; placeHud(); heroActHud(); elClock.textContent = clockText() + ' · ' + partOfDay(DAY.h) + slopeText(); elWx.textContent = STATES[WX.mode === 'auto' ? WX.cur : WX.mode].n; const wt = windText(); if (wt !== elWind._t) { elWind.innerHTML = wt; elWind._t = wt } hintUpdate(); devPanel() }
   requestAnimationFrame(frame) }
-document.addEventListener('visibilitychange', () => { last = performance.now() });
+document.addEventListener('visibilitychange', () => { last = performance.now(); resetFrameTiming() });
 window.__SB = { SQ, SPND, get RWORK() { return RWORK }, riderLocal, HENS, DOGS, dogSpr, henSpr, RSETS, rPick, heroSprite, SPR_ST, STAND, stKey, get BIKE() { return BIKE }, walkHole, JOLT, get RLIFT() { return RLIFT }, DAMR, mapwD, MAPW, CHUNKS, groundColor,  get t() { return t }, set t(v) { t = v }, get paused() { return paused }, set paused(v) { paused = v }, NPC_SPR, VIS, standAt, objsIn, get BTEST() { return BTEST }, set BTEST(v) { BTEST = v }, TRK, stepTracks, WIRES, bWireNear, bReset: () => { for (const B of BIRDS) bFree(B); BIRDS.length = 0; BFL.length = 0; BFIRST = false }, get MOTHS() { return MOTHS }, foxSpots, isFox, mothSpots, bVoice, BIRDS, BSKY, BFL, BDBG, BKIND, bMake, BOCC, bsprite, bSpawnGroup, bctx, bKindAt, bFlee, bGo, bPlan, bPerches, bNodeNear, skySpawn, SND, WS, terrH, SLOPE, deckLift, cowSpr, COWS, GULLS, GPERCH, gullCall, get leaves() { return leaves }, layerD, layersNear, bayDist, PLW, WLAY: () => LAYERS.filter(L => ["river","lake","bog","bridge","brook","pond"].includes(L.mat) && L.id && !L.id.startsWith("brook")).map(L => [L.id, L.mat, Math.round((L.bb[0]+L.bb[2])/2), Math.round((L.bb[1]+L.bb[3])/2)]), FORKS: TRAIL.forks, matAt, trailX: y => { ensureTrail(y); const w = TRLY - y; const R = rawRoads(w); return R[0].x + TRLX }, LAYERS, REGIONS, get BGDBG() { return { twj: TWJ.size, need: LIB_NEED.length, bq: BQ.length, fbq: FBQ.length, rs: [...RSETS.values()].filter(a => a.n === RIDER_N).length } }, PMAX, OCC, BRUSH, SOFT, PC, get GHOSTN() { return GHOSTN }, TW, TLIB, TLIB_ST, MOSSN, npcSprite, camperLook, SX, NPCS, SITS, get PUD() { return PUD }, set PUD(v) { PUD = v }, PUDS, LIGHTS, lightLevel, litCv, FIRES, get SHSET() { return SHSET }, RWORK, riderLocal, RW, RH, R, CAM, OBJS, OBJ, RSETS, DAY, WX, WIND, LT, PL, get vis() { return visCount }, rReady, toggleDev, DEV, stepRider, STAND, SPR_ST, KEYS, STICK, INTRO, INTRO_CARDS, introCard, introBuild, get HERO() { return HERO }, HEROES, personModel, t3sprite, t3rot, t3scale, t3shift, t3join, NPC_K, heroSprite, HSPR, setHero, blocked, matAt, toW, toL, WORLD_ROADS, WORLD_LINES, TRAIL, LONGLOG, WHY, FT, get TRLY() { return TRLY }, WORLD_SIGNS, LAYER, placeOf, regionsAbout, forestAt, standAt };
 // the sketch kit (karta-tropy/sketch) draws its scenes from the game's own generators: with window.__SKETCH set it gets
 // them as window.G and the ride is not started
