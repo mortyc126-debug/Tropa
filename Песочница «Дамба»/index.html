@@ -1143,7 +1143,8 @@ const SUNV=[[1.35,.16],[.95,.19],[.6,.22],[.3,.26],[-.04,.28],[-.36,.26],[-.68,.
 const SUNB=[6.5,7.5,9,10.5,12,13.5,15,16.5,17.8,19];
 
 // ---- from the game: cast shadow (lines 1459-1461) ----
-function castShadowV(mask,w,h,ax,ay,SX,SY){const up=Math.max(0,ay),ex=Math.ceil(up*Math.abs(SX)),off=SX<0?ex:0,cw=w+ex+2,ch=(h-ay)+Math.ceil(up*SY)+3,s=new Spr(cw,ch);
+function castShadowV(mask,w,h,ax,ay,SX,SY){
+  const {off,cw,ch}=shadowSize(w,h,ay,SX,SY),s=new Spr(cw,ch);
   // Every pixel on a scanline has the same projection. Black only needs alpha.
   for (let y = 0; y < h; y++) {
     const hg = Math.max(0, ay - y), dx = off + Math.round(hg * SX);
@@ -1155,6 +1156,11 @@ function castShadowV(mask,w,h,ax,ay,SX,SY){const up=Math.max(0,ay),ex=Math.ceil(
     }
   }
   return{cv:s.canvas(),dx:-ax-off,dy:-1}}
+
+function shadowSize(w, h, ay, sx, sy) {
+  const up = Math.max(0, ay), ex = Math.ceil(up * Math.abs(sx));
+  return { off: sx < 0 ? ex : 0, cw: w + ex + 2, ch: (h - ay + Math.ceil(up * sy) + 3) | 0 }
+}
 
 // ---- from the game: rim light (lines 1509-1516) ----
 const RIMT=new Set(['decid','rowan','birch','spruce','larch','pine','aspen','bare','bush','barebush','juniper','rosehip','lowshrub','sapling','fern','rock','stump','log','pile','anthill']);
@@ -5136,15 +5142,15 @@ function terrH(x, y, full = true) { let flat = 0, d = 1e9, rel = 0;
   for (const L of layersNear(x, y)) { const m = L.mat; if (m === 'lake') { const dd = layerD(L, x, y); if (dd < d) d = dd } else { if (TERR_FLAT.has(m)) flat = Math.max(flat, 1 - ssm(-3, 12, layerD(L, x, y))); if (full && L.relief) rel += terrRelief(L, x, y) } }
   if (d < 0) return 0; return (tLarge(x, y) + (tMid(x, y) + (full ? tSmall(x, y) : 0)) * (1 - flat)) * ssm(6, 150, d) + rel }
 // a chunk's heights on a grid (every 4 px; every 2 where a layer has a relief of its own), and from them the slope at each node
-const TGRIDS = new Map(); let TG = null;
-function terrGrid(ci, cj) { const key = ci + ',' + cj; let G = TGRIDS.get(key); if (G) return G;
+// A grid is scratch space for one bake. Finished tiles only need their canvas.
+function terrGrid(ci, cj) {
   const x0 = ci * CK, y0 = cj * CK, rel = LAYERS.some(L => L.relief && !(L.bb[2] < x0 || L.bb[0] > x0 + CK || L.bb[3] < y0 || L.bb[1] > y0 + CK)), st = rel ? 2 : 4, N = CK / st + 3, H = new Float32Array(N * N), GX = new Float32Array(N * N), GY = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = terrH(x0 + (i - 1) * st, y0 + (j - 1) * st);
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { GX[j * N + i] = (H[j * N + i + 1] - H[j * N + i - 1]) / (2 * st); GY[j * N + i] = (H[(j + 1) * N + i] - H[(j - 1) * N + i]) / (2 * st) }
-  G = { x0, y0, st, N, H, GX, GY }; TGRIDS.set(key, G); return G }
+  return { x0, y0, st, N, GX, GY } }
 // the ground's colour lit by the lie of the land (light from the north-west, low: a slope facing it is bright, the far side dark)
-function groundShade(c, x, y) { const ci = Math.floor(x / CK), cj = Math.floor(y / CK); if (!TG || TG.x0 !== ci * CK || TG.y0 !== cj * CK) TG = terrGrid(ci, cj);
-  const G = TG, u = (x - G.x0) / G.st + 1, v = (y - G.y0) / G.st + 1, i = Math.min(G.N - 2, Math.floor(u)), j = Math.min(G.N - 2, Math.floor(v)), fx = u - i, fy = v - j, N = G.N, k = j * N + i;
+function groundShade(c, x, y, G) {
+  const u = (x - G.x0) / G.st + 1, v = (y - G.y0) / G.st + 1, i = Math.min(G.N - 2, Math.floor(u)), j = Math.min(G.N - 2, Math.floor(v)), fx = u - i, fy = v - j, N = G.N, k = j * N + i;
   const gx = (G.GX[k] * (1 - fx) + G.GX[k + 1] * fx) * (1 - fy) + (G.GX[k + N] * (1 - fx) + G.GX[k + N + 1] * fx) * fy, gy = (G.GY[k] * (1 - fx) + G.GY[k + 1] * fx) * (1 - fy) + (G.GY[k + N] * (1 - fx) + G.GY[k + N + 1] * fx) * fy;
   const s = .55 * gx + .83 * gy, f = clamp(1 + 3.4 * s, .64, 1.36), w = clamp(s * .9, -.05, .05);
   return [clamp(Math.round(c[0] * f * (1 + w)), 0, 255), clamp(Math.round(c[1] * f), 0, 255), clamp(Math.round(c[2] * f * (1 - w)), 0, 255)] }
@@ -7516,11 +7522,22 @@ function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return
     if (PUDS.some(p => Math.abs(p.x - px) < 18 && Math.hypot(p.x - px, p.y - py) < 18)) continue; const p = { x: px, y: py, rx: (m === 'road' ? 6 : 4) + pr() * 5, ry: 0, sd: (pr() * 1e6) | 0, at: 0, reg: key }; p.ry = p.rx * (.45 + pr() * .2); PUDS.push(p); pl.push(p) }
   REGIONS.set(key, { i, j, list, pl }); for (const o of list) bucketAdd(o) }
 function regionDrop(key) { const G = REGIONS.get(key); if (!G) return; REGIONS.delete(key); const gone = new Set(G.list);
-  for (const o of G.list) { bucketRemove(o); if (o.E) { const k = o.E.users.indexOf(o); if (k >= 0) o.E.users.splice(k, 1) } BRUSH.delete(o) }
+  if (BQ.length) BQ = BQ.filter(o => !gone.has(o));
+  for (const o of G.list) { bucketRemove(o); if (o.ready) shadowDirty(o); if (o.E) { const k = o.E.users.indexOf(o); if (k >= 0) o.E.users.splice(k, 1) } BRUSH.delete(o) }
   for (let k = OBJS.length - 1; k >= 0; k--) if (gone.has(OBJS[k])) OBJS.splice(k, 1);
   if (G.pl.length) { const pg = new Set(G.pl); for (let k = PUDS.length - 1; k >= 0; k--) if (pg.has(PUDS[k])) PUDS.splice(k, 1) }
   // its baked ground and shadows
-  const ci0 = Math.floor(G.i * RG / CK), cj0 = Math.floor(G.j * RG / CK), n = Math.ceil(RG / CK); for (let cj = cj0; cj < cj0 + n; cj++) for (let ci = ci0; ci < ci0 + n; ci++) { const k = ckey(ci, cj); CHUNKS.delete(k); CBAND.delete(k); for (let v = 0; v < 16; v++) { SHCH.delete(k * 16 + v); SHDIRTY.delete(k * 16 + v); SHQ.delete(k * 16 + v) } FLK.delete(k * 2); FLK.delete(k * 2 + 1) } }
+  const ci0 = Math.floor(G.i * RG / CK), cj0 = Math.floor(G.j * RG / CK), n = Math.ceil(RG / CK);
+  for (let cj = cj0; cj < cj0 + n; cj++) for (let ci = ci0; ci < ci0 + n; ci++) {
+    const k = ckey(ci, cj);
+    CHUNKS.delete(k); CBAND.delete(k);
+    for (let v = 0; v < SUNV.length; v++) {
+      const sk = k * 16 + v;
+      SHCH.delete(sk); SHDIRTY.delete(sk); SHQ.delete(sk); SHJOB.delete(sk);
+    }
+    FLK.delete(k * 2); FLK.delete(k * 2 + 1)
+  }
+}
 let regT = -9;
 // (a place made with no trail of its own `out`: nothing is laid north of it, the world is the place and the forest round it)
 function regionsAbout(x, y, force) { if (!force && t - regT < .4) return; regT = t; const ri = Math.floor(x / RG), rj = Math.floor(y / RG); let made = 0;
@@ -7873,7 +7890,7 @@ function stage2(o) { // one step; true when the thing is finished
   if (o.ready) return true; stage1(o); if (o.ready) return true;
   // a grown tree: from its library entry; when a worker is growing it, the thing is taken off the queue and made
   // ready when the tree comes back
-  if (o.nk) { if (o.waiting) return true; const E = libEntry(o); E.users.push(o); E.used = t; if (libAsk(E)) libUse(o, E); else o.waiting = true; return true }
+  if (o.nk) { if (o.waiting) return true; const E = libEntry(o); o.E = E; E.users.push(o); E.used = t; if (libAsk(E)) libUse(o, E); else o.waiting = true; return true }
   const g = o.g;
   if (g.cs && g.cs.layers.length < g.cs.clumps.length) { g.cs.layers.push(crownLayer(g.cs.clumps[g.cs.layers.length], g.cs.r)); return false }
   if (g.cs && !g.tb) { prepCrown(g); return false }
@@ -7916,13 +7933,21 @@ function bakeChunk(ci, cj) { const key = ckey(ci, cj); if (CHUNKS.has(key)) retu
 // in the background a square is made a band of rows at a time (the ground colour is the costly part), so no frame waits
 // for a whole square; the rest (leaves, sticks, litter) is laid on when its last band is done
 const CBAND = new Map();
-function bakeStep(ci, cj) { const key = ckey(ci, cj); let B = CBAND.get(key); if (!B) CBAND.set(key, B = { img: new ImageData(CK, CK), r: 0 });
-  const x0 = ci * CK, y0 = cj * CK, d = B.img.data, r1 = Math.min(CK, B.r + 8);
-  for (let r = B.r; r < r1; r++) for (let c = 0; c < CK; c++) { const col = groundShade(groundColor(x0 + c, y0 + r), x0 + c, y0 + r), i = (r * CK + c) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255 }
+function bakeRows(img, grid, first, end) {
+  const { x0, y0 } = grid, d = img.data;
+  for (let r = first; r < end; r++) for (let c = 0; c < CK; c++) {
+    const x = x0 + c, y = y0 + r, col = groundShade(groundColor(x, y), x, y, grid), i = (r * CK + c) * 4;
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255
+  }
+}
+function bakeStep(ci, cj) { const key = ckey(ci, cj); let B = CBAND.get(key);
+  if (!B) CBAND.set(key, B = { img: new ImageData(CK, CK), grid: terrGrid(ci, cj), r: 0 });
+  const r1 = Math.min(CK, B.r + 8);
+  bakeRows(B.img, B.grid, B.r, r1);
   B.r = r1; if (B.r < CK) return false; CBAND.delete(key); bakeChunk0(ci, cj, B.img); PC.chunk++; return true }
 function bakeChunk0(ci, cj, pre) { const key = ckey(ci, cj);
   const x0 = ci * CK, y0 = cj * CK, img = pre || new ImageData(CK, CK), d = img.data;
-  if (!pre) for (let r = 0; r < CK; r++) for (let c = 0; c < CK; c++) { const col = groundShade(groundColor(x0 + c, y0 + r), x0 + c, y0 + r), i = (r * CK + c) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255 }
+  if (!pre) bakeRows(img, terrGrid(ci, cj), 0, CK);
   const set = (x, y, col) => { x = Math.round(x) - x0; y = Math.round(y) - y0; if (x < 0 || y < 0 || x >= CK || y >= CK) return; const i = (y * CK + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2] };
   // leaves lying about (fewer on the trodden ways), then each tree's own litter round its foot
   for (let cy = Math.floor(y0 / 6) - 1; cy <= Math.ceil((y0 + CK) / 6); cy++) for (let cx = Math.floor(x0 / 6) - 1; cx <= Math.ceil((x0 + CK) / 6); cx++) {
@@ -8356,19 +8381,19 @@ function shadowChunk(ci, cj, v) { const key = ckey(ci, cj) * 16 + v; let cv = SH
   if (cv) { if (SHDIRTY.has(key)) SHQ.add(key); return cv }
   for (let d = 1; d < 16; d++) for (const u of [v - d, v + d]) { if (u < 0 || u > 15) continue; const c2 = SHCH.get(ckey(ci, cj) * 16 + u); if (c2) { SHQ.add(key); return c2 } }
   return shadowBuild(key) }
-function shadowBuild(key) { const t0 = performance.now(), v = key % 16, cc = Math.floor(key / 16), ci = cc % 65536 - 32768, cj = Math.floor(cc / 65536) - 32768; SHDIRTY.delete(key); SHQ.delete(key); const cv = shadowChunk0(ci, cj, v, key); PC.sh++; PC.shMs += performance.now() - t0; return cv }
+function shadowBuild(key) { const t0 = performance.now(), v = key % 16, cc = Math.floor(key / 16), ci = cc % 65536 - 32768, cj = Math.floor(cc / 65536) - 32768; SHDIRTY.delete(key); SHQ.delete(key); SHJOB.delete(key); const cv = shadowChunk0(ci, cj, v, key); PC.sh++; PC.shMs += performance.now() - t0; return cv }
 // in the background a square is remade a few things at a time (each thing's own shadow is made once and kept), into a
 // fresh canvas that takes the old one's place when it is whole
 const SHJOB = new Map();
 function shadowWork(ms) { const t0 = performance.now();
-  for (const key of SHQ) { if (performance.now() - t0 > ms) break; let J = SHJOB.get(key);
+  for (const key of SHQ) { if (performance.now() - t0 >= ms) break; let J = SHJOB.get(key);
     if (!J) { const v = key % 16, cc = Math.floor(key / 16), ci = cc % 65536 - 32768, cj = Math.floor(cc / 65536) - 32768, cv = document.createElement('canvas'); cv.width = CK; cv.height = CK; const x0 = ci * CK, y0 = cj * CK;
-      SHDIRTY.delete(key); J = { cv, c: cv.getContext('2d'), v, x0, y0, list: objsIn(x0 - SHM, y0 - SHM, x0 + CK + SHM, y0 + CK + SHM).filter(o => o.ready && !o.noShadow), i: 0 }; SHJOB.set(key, J) }
+      J = { cv, c: cv.getContext('2d'), v, x0, y0, list: shadowObjects(x0, y0, v), i: 0 }; SHJOB.set(key, J) }
     while (J.i < J.list.length && performance.now() - t0 < ms) { const o = J.list[J.i++], ts = performance.now(), s = objShadow(o, J.v); J.c.drawImage(s.cv, Math.round(o.x) + s.dx - J.x0, Math.round(o.y) + s.dy - J.y0); PMAX.sh = Math.max(PMAX.sh || 0, performance.now() - ts) }
-    if (J.i >= J.list.length) { SHCH.set(key, J.cv); SHJOB.delete(key); SHQ.delete(key); PC.sh++ } } }
+    if (J.i >= J.list.length) { SHCH.set(key, J.cv); SHDIRTY.delete(key); SHJOB.delete(key); SHQ.delete(key); PC.sh++ } } }
 function shadowChunk0(ci, cj, v, key) { let cv;
   cv = document.createElement('canvas'); cv.width = CK; cv.height = CK; const c = cv.getContext('2d'), x0 = ci * CK, y0 = cj * CK;
-  for (const o of objsIn(x0 - SHM, y0 - SHM, x0 + CK + SHM, y0 + CK + SHM)) { if (!o.ready || o.noShadow) continue; const s = objShadow(o, v); c.drawImage(s.cv, Math.round(o.x) + s.dx - x0, Math.round(o.y) + s.dy - y0) }
+  for (const o of shadowObjects(x0, y0, v)) { const s = objShadow(o, v); c.drawImage(s.cv, Math.round(o.x) + s.dx - x0, Math.round(o.y) + s.dy - y0) }
   SHCH.set(key, cv); return cv }
 // A sun position is drawn only when every square in view has its shadows for it, made since the last thing there was grown: a missing
 // or outdated square is made now while the frame allows (4 ms), else in the background, and meanwhile that position's weight goes to
@@ -8378,7 +8403,32 @@ function shWhole(set, cx0, cy0) { if (set.length < 1) return set; const t0 = per
   const whole = v => { let ok = true; for (const k0 of keys) { const k = k0 + v; if (SHCH.has(k) && !SHDIRTY.has(k)) continue; if (performance.now() - t0 < 4) { shadowBuild(k); continue } ok = false; SHQ.add(k) } return ok };
   const good = set.filter(([v]) => whole(v)); if (good.length === set.length || !good.length) return set;
   const lost = set.reduce((s, e) => s + (good.includes(e) ? 0 : e[1]), 0); return good.map(([v, a], i) => [v, a + (i ? 0 : lost)]) }
-function shadowDirty(o) { if (!SHCH.size) return; for (let cj = Math.floor((o.y - SHM) / CK); cj <= Math.floor((o.y + SHM) / CK); cj++) for (let ci = Math.floor((o.x - SHM) / CK); ci <= Math.floor((o.x + SHM) / CK); ci++) for (let v = 0; v < 16; v++) { const k = ckey(ci, cj) * 16 + v; if (SHCH.has(k)) SHDIRTY.add(k) } }
+// Use the same projected canvas for culling and invalidation. Round outwards for fractional anchors.
+function shadowBounds(o, v) {
+  const [sx, sy] = SUNV[v], { off, cw, ch } = shadowSize(o.mw, o.mh, o.ay, sx, sy);
+  const x = Math.round(o.x) - o.ax - off, y = Math.round(o.y) - 1;
+  return { left: Math.floor(x), top: y, right: Math.ceil(x + cw), bottom: y + ch }
+}
+function shadowObjects(x0, y0, v) {
+  return objsIn(x0 - SHM, y0 - SHM, x0 + CK + SHM, y0 + CK + SHM).filter(o => {
+    if (!o.ready || o.noShadow) return false;
+    const b = shadowBounds(o, v);
+    return b.right > x0 && b.left < x0 + CK && b.bottom > y0 && b.top < y0 + CK;
+  });
+}
+function shadowDirty(o) {
+  if (o.noShadow || (!SHCH.size && !SHJOB.size)) return;
+  for (let v = 0; v < SUNV.length; v++) {
+    const b = shadowBounds(o, v);
+    for (let j = Math.floor(b.top / CK); j * CK < b.bottom; j++)
+      for (let i = Math.floor(b.left / CK); i * CK < b.right; i++) {
+        const k = ckey(i, j) * 16 + v;
+        if (SHCH.has(k)) SHDIRTY.add(k);
+        // Keep the key queued, but restart with a fresh object list.
+        SHJOB.delete(k);
+      }
+  }
+}
 function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = castShadowV(o.mask, o.mw, o.mh, o.ax, o.ay, SUNV[v][0], SUNV[v][1]); o.csv[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } return o.csv[v] }
 
 // ================= particles: falling leaves, rain, splashes =================
@@ -9018,21 +9068,42 @@ addEventListener('resize', resize);
 // the rider first, in a few milliseconds of every frame. The ground squares in view are baked as they come.
 function buildQueue() { return OBJS.filter(o => !o.ready && !o.waiting).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y)) }
 let BQ = [], BQT = 0;
-function warmGround(t0, ms) {
-  // Distance to the screen edge, so tall and wide screens get the same protection.
+// Intersect the distance intervals on each axis as the viewport travels along a unit vector.
+// x,y locate the tile relative to the viewport. A tile touching the trailing edge is behind us.
+function tileEntry(x, y, vx, vy) {
+  let enter = 0, leave = Infinity;
+  if (vx) {
+    const a = (x - W) / vx, b = (x + CK) / vx;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.max(a, b);
+  } else if (x + CK <= 0 || x > W) return Infinity;
+  if (vy) {
+    const a = (y - H) / vy, b = (y + CK) / vy;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  } else if (y + CK <= 0 || y > H) return Infinity;
+  return enter < leave ? enter : Infinity;
+}
+function warmGround(t0, ms, vx = 0, vy = 0) {
   const x = Math.floor(CAM.x), y = Math.floor(CAM.y);
   const left = Math.floor(x / CK), right = Math.floor((x + W) / CK);
   const top = Math.floor(y / CK), bottom = Math.floor((y + H) / CK);
   let best = null, bd = Infinity;
   for (let j = top - 1; j <= bottom + 1; j++) {
     for (let i = left - 1; i <= right + 1; i++) {
-      const key = ckey(i, j);
-      if (CHUNKS.has(key)) continue;
+      const key = ckey(i, j), ready = CHUNKS.has(key);
       const visible = i >= left && i <= right && j >= top && j <= bottom;
+      if (ready && (visible || !(vx || vy))) continue;
+      const ahead = visible ? Infinity : tileEntry(i * CK - x, j * CK - y, vx, vy);
+      if (ahead <= CK) for (const [v] of SHSET) {
+        const k = key * 16 + v;
+        if (!SHCH.has(k) || SHDIRTY.has(k)) SHQ.add(k);
+      }
+      if (ready) continue;
       const dx = Math.max(0, x - (i + 1) * CK, i * CK - x - W);
       const dy = Math.max(0, y - (j + 1) * CK, j * CK - y - H);
-      // A neighbouring tile touching the edge can have zero distance too.
-      const d = (visible ? -CK : Math.hypot(dx, dy)) - (CBAND.has(key) ? 60 : 0);
+      // Visible first, then the path ahead, then the remaining one-tile border.
+      const d = (visible ? -3 * CK : ahead <= CK ? ahead - 2 * CK : Math.hypot(dx, dy)) - (CBAND.has(key) ? 60 : 0);
       if (d < bd) { bd = d; best = [i, j] }
     }
   }
@@ -9041,7 +9112,10 @@ function warmGround(t0, ms) {
 function buildSome(ms) { const t0 = performance.now();
   // Give approaching terrain first use of the shared budget when moving.
   const moving = Math.abs(R.v) > 1;
-  if (moving) warmGround(t0, ms * .5);
+  if (moving) {
+    const dir = Math.sign(R.v), vx = dir * Math.sin(R.psi), vy = -dir * Math.cos(R.psi);
+    warmGround(t0, ms * .5, Math.abs(vx) < 1e-8 ? 0 : vx, Math.abs(vy) < 1e-8 ? 0 : vy);
+  }
   if (!BQ.length || performance.now() - BQT > 1500) { BQ = buildQueue(); BQT = performance.now() } while (BQ.length && performance.now() - t0 < ms) { const ts = performance.now(), ob = BQ[0]; if (stage2(ob)) BQ.shift(); const dt_ = performance.now() - ts; if (dt_ > (PMAX.s2 || 0)) { PMAX.s2 = dt_; PMAX.s2t = ob.t || ob.p } }
   libWork(Math.max(2, ms - (performance.now() - t0)));
   if (!moving && performance.now() - t0 < ms) warmGround(t0, ms);

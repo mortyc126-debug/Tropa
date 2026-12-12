@@ -51,7 +51,7 @@ const queue = new Function(`
     CHUNKS.add(key);
     return true;
   }
-  ${section('function warmGround(', 'function buildSome(ms)')}
+  ${section('function tileEntry(', 'function buildSome(ms)')}
   return {warmGround, CHUNKS, jobs};
 `)();
 queue.warmGround(0,0);

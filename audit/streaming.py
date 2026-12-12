@@ -1,0 +1,131 @@
+"""Cross six region boundaries and return. Only the served copy moves on rails."""
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+from bench import ROOT, CAMP, URL, END, summarize
+
+BEGIN = """
+let route = null, hits = 0, blocking = 0, syncShadows = 0;
+function inventory() {
+  return {regions:REGIONS.size, ground:CHUNKS.size, partial:CBAND.size,
+    grids:typeof TGRIDS === 'undefined' ? [...CBAND.values()].filter(b=>b.grid).length : TGRIDS.size,
+    shadows:SHCH.size, jobs:SHJOB.size, orphanJobs:[...SHJOB.keys()].filter(k=>!SHQ.has(k)).length};
+}
+// At the finish line compare clean visible tiles with a full redraw using the original object query.
+function compareShadows() {
+  const x = Math.floor(CAM.x), y = Math.floor(CAM.y);
+  const out = {checked:0, different:0};
+  for (const [v] of SHSET) for (let j = Math.floor(y/CK); j <= Math.floor((y+H)/CK); j++)
+    for (let i = Math.floor(x/CK); i <= Math.floor((x+W)/CK); i++) {
+      const key = ckey(i,j)*16+v;
+      if (!SHCH.has(key) || SHDIRTY.has(key) || SHJOB.has(key)) continue;
+      const cv = document.createElement('canvas'), x0=i*CK, y0=j*CK;
+      cv.width = cv.height = CK;
+      const c = cv.getContext('2d');
+      for (const o of objsIn(x0-SHM, y0-SHM, x0+CK+SHM, y0+CK+SHM)) {
+        if (!o.ready || o.noShadow) continue;
+        const s = objShadow(o,v);
+        c.drawImage(s.cv,Math.round(o.x)+s.dx-x0,Math.round(o.y)+s.dy-y0);
+      }
+      const expected = c.getImageData(0,0,CK,CK).data;
+      const actual = SHCH.get(key).getContext('2d').getImageData(0,0,CK,CK).data;
+      out.checked++;
+      if (expected.some((value, index) => actual[index] !== value)) out.different++;
+    }
+  return out;
+}
+function frame(now) {
+  const started = performance.now();
+  hits = blocking = syncShadows = 0;
+  if (route) {
+    const n = route.rows.length;
+    R.x = route.x + 2 * Math.min(n,1536-n);
+    R.psi = n < 768 ? Math.PI/2 : -Math.PI/2;
+    R.v = 60;
+  }
+"""
+FINISH = """
+  if (!window.firstFrame) {
+    WX.mode = 'clear';
+    Object.assign(WX, STATES.clear);
+    window.firstFrame = true;
+  }
+  if (route) {
+    route.rows.push({now, cost:performance.now()-started, sections:{...FT},
+      x:R.x, y:R.y, low:GFXLOW, busy:BGBUSY, hits, blocking, syncShadows});
+    if (route.rows.length === 769) route.turn = inventory();
+    if (route.rows.length === 1537) {
+      route.end = inventory();
+      route.sync_ms = Math.round(PC.shMs - route.before);
+      delete route.before;
+      route.shadow_pixels = compareShadows();
+      window.result = route;
+      return;
+    }
+  } else if (!BGBUSY) route = {rows:[], x:R.x, start:inventory(), before:PC.shMs};
+"""
+
+
+def instrument(html):
+    for marker, repl in [
+        ("function frame(now) {", BEGIN),
+        ("const dt = Math.abs(rdt", "const dt = route ? 1/30 : Math.abs(rdt"),
+        ("if (R.foot) stepFoot(dt)", "if (R.foot && !route) stepFoot(dt)"),
+        ("else sampleFrameTiming(now, BGBUSY);", "else GFXLOW = false;"),
+        ("if (!cv) { if (CBAND.has(key))", "if (!cv) { hits++; const wait = performance.now(); if (CBAND.has(key))"),
+        ("else cv = bakeChunk(ci, cj) }", "else cv = bakeChunk(ci, cj); blocking += performance.now()-wait }"),
+        ("function shadowBuild(key) {", "function shadowBuild(key) { syncShadows++;"),
+        (END, FINISH + END),
+    ]:
+        if html.count(marker) != 1:
+            raise ValueError(marker)
+        html = html.replace(marker, repl)
+    return html
+
+
+def measure(browser, ref):
+    name = f"{CAMP}/index.html"
+    raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
+           subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
+    html = instrument(raw.decode())
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
+               if route.request.url == URL else route.abort())
+    page.add_init_script("localStorage.setItem('trail.hero','roma'); localStorage.setItem('trail.seed','1234')")
+    try:
+        page.goto(URL)
+        page.wait_for_function("window.result", timeout=210000)
+        data = page.evaluate("window.result")
+    finally:
+        page.close()
+        if errors:
+            raise RuntimeError(errors[:3])
+    rows = data.pop("rows")
+    assert len(rows) == 1537 and rows[768]["x"] == data["x"]+1536 and rows[-1]["x"] == data["x"]
+    if ref == "WORKTREE":
+        assert data["shadow_pixels"]["checked"] and not data["shadow_pixels"]["different"], data
+        assert all(data[k]["orphanJobs"] == 0 for k in ("start", "turn", "end")), data
+    frames = rows[:-1]
+    return dict(ref=ref, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
+                **data, **summarize(rows), ground_misses=sum(r["hits"] for r in frames),
+                blocked_ms=round(sum(r["blocking"] for r in frames), 1),
+                max_block_ms=round(max(r["blocking"] for r in frames), 1),
+                sync_shadows=sum(r["syncShadows"] for r in frames))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("refs", nargs="*", default=["WORKTREE"])
+    args = parser.parse_args()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        for ref in args.refs:
+            print(json.dumps(measure(browser, ref), ensure_ascii=False), flush=True)
+        browser.close()
