@@ -1,4 +1,4 @@
-"""Embed the Canvas source in the standalone game, then rebuild its three derived scenes."""
+"""Embed the engine modules in the standalone game, then rebuild its three derived scenes."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -22,9 +22,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true', help='Verify generated files without writing to the project')
     args = parser.parse_args()
-    name = 'engine/canvas2d.js'
     original = MAIN.read_text(encoding='utf-8')
-    result = embed(original, name, (ROOT/name).read_text(encoding='utf-8'))
+    result = original
+    for name in ('engine/canvas2d.js', 'engine/physics.js'):
+        result = embed(result, name, (ROOT/name).read_text(encoding='utf-8'))
     if result != original:
         if args.check:
             sys.exit(f'Outdated module in {MAIN}')
