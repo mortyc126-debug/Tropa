@@ -24,15 +24,16 @@ const engine = new Function(`
   const document={createElement:()=>({getContext:()=>({drawImage(){}})})};
   function objShadow() { return {dx:0,dy:0}; }
   const RG=256, REGIONS=new Map(), OBJS=[], BRUSH=new Set(), FLK=new Map();
-  let BQ=[];
+  ${section('function createBuildQueue()', '// END engine/world.js')}
+  const BQ=createBuildQueue(), INB=new Set(), PUDS=[];
   function bucketRemove() {}
   ${section('const SUNV=', 'const SUNB=')}
   ${section('function shadowSize(', '// ---- from the game: rim light')}
   ${section('const SHDIRTY = ', 'function objShadow(')}
   ${section('function tileEntry(', 'function buildSome(ms)')}
-  ${section('function regionDrop(', 'let regT =')}
+  ${section('function regionDrop(', 'function regionsAbout(')}
   return {warmGround,tileEntry,CHUNKS,CBAND,ckey,jobs,objects,shadowObjects,shadowDirty,
-    shadowBuild,shadowWork,SHCH,SHQ,SHJOB,SHDIRTY,REGIONS,OBJS,FLK,BRUSH,regionDrop,
+    shadowBuild,shadowWork,SHCH,SHQ,SHJOB,SHDIRTY,REGIONS,OBJS,FLK,BRUSH,INB,PUDS,regionDrop,
     get BQ(){return BQ}};
 `)();
 const {warmGround, tileEntry, CHUNKS, CBAND, ckey, jobs, objects, shadowObjects,
@@ -94,7 +95,11 @@ const departing={waiting:true,E:{users:[]}}, staying={};
 departing.E.users.push(departing,staying);
 engine.REGIONS.set(1,{i:-1,j:0,list:[departing],pl:[]});
 engine.OBJS.push(departing,staying);
-engine.BQ.push(departing,staying);
+engine.BQ.add(departing);
+engine.BQ.add(staying);
+engine.INB.add(departing);
+engine.PUDS.push(departing,staying);
+engine.REGIONS.get(1).pl.push(departing);
 engine.BRUSH.add(departing);
 const dropped=ckey(-1,1), kept=ckey(0,1);
 for (const key of [dropped,kept]) {
@@ -107,8 +112,11 @@ for (const key of [dropped,kept]) {
   SHDIRTY.add(key*16+9);
 }
 engine.regionDrop(1);
-assert.ok(!engine.REGIONS.size && !engine.BRUSH.size);
-for (const list of [departing.E.users,engine.OBJS,engine.BQ]) assert.deepEqual(list,[staying]);
+assert.ok(!engine.REGIONS.size && !engine.BRUSH.size && !engine.INB.size);
+assert.equal(engine.BQ.length,1);
+engine.BQ.prepare(0,0,100);
+assert.equal(engine.BQ.step(()=>true),staying);
+for (const list of [departing.E.users,engine.OBJS,engine.PUDS]) assert.deepEqual(list,[staying]);
 for (const store of [CHUNKS,CBAND]) assert.ok(!store.has(dropped) && store.has(kept));
 for (const store of [SHCH,SHJOB,SHDIRTY,SHQ])
   assert.ok(!store.has(dropped*16+9) && store.has(kept*16+9));

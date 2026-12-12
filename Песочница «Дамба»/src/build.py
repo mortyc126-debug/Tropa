@@ -30,8 +30,8 @@ rep('<div id="loading"><div class="plate" id="loadTxt">Строю лес…</div
 rep('const GAMEMODE = true;', 'const AT_DAM = 1, SANDBOX_DAM = 1; // (the sandbox: the dam alone, without the places; on the bike at its checkpoint)\nconst GAMEMODE = true;')
 rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'kluchi'] || PLACES.kluchi;",
     "const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'dam'] || PLACES.dam;")
-rep("if (GAMEMODE) { let s = null; try { s = localStorage.getItem('trail.seed') } catch (e) { } SEED = s ? +s : (Math.random() * 1e9) | 0; try { localStorage.setItem('trail.seed', SEED) } catch (e) { } } else SEED = 1234",
-    'SEED = 1234 // (the sandbox: one fixed forest round the dam, the same every time it is opened)')
+rep("if (GAMEMODE) { let s = null; try { s = localStorage.getItem('trail.seed') } catch (e) { } SEED = s ? +s : (Math.random() * 1e9) | 0; try { localStorage.setItem('trail.seed', SEED) } catch (e) { } } else SEED = 1234567;",
+    'SEED = 1234; // (the sandbox: one fixed forest round the dam, the same every time it is opened)')
 rep('if (GAMEMODE && !HERO0) heroPick(true);', '')
 rep("if (GAMEMODE) $('bSeed').onclick", "if (false) $('bSeed').onclick")
 

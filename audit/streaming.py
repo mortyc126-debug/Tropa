@@ -11,8 +11,15 @@ from bench import ROOT, CAMP, URL, END, summarize
 
 BEGIN = """
 let route = null, hits = 0, blocking = 0, syncShadows = 0;
+let scans = 0, examined = 0, builds = 0, regionDrops = 0;
 function inventory() {
-  return {regions:REGIONS.size, ground:CHUNKS.size, partial:CBAND.size,
+  const active = new Set(OBJS);
+  const trees = [...TLIB.values()];
+  return {scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
+    staleTreeUsers:trees.reduce((s,e)=>s+e.users.filter(o=>!active.has(o)).length,0),
+    unusedTrees:trees.filter(e=>!e.users.length).length,
+    unusedPoses:trees.filter(e=>!e.users.length && e.fcv).length,
+    regions:REGIONS.size, ground:CHUNKS.size, partial:CBAND.size,
     grids:typeof TGRIDS === 'undefined' ? [...CBAND.values()].filter(b=>b.grid).length : TGRIDS.size,
     shadows:SHCH.size, jobs:SHJOB.size, orphanJobs:[...SHJOB.keys()].filter(k=>!SHQ.has(k)).length};
 }
@@ -85,6 +92,18 @@ def instrument(html):
         if html.count(marker) != 1:
             raise ValueError(marker)
         html = html.replace(marker, repl)
+    if 'function buildQueue() {' in html:
+        scan = ('function buildQueue() {', 'scans++; examined+=OBJS.length;')
+    else:
+        scan = ('function sortPending(x, y) {', 'scans++; examined+=pending.size;')
+    for marker, counter in [
+        ('function regionMake(i, j) {', 'builds++;'),
+        ('function regionDrop(key) {', 'regionDrops++;'),
+        scan,
+    ]:
+        if html.count(marker) != 1:
+            raise ValueError(marker)
+        html = html.replace(marker, marker + counter)
     return html
 
 
@@ -92,7 +111,11 @@ def measure(browser, ref):
     name = f"{CAMP}/index.html"
     raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
-    html = instrument(raw.decode())
+    html = raw.decode()
+    early = 'let SEED=(Math.random()*1e9)|0;'
+    fixed = early in html
+    # Previous versions laid out the trail before reading the saved seed.
+    html = instrument(html.replace(early, 'let SEED=1234;', 1))
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -111,9 +134,11 @@ def measure(browser, ref):
     assert len(rows) == 1537 and rows[768]["x"] == data["x"]+1536 and rows[-1]["x"] == data["x"]
     if ref == "WORKTREE":
         assert data["shadow_pixels"]["checked"] and not data["shadow_pixels"]["different"], data
-        assert all(data[k]["orphanJobs"] == 0 for k in ("start", "turn", "end")), data
+        for phase in ("start", "turn", "end"):
+            assert not data[phase]["orphanJobs"] and not data[phase]["staleTreeUsers"], data
+        assert data["end"]["regionDrops"] > 0, data
     frames = rows[:-1]
-    return dict(ref=ref, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
+    return dict(ref=ref, fixed_early_seed=fixed, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
                 **data, **summarize(rows), ground_misses=sum(r["hits"] for r in frames),
                 blocked_ms=round(sum(r["blocking"] for r in frames), 1),
                 max_block_ms=round(max(r["blocking"] for r in frames), 1),

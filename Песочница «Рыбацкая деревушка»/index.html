@@ -96,7 +96,11 @@ function vnP(x,y,s,px,py){const m=(a,p)=>((a%p)+p)%p,xi=Math.floor(x),yi=Math.fl
 function fbmP(x,y,s,px,py){return vnP(x,y,s,px,py)*.57+vnP(x*2,y*2,s+1,px*2,py*2)*.29+vnP(x*4,y*4,s+2,px*4,py*4)*.14}
 function fbm(x,y,s){return vn(x,y,s)*.57+vn(x*2.1,y*2.1,s+1)*.29+vn(x*4.3,y*4.3,s+2)*.14}
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-let SEED=(Math.random()*1e9)|0;
+// Resolve the world seed before any road phases or placement tables are generated.
+let SEED;
+// the sandbox: one fixed forest (a place must look the same every time it is opened); the game: the player's own
+// forest, kept from one ride to the next until he asks for a new one (the places stay as they were made)
+if (GAMEMODE) { let s = null; try { s = localStorage.getItem('trail.seed') } catch (e) { } SEED = s ? +s : (Math.random() * 1e9) | 0; try { localStorage.setItem('trail.seed', SEED) } catch (e) { } } else SEED = 1234567;
 const rngFor=(k,salt)=>mulberry((SEED^Math.imul(k|0,-1640531535)^Math.imul(salt|0,40503))>>>0);
 const pick=(r,arr)=>arr[Math.floor(r()*arr.length)];
 function wpick(r,items){let t=0;for(const it of items)t+=it[1];let x=r()*t;for(const it of items){x-=it[1];if(x<=0)return it[0]}return items[items.length-1][0]}
@@ -7585,7 +7589,111 @@ function cellCand(i, j) { const key = lkey(i, j); if (FMEMO.has(key)) return FME
 function cellKeeps(i, j, c) { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { if (!di && !dj) continue; const n = cellCand(i + di, j + dj); if (!n || !n.tree || n.pr <= c.pr) continue; if (Math.hypot(n.x - c.x, (n.y - c.y) * 1.25) < (n.rr + c.rr) * .85) return false } return true }
 
 // ---- regions: made around the rider, forgotten far from him ----
-const RG = 256, REGIONS = new Map(), REG_R = 2, REG_DROP = 4;
+// BEGIN engine/world.js
+// The map owns region contents. This module owns when to load or release them.
+function createRegionStream({ size, radius, retention, regions, key, load, release }) {
+  const offsets = [];
+  for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++)
+    offsets.push({ i, j, distance: i * i + j * j });
+  offsets.sort((a, b) => a.distance - b.distance);
+  let last = -Infinity, centerI, centerJ, settled = false;
+
+  function update(x, y, now, force) {
+    if (!force && now - last < .4) return false;
+    last = now;
+    const i = Math.floor(x / size), j = Math.floor(y / size);
+    if (!force && settled && centerI === i && centerJ === j) return true;
+    centerI = i; centerJ = j;
+    settled = true;
+    let made = 0;
+    for (const offset of offsets) {
+      const ci = i + offset.i, cj = j + offset.j;
+      if (regions.has(key(ci, cj))) continue;
+      if (!force && made === 2) { settled = false; break }
+      load(ci, cj);
+      made++;
+    }
+    for (const [id, region] of regions) {
+      if (Math.abs(region.i - i) > retention || Math.abs(region.j - j) > retention)
+        release(id);
+    }
+    return true;
+  }
+  return { update };
+}
+
+// Objects enter once at creation. Worker-owned and already built items leave the
+// queue even if they finished during startup or through a collision lookup.
+function createBuildQueue() {
+  const pending = new Set();
+  const order = [];
+  let dirty = false, sortedAt = -Infinity;
+  function add(o) {
+    pending.add(o);
+    dirty = true;
+  }
+  function remove(o) {
+    if (pending.delete(o)) {
+      order.length = 0;
+      dirty = true;
+    }
+  }
+  function sortPending(x, y) {
+    order.length = 0;
+    for (const o of pending) {
+      if (o.ready || o.waiting) pending.delete(o);
+      else order.push(o);
+    }
+    // Set iteration keeps creation order for equal distances. Pop nearest first.
+    order.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    order.reverse();
+  }
+  function prepare(x, y, now) {
+    if (!pending.size || (!dirty && now - sortedAt <= 1500)) return;
+    sortPending(x, y);
+    dirty = false;
+    sortedAt = now;
+  }
+  function step(build) {
+    const o = order[order.length - 1];
+    if (o.ready || o.waiting || build(o)) {
+      order.pop();
+      pending.delete(o);
+    }
+    return o;
+  }
+  return { add, remove, prepare, step, get length() { return pending.size } };
+}
+
+// Preserve iteration order and the original array reference when releasing a region.
+function removeMembers(list, gone) {
+  let write = 0;
+  for (let read = 0; read < list.length; read++) {
+    const o = list[read];
+    if (!gone.has(o)) list[write++] = o;
+  }
+  list.length = write;
+}
+
+// Called when the tree library refreshes its priorities. Retain the shared rest
+// sprite while any region needs it, and never invalidate a pending worker reply.
+function expireTree(library, entry, now, stats) {
+  if (now - entry.used <= 25 || entry.asked || entry.fasked) return;
+  if (entry.fcv) {
+    for (const o of entry.users) o.fcv = null;
+    entry.fcv = null;
+    stats.dropped++;
+  }
+  entry.T = null;
+  entry.frm = null;
+  if (!entry.users.length) library.delete(entry.key);
+}
+// END engine/world.js
+const RG = 256, REGIONS = new Map(), BQ = createBuildQueue();
+const regionStream = createRegionStream({
+  size: RG, radius: 2, retention: 4, regions: REGIONS,
+  key: lkey, load: regionMake, release: regionDrop
+});
 function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return; const list = [], x0 = i * RG, y0 = j * RG; if (!NOTRAIL) ensureTrail(y0 - 200);
   const ci0 = Math.floor(x0 / FCELL), cj0 = Math.floor(y0 / FCELL), ci1 = Math.floor((x0 + RG) / FCELL), cj1 = Math.floor((y0 + RG) / FCELL);
   for (let cj = cj0; cj < cj1; cj++) for (let ci = ci0; ci < ci1; ci++) { const c = cellCand(ci, cj); if (!c || c.x < x0 || c.x >= x0 + RG || c.y < y0 || c.y >= y0 + RG) continue;
@@ -7608,10 +7716,19 @@ function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return
     if (PUDS.some(p => Math.abs(p.x - px) < 18 && Math.hypot(p.x - px, p.y - py) < 18)) continue; const p = { x: px, y: py, rx: (m === 'road' ? 6 : 4) + pr() * 5, ry: 0, sd: (pr() * 1e6) | 0, at: 0, reg: key }; p.ry = p.rx * (.45 + pr() * .2); PUDS.push(p); pl.push(p) }
   REGIONS.set(key, { i, j, list, pl }); for (const o of list) bucketAdd(o) }
 function regionDrop(key) { const G = REGIONS.get(key); if (!G) return; REGIONS.delete(key); const gone = new Set(G.list);
-  if (BQ.length) BQ = BQ.filter(o => !gone.has(o));
-  for (const o of G.list) { bucketRemove(o); if (o.ready) shadowDirty(o); if (o.E) { const k = o.E.users.indexOf(o); if (k >= 0) o.E.users.splice(k, 1) } BRUSH.delete(o) }
-  for (let k = OBJS.length - 1; k >= 0; k--) if (gone.has(OBJS[k])) OBJS.splice(k, 1);
-  if (G.pl.length) { const pg = new Set(G.pl); for (let k = PUDS.length - 1; k >= 0; k--) if (pg.has(PUDS[k])) PUDS.splice(k, 1) }
+  for (const o of G.list) {
+    BQ.remove(o);
+    bucketRemove(o);
+    if (o.ready) shadowDirty(o);
+    if (o.E) {
+      const k = o.E.users.indexOf(o);
+      if (k >= 0) o.E.users.splice(k, 1);
+    }
+    BRUSH.delete(o);
+    INB.delete(o);
+  }
+  removeMembers(OBJS, gone);
+  if (G.pl.length) removeMembers(PUDS, new Set(G.pl));
   // its baked ground and shadows
   const ci0 = Math.floor(G.i * RG / CK), cj0 = Math.floor(G.j * RG / CK), n = Math.ceil(RG / CK);
   for (let cj = cj0; cj < cj0 + n; cj++) for (let ci = ci0; ci < ci0 + n; ci++) {
@@ -7624,13 +7741,8 @@ function regionDrop(key) { const G = REGIONS.get(key); if (!G) return; REGIONS.d
     FLK.delete(k * 2); FLK.delete(k * 2 + 1)
   }
 }
-let regT = -9;
-// (a place made with no trail of its own `out`: nothing is laid north of it, the world is the place and the forest round it)
-function regionsAbout(x, y, force) { if (!force && t - regT < .4) return; regT = t; const ri = Math.floor(x / RG), rj = Math.floor(y / RG); let made = 0;
-  // the nearest first; at most a few a call, so a frame never waits for many
-  const want = []; for (let j = rj - REG_R; j <= rj + REG_R; j++) for (let i = ri - REG_R; i <= ri + REG_R; i++) if (!REGIONS.has(lkey(i, j))) want.push([Math.hypot(i - ri, j - rj), i, j]);
-  want.sort((a, b) => a[0] - b[0]); for (const [, i, j] of want) { regionMake(i, j); if (++made >= (force ? 99 : 2)) break }
-  for (const [key, G] of REGIONS) if (Math.abs(G.i - ri) > REG_DROP || Math.abs(G.j - rj) > REG_DROP) regionDrop(key);
+function regionsAbout(x, y, force) {
+  if (!regionStream.update(x, y, t, force)) return;
   if (FMEMO.size > 60000) FMEMO.clear() }
 
 // =====================================================================================================================
@@ -7640,9 +7752,6 @@ function regionsAbout(x, y, force) { if (!force && t - regT < .4) return; regT =
 // =====================================================================================================================
 // the game's blocks start three workers for their own rider sprites; the sandbox makes its own (every heading)
 try { for (const w of RWKS) w.terminate(); RWKS.length = 0 } catch (e) { }
-// the sandbox: one fixed forest (a place must look the same every time it is opened); the game: the player's own
-// forest, kept from one ride to the next until he asks for a new one (the places stay as they were made)
-if (GAMEMODE) { let s = null; try { s = localStorage.getItem('trail.seed') } catch (e) { } SEED = s ? +s : (Math.random() * 1e9) | 0; try { localStorage.setItem('trail.seed', SEED) } catch (e) { } } else SEED = 1234567;
 const cvs = document.getElementById('scene'), ctx = cvs.getContext('2d');
 // the dev overlay (grid, footprints, names) on a canvas of its own at the screen's resolution, so its lines stay thin
 const devCv = document.createElement('canvas'); devCv.hidden = true; devCv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:2'; document.body.appendChild(devCv); const dctx = devCv.getContext('2d');
@@ -7852,16 +7961,17 @@ const SURF = { bed: { v: 20, snd: 'grass' }, forest: { v: 26, snd: 'grass' }, po
 const OBJS = [];
 const TRUNK = { post: 1.2, snag: 3.4, pine: 2.6, spruce: 2.6, larch: 2.4, birch: 2.2, aspen: 2.2, rowan: 2.2, decid: 3.2, bare: 2.6, rock: 4.5, stump: 3, anthill: 5, log: 5, sapling: 1.5 };
 const HINT = (t, sz, extra) => (t === 'mush' ? 'conif' : { sz, ...(extra || {}) });
-function addGen(id, t, x, y, seed, sz, from, extra) { const o = { id, kind: 'gen', t, type: t, x, y, wy: y, seed: seed >>> 0, sz, hint: HINT(t, sz, extra), fi: REST, from }; OBJS.push(o); return o }
-function addPrefab(id, p, x, y, params, from) { const o = { id, kind: 'prefab', p, type: p, x, y, wy: y, params, from }; OBJS.push(o); return o }
+function addGen(id, t, x, y, seed, sz, from, extra) { const o = { id, kind: 'gen', t, type: t, x, y, wy: y, seed: seed >>> 0, sz, hint: HINT(t, sz, extra), fi: REST, from }; OBJS.push(o); BQ.add(o); return o }
+function addPrefab(id, p, x, y, params, from) { const o = { id, kind: 'prefab', p, type: p, x, y, wy: y, params, from }; OBJS.push(o); BQ.add(o); return o }
 for (const W of PLW) for (const o of W.P.objects) { const [x, y] = W.toW(o.x, o.y), q = o.p ? addPrefab(W.pre + o.id, o.p, x, y, o, 'place') : addGen(W.pre + o.id, o.t, x, y, o.seed ?? hashStr(o.id), o.sz ?? 1, 'place', o.bt ? { bt: o.bt } : null); q.W = W; q.pid = o.id }
 // everything a sown thing must keep clear of: paths and roads, buildings, the place's own trees
 const inPond = (x, y, m) => { const h = layerAt(x, y); if (h.L && (h.L.mat === 'pond' || h.L.mat === 'lake' || h.L.mat === 'river' || h.L.mat === 'weir' && mapwD(x, y) < 1.5) && h.d < -m - (h.L.mat === 'river' ? 3 : 0)) return true; if (m > 0) return layersNear(x, y).some(L => (L.mat === 'pond' || L.mat === 'lake' || L.mat === 'river' || L.mat === 'weir') && layerD(L, x, y) < m) && !(h.L && (h.L.mat === 'road' || h.L.mat === 'bridge')); return false };
 const nearPath = (x, y, m) => layersNear(x, y).some(L => (L.mat === 'path' || L.mat === 'road' || L.mat === 'gravel' || L.mat === 'brook' || L.mat === 'bridge' || L.mat === 'river') && layerD(L, x, y) < m);
 const PLACE_OBJS = [];
 const nearObj = (x, y, m) => PLACE_OBJS.some(o => Math.abs(o.x - x) < m + 40 && Math.abs(o.y - y) < m + 30 && (o.kind === 'prefab' ? (PF_SOLIDS(o).some(([x0, y0, x1, y1]) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m) || Math.hypot(o.x - x, o.y - y) < m) : Math.hypot(o.x - x, o.y - y) < m));
-const PF_CACHE = new Map();
-function pfBuild(o) { let r = PF_CACHE.get(o.id); if (!r) { r = PF[o.p](o.params || {}); PF_CACHE.set(o.id, r) } return r }
+// Temporary bicycles and streamed prefabs must not outlive their owners.
+const PF_CACHE = new WeakMap();
+function pfBuild(o) { let r = PF_CACHE.get(o); if (!r) { r = PF[o.p](o.params || {}); PF_CACHE.set(o, r) } return r }
 const PF_SOLIDS = o => (pfBuild(o).solids || []).map(s => { const a = [o.x + s[0], o.y + s[1], o.x + s[2], o.y + s[3]]; if (s.raw) { a.raw = s.raw; a.ox = o.x; a.oy = o.y } return a });
 // inside a footprint: the box, or (for a modelled thing) its true footprint, which slants back to the right as we see it
 // (a modelled thing keeps the bike a hand's breadth off: its eaves, mirrors and bumpers stand out over its footprint,
@@ -7952,17 +8062,23 @@ function libFrame(E) { if (!E.T) E.T = libGrow(E); if (!E.frm) E.frm = []; const
 function libAsk(E) { if (E.cv) return true; if (E.asked) return false; E.asked = true; if (TW.length && twSend(E, {})) return false; FBQ.push(E); return false }
 // without workers the trees are grown here one at a time, nearest first, one a frame (so the ride never stops for them)
 const FBQ = []; const twAlive = () => TW.some(w => !w.dead);
-function libFallbackStep() { if (!FBQ.length) return; let bi = 0, bd = 1e9; FBQ.forEach((E, i) => { for (const o of E.users) { const d = Math.hypot(o.x - R.x, o.y - R.y); if (d < bd) { bd = d; bi = i } } }); const E = FBQ.splice(bi, 1)[0]; if (!E.cv) libRest(E) }
+function libFallbackStep() { if (!FBQ.length) return; let bi = 0, bd = 1e9; FBQ.forEach((E, i) => { for (const o of E.users) { const d = Math.hypot(o.x - R.x, o.y - R.y); if (d < bd) { bd = d; bi = i } } }); const E = FBQ.splice(bi, 1)[0]; if (!E.users.length) E.asked = false; else if (!E.cv) libRest(E) }
 const TLIB_ST = { rest: 0, frames: 0, dropped: 0 }; let libT = 0, LIB_NEED = [];
 function libWork(ms) { const t0 = performance.now();
   if (t - libT > 1) { libT = t; LIB_NEED = []; // which trees are about the rider; drop the poses of those long out of reach
-    for (const E of TLIB.values()) { if (!E.cv) continue; let d = 1e9; for (const o of E.users) d = Math.min(d, Math.hypot(o.x - R.x, o.y - R.y)); if (d < 520) { E.used = t; if (!E.fcv) LIB_NEED.push([d, E]) }
-      else if (E.fcv && t - E.used > 25) { E.fcv = null; E.T = null; for (const o of E.users) o.fcv = null; TLIB_ST.dropped++ } }
+    for (const E of TLIB.values()) {
+      if (!E.users.length) { expireTree(TLIB, E, t, TLIB_ST); continue }
+      if (!E.cv) continue;
+      let d = Infinity;
+      for (const o of E.users) d = Math.min(d, Math.hypot(o.x - R.x, o.y - R.y));
+      if (d < 520) { E.used = t; if (!E.fcv) LIB_NEED.push([d, E]) }
+      else expireTree(TLIB, E, t, TLIB_ST);
+    }
     LIB_NEED.sort((a, b) => a[0] - b[0]) }
   if (twAlive()) { // hand the nearest out, a few at a time per worker so the rest poses still come first
-    while (LIB_NEED.length && TW.reduce((a, w) => a + w.busy, 0) < TW.length * 2) { const E = LIB_NEED.shift()[1]; if (E.fcv || E.fasked || !E.cv) continue; E.fasked = twSend(E, { box: { ax: E.ax, ay: E.ay, w: E.w, h: E.h }, bends: LIB_B }) } return }
+    while (LIB_NEED.length && TW.reduce((a, w) => a + w.busy, 0) < TW.length * 2) { const E = LIB_NEED.shift()[1]; if (!E.users.length || E.fcv || E.fasked || !E.cv) continue; E.fasked = twSend(E, { box: { ax: E.ax, ay: E.ay, w: E.w, h: E.h }, bends: LIB_B }) } return }
   if (FBQ.length) { libFallbackStep(); return }
-  if (LIB_NEED.length) { const [d, E] = LIB_NEED[0]; if (E.fcv || d > 260) { LIB_NEED.shift(); return } libFrame(E); if (E.fcv) LIB_NEED.shift() } }
+  if (LIB_NEED.length) { const [d, E] = LIB_NEED[0]; if (!E.users.length || E.fcv || d > 260) { LIB_NEED.shift(); return } libFrame(E); if (E.fcv) LIB_NEED.shift() } }
 // ---- growing a thing: stage one (its generator's first pass: litter, crown plan) is done for all at the start; the
 // rest (crown layers, the eight poses, the shadow mask) is spread over frames, nearest to the rider first ----
 function stage1(o) { if (o.s1) return; if (o.p === 'stand' && !STANDXY) { STANDW = o.W || PL.W; STANDXY = STANDW.toL(o.x, o.y); for (const q of OBJS) if (q !== o && q.kind === 'prefab' && q.W === o.W) stage1(q) } o.s1 = true;
@@ -8454,7 +8570,7 @@ function mountTry(dt = 0) { const o = BIKE, P = o.params; if (!dmReady(P.yi, P.f
   const [fx, fy] = dmFeet(P.yi, stSide(P.yi)), tx = o.x + fx, ty = o.y + fy, d = Math.hypot(tx - R.x, ty - R.y), hold = R.xf && R.xf.k === 'hold';
   if (!hold && d > 1.5 && (R.mwT = (R.mwT || 0) + dt) < 1.6) { AUTOW = [(tx - R.x) / d, (ty - R.y) / d, d < 4 ? .35 : .55]; R.mountReq = true; return }
   AUTOW = null; R.mwT = 0; R.mountReq = false; R.xf = null;
-  o.gone = true; bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); BIKE = null;
+  o.gone = true; BQ.remove(o); bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); BIKE = null;
   R.foot = false; R.x = o.x; R.y = o.y; R.yi = P.yi; R.li = 0; R.psi = P.yi * YSTEP * D2R; R.v = 0; R.steer = 0; R.walk = false; R.autoRev = 0; R.f = P.f0; RORDER = null;
   Object.assign(STAND, { k: ST_N, go: 0, yi: P.yi, f0: P.f0, t: 0, w: 0, g: null, gp: 0, gt: 3, m: 0, mt: 0 }); R.dm = { k: 'on', t: 0, yi: P.yi, f0: P.f0, fs: stSide(P.yi) } }
 function stepDM(dt) { const D = R.dm; R.v = 0; if (D.k === 'off') { const nx = Math.round(clamp((D.t + dt) / DMDUR, 0, 1) * DM_N); if (!dmHave(D.yi, D.f0, nx) || nx >= DM_N && !SPR_ST.has(stKey(D.yi, D.f0, 'pb'))) stWantD(D.yi, D.f0, true); else D.t += dt } else D.t += dt;
@@ -8474,7 +8590,7 @@ function heroActNow() { if (R.dm || R.offReq || R.mountReq) return null; if (R.f
 function heroAct() { const A = heroActNow(); if (!A) return;
   if (A.k === 'off') { R.offReq = true; ACTK = null; heroActHud(); return }
   if (A.k === 'mount' && BIKE.p === 'riderbike') { mountTry(); ACTK = null; heroActHud(); return }
-  if (A.k === 'rent' || A.k === 'mount') { const o = A.k === 'rent' ? A.o : BIKE, rot = o.params && o.params.rot; o.gone = true; bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); if (o === BIKE) BIKE = null;
+  if (A.k === 'rent' || A.k === 'mount') { const o = A.k === 'rent' ? A.o : BIKE, rot = o.params && o.params.rot; o.gone = true; BQ.remove(o); bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); if (o === BIKE) BIKE = null;
     R.x = o.x; R.y = o.y + (A.k === 'rent' ? 4 : 0); R.psi = rot !== undefined ? rot * D2R : Math.PI; R.v = 0; R.steer = 0; R.walk = false; R.autoRev = 0; R.foot = false; R.yi = ((Math.round(R.psi / D2R / YSTEP) % NY) + NY) % NY; R.li = 0; RORDER = null; R.bikeC = o.params && o.params.c }
   else { const rot = ((Math.round(R.psi / D2R) % 360) + 360) % 360, b = addPrefab('bike-own-' + (++BIKEN), 'bike', R.x, R.y, { c: R.bikeC || [52, 108, 104], rot }, 'world'); bucketAdd(b); while (!stage2(b)); BIKE = b;
     // (stepping off to the right of the bike)
@@ -9277,8 +9393,6 @@ addEventListener('resize', resize);
 // ================= building at the start, then in the background =================
 // Everything within reach of the start is grown before the ride begins (with a progress line); the rest, nearest to
 // the rider first, in a few milliseconds of every frame. The ground squares in view are baked as they come.
-function buildQueue() { return OBJS.filter(o => !o.ready && !o.waiting).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y)) }
-let BQ = [], BQT = 0;
 // Intersect the distance intervals on each axis as the viewport travels along a unit vector.
 // x,y locate the tile relative to the viewport. A tile touching the trailing edge is behind us.
 function tileEntry(x, y, vx, vy) {
@@ -9327,7 +9441,11 @@ function buildSome(ms) { const t0 = performance.now();
     const dir = Math.sign(R.v), vx = dir * Math.sin(R.psi), vy = -dir * Math.cos(R.psi);
     warmGround(t0, ms * .5, Math.abs(vx) < 1e-8 ? 0 : vx, Math.abs(vy) < 1e-8 ? 0 : vy);
   }
-  if (!BQ.length || performance.now() - BQT > 1500) { BQ = buildQueue(); BQT = performance.now() } while (BQ.length && performance.now() - t0 < ms) { const ts = performance.now(), ob = BQ[0]; if (stage2(ob)) BQ.shift(); const dt_ = performance.now() - ts; if (dt_ > (PMAX.s2 || 0)) { PMAX.s2 = dt_; PMAX.s2t = ob.t || ob.p } }
+  BQ.prepare(R.x, R.y, t0);
+  while (BQ.length && performance.now() - t0 < ms) {
+    const ts = performance.now(), ob = BQ.step(stage2), elapsed = performance.now() - ts;
+    if (elapsed > (PMAX.s2 || 0)) { PMAX.s2 = elapsed; PMAX.s2t = ob.t || ob.p }
+  }
   libWork(Math.max(2, ms - (performance.now() - t0)));
   if (!moving && performance.now() - t0 < ms) warmGround(t0, ms);
   shadowWork(Math.max(1, ms - (performance.now() - t0))) }
