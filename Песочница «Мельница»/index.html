@@ -7897,19 +7897,45 @@ const scrT = () => ctx.setTransform(1, 0, 0, 1, 0, 0);
 const sunAmt = () => (1 - WX.cloud) * (1 - WX.fog) * (1 - WX.rain * .8) * LT.day;
 const TAU = Math.PI * 2, D2R = Math.PI / 180;
 const wrapA = a => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI };
-// the distance to a line whose ends go on into the next piece: a point past an open end is not this piece's
-const segDOpen = (L, x, y) => { const pts = L.line, n = pts.length; let best = 1e9;
-  // past an open end (beyond the line square to the way there) the point belongs to the next piece
-  if (L.open0) { const [ax, ay] = pts[0], [bx, by] = pts[1]; if ((x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0) return 1e9 }
-  if (L.open1) { const [ax, ay] = pts[n - 1], [bx, by] = pts[n - 2]; if ((x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0) return 1e9 } for (let i = 0; i < n - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1; let u = ((x - ax) * dx + (y - ay) * dy) / l2;
-    if (u < 0) { if (i === 0 && L.open0) continue; u = 0 } if (u > 1) { if (i === n - 2 && L.open1) continue; u = 1 } best = Math.min(best, Math.hypot(x - ax - dx * u, y - ay - dy * u)) } return best };
-// the distance to a line with its own width at every point (the trail): the width at the nearest point is left in LW
+// Test the two end planes before projecting onto a connected stretch of road.
+function pastEnd(a, b, x, y) {
+  return (x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1]) < 0;
+}
+
+// Called per ground pixel. Read coordinates directly, without point iterators.
+// For a variable-width trail, LW is the width at the first closest projection.
 let LW = 0;
-function segDW(L, x, y) { const pts = L.line, ws = L.ws, n = pts.length; let best = 1e9; LW = ws[0];
-  if (L.open0) { const [ax, ay] = pts[0], [bx, by] = pts[1]; if ((x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0) return 1e9 }
-  if (L.open1) { const [ax, ay] = pts[n - 1], [bx, by] = pts[n - 2]; if ((x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0) return 1e9 }
-  for (let i = 0; i < n - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, u = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1), d = Math.hypot(x - ax - dx * u, y - ay - dy * u); if (d < best) { best = d; LW = ws[i] + (ws[i + 1] - ws[i]) * u } } return best }
-const segD = (pts, x, y) => { let best = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)); best = Math.min(best, Math.hypot(x - ax - dx * u, y - ay - dy * u)) } return best };
+function lineDistance(pts, x, y, open0, open1, widths) {
+  const last = pts.length - 1;
+  let best = 1e9;
+  if (widths) LW = widths[0];
+  if (open0 && pastEnd(pts[0], pts[1], x, y)) return best;
+  if (open1 && pastEnd(pts[last], pts[last - 1], x, y)) return best;
+  for (let i = 0; i < last; i++) {
+    const a = pts[i], b = pts[i+1];
+    const px = x - a[0], py = y - a[1], dx = b[0] - a[0], dy = b[1] - a[1];
+    const length2 = dx * dx + dy * dy || 1;
+    let u = (px * dx + py * dy) / length2;
+    if (u < 0) {
+      if (!widths && i === 0 && open0) continue;
+      u = 0;
+    } else if (u > 1) {
+      if (!widths && i === last - 1 && open1) continue;
+      u = 1;
+    }
+    const rx = px - dx * u, ry = py - dy * u;
+    if (Math.abs(rx) >= best || Math.abs(ry) >= best) continue;
+    const d = Math.hypot(rx, ry);
+    if (d < best) {
+      best = d;
+      if (widths) LW = widths[i] + (widths[i+1] - widths[i]) * u;
+    }
+  }
+  return best;
+}
+const segDOpen = (L, x, y) => lineDistance(L.line, x, y, L.open0, L.open1, null);
+function segDW(L, x, y) { return lineDistance(L.line, x, y, L.open0, L.open1, L.ws) }
+const segD = (pts, x, y) => lineDistance(pts, x, y, false, false, null);
 const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0 };
 
 // ================= the place =================
@@ -7929,14 +7955,14 @@ for (const L of LAYERS) if (L.mat === 'path') {
 // signed distance from a layer's edge (negative inside), the edge made ragged by the layer's own noise
 function layerD(L, x, y) { if (L.mapw) return mapwD(x, y);
   if (x < L.bb[0] || y < L.bb[1] || x > L.bb[2] || y > L.bb[3]) return 1e9;
-  if (L.line) { let w = L.w; if (L.mat === 'path') { w *= .82 + .36 * vn(x * .035, y * .035, L.sd + 5); for (const [jx, jy] of L.junctions || JUNCT) { if (Math.abs(x - jx) >= 18 || Math.abs(y - jy) >= 18) continue; const d = Math.hypot(x - jx, y - jy); if (d < 18) w += (1 - d / 18) * 4 } }
+  if (L.line) { let w = L.w; if (L.mat === 'path') { w *= .82 + .36 * vn(x * .035, y * .035, L.sd + 5); const joins = L.junctions || JUNCT; for (let i = 0; i < joins.length; i++) { const jx = joins[i][0], jy = joins[i][1]; if (Math.abs(x - jx) >= 18 || Math.abs(y - jy) >= 18) continue; const d = Math.hypot(x - jx, y - jy); if (d < 18) w += (1 - d / 18) * 4 } }
     if (L.ws) { const dd = segDW(L, x, y); w = LW; return dd - w + (vn(x * .17, y * .17, L.sd) - .5) * 3.2 * (L.rough ?? 1) }
     return (L.open0 || L.open1 ? segDOpen(L, x, y) : segD(L.line, x, y)) - w + (vn(x * .17, y * .17, L.sd) - .5) * (L.mat === 'road' ? 3.2 : 2) * (L.rough ?? 1) } // the game's own ragged verge
-  if (L.ellipse) { const [cx, cy, rx, ry] = L.ellipse, e = Math.hypot((x - cx) / rx, (y - cy) / ry) + (vn(x * .025, y * .025, L.sd) - .5) * (L.rough || 0) + (vn(x * .1, y * .1, L.sd + 1) - .5) * .02;
+  if (L.ellipse) { const shape = L.ellipse, cx = shape[0], cy = shape[1], rx = shape[2], ry = shape[3], e = Math.hypot((x - cx) / rx, (y - cy) / ry) + (vn(x * .025, y * .025, L.sd) - .5) * (L.rough || 0) + (vn(x * .1, y * .1, L.sd + 1) - .5) * .02;
     // a strip of sand along the map's shore (shore: its width, px), only within the ellipse and narrowing to nothing at its rim
     if (L.shore && MAPW.on) { if (e >= 1) return Math.max(1, (e - 1) * Math.min(rx, ry)); return mapwD(x, y) - L.shore * Math.min(1, (1 - e) * 2.4) * (.7 + .6 * vn(x * .022, y * .022, L.sd + 2)) }
     return (e - 1) * Math.min(rx, ry) }
-  if (L.rect) { const [x0, y0, x1, y1] = L.rect; return Math.max(x0 - x, x - x1, y0 - y, y - y1) + (vn(x * .1, y * .1, L.sd) - .5) * 8 * (L.rough || 0) }
+  if (L.rect) { const box = L.rect; return Math.max(box[0] - x, x - box[2], box[1] - y, y - box[3]) + (vn(x * .1, y * .1, L.sd) - .5) * 8 * (L.rough || 0) }
   return 1e9 }
 const HIT = { L: null, d: 0 };
 function layerAt(x, y) { const A = layersNear(x, y); for (let i = 0; i < A.length; i++) { if (SKIPS.length && SKIPS.includes(A[i])) continue; let d = layerD(A[i], x, y); if (d < 0) {

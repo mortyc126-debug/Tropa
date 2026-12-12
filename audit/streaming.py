@@ -157,7 +157,7 @@ def instrument(html):
     return html
 
 
-def measure(browser, ref, simulation=False):
+def measure(browser, ref, simulation=False, memory=False):
     name = f"{CAMP}/index.html"
     raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
@@ -169,6 +169,9 @@ def measure(browser, ref, simulation=False):
     if simulation:
         from simulation import instrument_simulation, summarize_simulation
         html = instrument_simulation(html)
+    if memory:
+        from memory import instrument_memory, trace_route, analyze
+        html = instrument_memory(html)
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -177,7 +180,10 @@ def measure(browser, ref, simulation=False):
     page.add_init_script("localStorage.setItem('trail.hero','roma'); localStorage.setItem('trail.seed','1234')")
     try:
         page.goto(URL)
-        page.wait_for_function("window.result", timeout=210000)
+        if memory:
+            events, profile = trace_route(page)
+        else:
+            page.wait_for_function("window.result", timeout=210000)
         data = page.evaluate("window.result")
     finally:
         page.close()
@@ -191,6 +197,8 @@ def measure(browser, ref, simulation=False):
         for phase in ("start", "turn", "end"):
             assert not data[phase]["orphanJobs"] and not data[phase]["staleTreeUsers"], data
         assert data["end"]["regionDrops"] > 0, data
+    if memory:
+        data["memory"] = analyze(events, profile, rows)
     frames = rows[:-1]
     if simulation:
         data["simulation"] = summarize_simulation(frames)
@@ -220,9 +228,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("refs", nargs="*", default=["WORKTREE"])
     parser.add_argument("--simulation", action="store_true")
+    parser.add_argument("--memory", action="store_true")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for ref in args.refs:
-            print(json.dumps(measure(browser, ref, args.simulation), ensure_ascii=False), flush=True)
+            print(json.dumps(measure(browser, ref, args.simulation, args.memory), ensure_ascii=False), flush=True)
         browser.close()
