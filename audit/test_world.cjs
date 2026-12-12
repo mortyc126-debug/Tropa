@@ -13,17 +13,41 @@ const stream=createRegionStream({size:256,radius:2,retention:4,regions,key,
 stream.update(-1,-1,0,true);
 assert.equal(regions.size,25);
 assert.deepEqual(history.slice(0,5),['-1,-1','-1,-2','-2,-1','0,-1','-1,0']);
-assert.equal(stream.update(0,0,.2),false);
-for (let t=1;t<=5;t++) {
+assert.equal(stream.update(-1,-1,.1),false);
+assert.equal(stream.update(0,0,.2),true);
+assert.equal(regions.size,26);
+assert.equal(stream.update(0,0,.24),false);
+assert.equal(regions.size,26);
+for (let t=1;t<=8;t++) {
   const count=history.length;
   stream.update(0,0,t);
-  assert.ok(history.length-count<=2);
+  assert.equal(history.length-count,1);
 }
 assert.equal(regions.size,34);
-stream.update(4096,0,6);
-assert.equal(regions.size,2);
-stream.update(-1,-1,6,true);
+assert.equal(stream.update(0,0,9),false);
+stream.update(4096,0,10);
+assert.equal(regions.size,1);
+stream.update(-1,-1,10,true);
 assert.equal(regions.size,25);
+
+// The five new cells along a straight edge must arrive before the test
+// route stops 48 pixels beyond the boundary at 60 pixels/second.
+for (const fps of [20,30,60,120]) {
+  const tiles = new Map(), order = [];
+  const edge = createRegionStream({size:256,radius:2,retention:4,regions:tiles,key,
+    load(i,j) { tiles.set(key(i,j),{i,j}); order.push([i,j]); },
+    release(id) { tiles.delete(id); }
+  });
+  edge.update(769,0,0,true);
+  order.length = 0;
+  for (let frame=0;frame<=fps*.8;frame++) {
+    const before = order.length;
+    edge.update(767-frame*60/fps,0,frame/fps);
+    assert.ok(order.length-before<=1);
+  }
+  assert.deepEqual(order,[[0,0],[0,-1],[0,1],[0,-2],[0,2]]);
+  assert.equal(edge.update(719,0,2),false);
+}
 
 const queue=createBuildQueue(), first={x:1,y:0}, second={x:-1,y:0}, far={x:40,y:20};
 queue.add(far); queue.add(first); queue.add(second); queue.add(first);
@@ -78,7 +102,7 @@ for (let t=0;t<240;t++) {
   for (let j=b-2;j<=b+2;j++) for(let i=a-2;i<=a+2;i++)
     if(!old.has(key(i,j))) want.push([Math.hypot(i-a,j-b),i,j]);
   want.sort((u,v)=>u[0]-v[0]);
-  for(const [,i,j] of want.slice(0,force?99:2)) {
+  for(const [,i,j] of want.slice(0,force?99:1)) {
     old.set(key(i,j),{i,j});
     expected.push(key(i,j));
   }
@@ -118,3 +142,29 @@ assert.equal(loadSeed(storage,false,Math),1234567);
 const denied={getItem(){throw Error('disabled')},setItem(){throw Error('disabled')}};
 assert.equal(loadSeed(denied,true,{random:()=>.125}),125000000);
 console.log('Seed persistence, zero seed, fixed sandbox and storage denial OK');
+
+// Many equal distances and a moving priority center. Each live candidate
+// costs one distance calculation, including when a partial job is re-ranked.
+let distances=0, baselineDistances=0;
+const counted = new Function('Math',src+'\nreturn createBuildQueue();')({
+  hypot(dx,dy) { distances++; return Math.hypot(dx,dy); }
+});
+const targets=Array.from({length:512},(_,n)=>({x:n*13%31-15,y:n*7%25-12}));
+for (const o of targets) counted.add(o);
+for (let n=0;n<12;n++) {
+  const x=n-6, y=2*n-8;
+  const before=distances;
+  counted.prepare(x,y,1600*n);
+  assert.equal(distances-before,targets.length);
+  const expected=targets.slice().sort((a,b)=>{
+    baselineDistances+=2;
+    return Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y);
+  });
+  for (const o of expected.slice(0,20)) {
+    assert.equal(counted.step(()=>true),o);
+    targets.splice(targets.indexOf(o),1);
+  }
+  assert.equal(counted.step(()=>false),expected[20]);
+}
+assert.ok(distances < baselineDistances);
+console.log('Queue priorities match, distance calls:',baselineDistances,'->',distances);

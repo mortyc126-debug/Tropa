@@ -71,6 +71,28 @@ function compareFlecks() {
   }
   return result;
 }
+// A region may be registered before its objects finish building. Check both
+// milestones on the arrival frame as well, so a ready scene records zero.
+function checkDrain() {
+  const i=Math.floor(R.x/RG), j=Math.floor(R.y/RG);
+  let missing=0;
+  for(let y=j-2;y<=j+2;y++) for(let x=i-2;x<=i+2;x++)
+    if (!REGIONS.has(lkey(x,y))) missing++;
+  if (!route.drain_frames) route.missing_regions = missing;
+  if (missing) return false;
+  const elapsed = () => route.drain_frames ? Math.round(performance.now()-route.stopped) : 0;
+  if (route.regions_ready_ms === undefined) {
+    route.regions_ready_ms = elapsed();
+    route.regions_ready_frame = route.drain_frames;
+  }
+  if (BQ.length || !OBJS.every(o=>o.ready)) return false;
+  route.drain_ms = elapsed();
+  delete route.stopped;
+  route.settled = inventory();
+  route.fleck_pixels = compareFlecks();
+  window.result = route;
+  return true;
+}
 function frame(now) {
   const started = performance.now();
   fleckMisses = fleckWarm = 0;
@@ -93,18 +115,7 @@ FINISH = """
   if (route) {
     if (route.end) {
       route.drain_frames++;
-      const i=Math.floor(R.x/RG), j=Math.floor(R.y/RG);
-      let loaded=true;
-      for(let y=j-2;y<=j+2;y++) for(let x=i-2;x<=i+2;x++)
-        if (!REGIONS.has(lkey(x,y))) loaded=false;
-      if (loaded && !BQ.length && OBJS.every(o=>o.ready)) {
-        route.drain_ms = Math.round(performance.now()-route.stopped);
-        delete route.stopped;
-        route.settled = inventory();
-        route.fleck_pixels = compareFlecks();
-        window.result = route;
-        return;
-      }
+      if (checkDrain()) return;
       if (route.drain_frames > 900) throw Error('Objects still pending '+JSON.stringify(inventory()));
     } else {
       route.rows.push({now, cost:performance.now()-started, sections:{...FT},
@@ -117,6 +128,7 @@ FINISH = """
         route.shadow_pixels = compareShadows();
         route.stopped = performance.now();
         route.drain_frames = 0;
+        if (checkDrain()) return;
       }
     }
   } else if (!BGBUSY) route = {rows:[], x:R.x, start:inventory(), before:PC.shMs};
@@ -200,6 +212,9 @@ def measure(browser, ref, simulation=False, memory=False):
     if memory:
         data["memory"] = analyze(events, profile, rows)
     frames = rows[:-1]
+    region_ms = [r['sections']['мир: участки'] for r in frames]
+    data['region_peak_ms'] = round(max(region_ms), 2)
+    data['region_total_ms'] = round(sum(region_ms), 2)
     if simulation:
         data["simulation"] = summarize_simulation(frames)
     # The next RAF timestamp includes scheduling delays outside the callback.

@@ -7,17 +7,19 @@ function createRegionStream({ size, radius, retention, regions, key, load, relea
   let last = -Infinity, centerI, centerJ, settled = false;
 
   function update(x, y, now, force) {
-    if (!force && now - last < .4) return false;
-    last = now;
     const i = Math.floor(x / size), j = Math.floor(y / size);
-    if (!force && settled && centerI === i && centerJ === j) return true;
+    // Respond to a boundary crossing immediately. Pace the remaining strip
+    // one region at a time so object generation can start between loads.
+    if (!force && centerI === i && centerJ === j && (settled || now - last < .06))
+      return false;
+    last = now;
     centerI = i; centerJ = j;
     settled = true;
     let made = 0;
     for (const offset of offsets) {
       const ci = i + offset.i, cj = j + offset.j;
       if (regions.has(key(ci, cj))) continue;
-      if (!force && made === 2) { settled = false; break }
+      if (!force && made === 1) { settled = false; break }
       load(ci, cj);
       made++;
     }
@@ -33,11 +35,12 @@ function createRegionStream({ size, radius, retention, regions, key, load, relea
 // Objects enter once at creation. Worker-owned and already built items leave the
 // queue even if they finished during startup or through a collision lookup.
 function createBuildQueue() {
-  const pending = new Set();
+  const pending = new Map();
   const order = [];
   let dirty = false, sortedAt = -Infinity;
   function add(o) {
-    pending.add(o);
+    if (pending.has(o)) return;
+    pending.set(o, { object: o, distance: 0 });
     dirty = true;
   }
   function remove(o) {
@@ -48,12 +51,16 @@ function createBuildQueue() {
   }
   function sortPending(x, y) {
     order.length = 0;
-    for (const o of pending) {
+    for (const item of pending.values()) {
+      const o = item.object;
       if (o.ready || o.waiting) pending.delete(o);
-      else order.push(o);
+      else {
+        item.distance = Math.hypot(o.x - x, o.y - y);
+        order.push(item);
+      }
     }
-    // Set iteration keeps creation order for equal distances. Pop nearest first.
-    order.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    // Stable sort preserves insertion order for ties. Reverse once to pop the nearest.
+    order.sort((a, b) => a.distance - b.distance);
     order.reverse();
   }
   function prepare(x, y, now) {
@@ -63,7 +70,7 @@ function createBuildQueue() {
     sortedAt = now;
   }
   function step(build) {
-    const o = order[order.length - 1];
+    const o = order[order.length - 1].object;
     if (o.ready || o.waiting || build(o)) {
       order.pop();
       pending.delete(o);

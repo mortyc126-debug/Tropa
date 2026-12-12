@@ -8,9 +8,10 @@ PROBE = """
 window.replayRegions = () => {
   const events=[], origin=R.x;
   const seen=new Set(REGIONS.values());
-  for(let n=0;n<=1536;n++) {
+  // Let both schedules finish the last strip before comparing the world.
+  for(let n=0;n<=1536+60;n++) {
     t=10+n/30;
-    R.x=origin+2*Math.min(n,1536-n);
+    R.x=origin+2*Math.max(0,Math.min(n,1536-n));
     regionsAbout(R.x,R.y);
     for(const g of REGIONS.values()) if(!seen.has(g)) {
       seen.add(g);
