@@ -11,6 +11,7 @@ from bench import ROOT, CAMP, URL, END, summarize
 
 BEGIN = """
 let route = null, hits = 0, blocking = 0, syncShadows = 0;
+let fleckMisses = 0, fleckWarm = 0, paintingFlecks = false;
 let scans = 0, examined = 0, builds = 0, regionDrops = 0;
 function inventory() {
   const active = new Set(OBJS);
@@ -51,8 +52,28 @@ function compareShadows() {
     }
   return out;
 }
+// Only after timing is over, compare cached lighting with a fresh on-demand bake.
+function compareFlecks() {
+  const result = {checked:0, empty:0, different:0};
+  const pixels = c => c.getContext('2d').getImageData(0,0,CK,CK).data;
+  for (const [key, cached] of [...FLK]) {
+    const tile = Math.floor(key/2);
+    FLK.delete(key);
+    const fresh = fleckChunk(tile%65536-32768, Math.floor(tile/65536)-32768, key%2);
+    result.checked++;
+    if (!cached || !fresh) {
+      if (cached!==fresh) result.different++;
+      else result.empty++;
+    } else {
+      const expected = pixels(fresh);
+      if (pixels(cached).some((value,i)=>value!==expected[i])) result.different++;
+    }
+  }
+  return result;
+}
 function frame(now) {
   const started = performance.now();
+  fleckMisses = fleckWarm = 0;
   hits = blocking = syncShadows = 0;
   if (route) {
     const n = route.rows.length;
@@ -80,13 +101,14 @@ FINISH = """
         route.drain_ms = Math.round(performance.now()-route.stopped);
         delete route.stopped;
         route.settled = inventory();
+        route.fleck_pixels = compareFlecks();
         window.result = route;
         return;
       }
       if (route.drain_frames > 900) throw Error('Objects still pending '+JSON.stringify(inventory()));
     } else {
       route.rows.push({now, cost:performance.now()-started, sections:{...FT},
-        x:R.x, y:R.y, low:GFXLOW, busy:BGBUSY, hits, blocking, syncShadows});
+        x:R.x, y:R.y, low:GFXLOW, busy:BGBUSY, hits, blocking, syncShadows, fleckMisses, fleckWarm});
       if (route.rows.length === 769) route.turn = inventory();
       if (route.rows.length === 1537) {
         route.end = inventory();
@@ -110,6 +132,8 @@ def instrument(html):
         ("if (!cv) { if (CBAND.has(key))", "if (!cv) { hits++; const wait = performance.now(); if (CBAND.has(key))"),
         ("else cv = bakeChunk(ci, cj) }", "else cv = bakeChunk(ci, cj); blocking += performance.now()-wait }"),
         ("function shadowBuild(key) {", "function shadowBuild(key) { syncShadows++;"),
+        ("  drawFlecks(cx0, cy0);", "  paintingFlecks=true; drawFlecks(cx0, cy0); paintingFlecks=false;"),
+        ("FLK.set(key, cv = n ? c : null);", "if (paintingFlecks) fleckMisses++; else fleckWarm++; FLK.set(key, cv = n ? c : null);"),
         (END, FINISH + END),
     ]:
         if html.count(marker) != 1:
@@ -159,11 +183,27 @@ def measure(browser, ref):
     rows = data.pop("rows")
     assert len(rows) == 1537 and rows[768]["x"] == data["x"]+1536 and rows[-1]["x"] == data["x"]
     if ref == "WORKTREE":
+        assert data["fleck_pixels"]["checked"] and not data["fleck_pixels"]["different"], data
         assert data["shadow_pixels"]["checked"] and not data["shadow_pixels"]["different"], data
         for phase in ("start", "turn", "end"):
             assert not data[phase]["orphanJobs"] and not data[phase]["staleTreeUsers"], data
         assert data["end"]["regionDrops"] > 0, data
     frames = rows[:-1]
+    # The next RAF timestamp includes scheduling delays outside the callback.
+    # Record both to avoid attributing every long interval to the game.
+    data['visible_fleck_builds'] = sum(r['fleckMisses'] for r in frames)
+    data['peak_visible_flecks'] = max(r['fleckMisses'] for r in frames)
+    data['background_fleck_builds'] = sum(r['fleckWarm'] for r in frames)
+    data['peak_background_flecks'] = max(r['fleckWarm'] for r in frames)
+    ordered = sorted(enumerate(frames), key=lambda item:item[1]['cost'], reverse=True)
+    data['callback_p99_ms'] = round(ordered[len(frames)//100][1]['cost'], 2)
+    data['callbacks_over_50'] = sum(r['cost'] > 50 for r in frames)
+    data['slowest'] = [
+        dict(frame=i, x=r['x'], cost=round(r['cost'], 2),
+             gap=round(rows[i+1]['now']-r['now'], 2), sync_shadows=r['syncShadows'], flecks=r['fleckMisses'],
+             sections={k:round(v,2) for k,v in r['sections'].items() if v>=1})
+        for i,r in ordered[:12]
+    ]
     return dict(ref=ref, fixed_early_seed=fixed, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
                 **data, **summarize(rows), ground_misses=sum(r["hits"] for r in frames),
                 blocked_ms=round(sum(r["blocking"] for r in frames), 1),

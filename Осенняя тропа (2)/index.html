@@ -2770,9 +2770,15 @@ function heroSprite(kind, d, f) { const key = HERO.id + kind + d + '/' + f; let 
   const sp = t3sprite(() => { const M = personModel(HERO.look, pose); t3rot(M, d * 360 / HDIRS); t3scale(M, NPC_K); return M }, [0])[0], cv = sp.s.canvas(), m = new Uint8Array(sp.s.w * sp.s.h);
   for (let i = 0; i < m.length; i++) m[i] = sp.s.d[i * 4 + 3] ? 1 : 0; r = { cv, ax: sp.ax, ay: sp.ay, w: sp.s.w, h: sp.s.h, mask: m, sh: [] }; HSPR.set(key, r); return r }
 // the pictures made ahead, a few a frame when there is time: the present direction first, then the ones beside it, outward
-let HWARM = 0; function heroWarm(ms) { if (!R.foot) return; const t0 = performance.now(), d0 = R.hd16 || 0, kinds = ['walk', 'run', 'idle', 'look'];
+// Changing heroes clears HSPR and advances HGEN. Only a complete pass can mark it warm.
+let warmHeroGeneration = -1;
+function heroWarm(ms) {
+  if (!R.foot || warmHeroGeneration === HGEN) return;
+  const t0 = performance.now(), d0 = R.hd16 || 0, kinds = ['walk', 'run', 'idle', 'look'];
   for (let k = 0; k <= HDIRS / 2; k++) for (const d of k ? [(d0 + k) % HDIRS, (d0 - k + HDIRS) % HDIRS] : [d0]) for (const kind of kinds) for (let f = 0; f < (kind === 'walk' || kind === 'run' ? NPC_WALKN : 2); f++) {
-    if (HSPR.has(HERO.id + kind + d + '/' + f)) continue; heroSprite(kind, d, f); if (performance.now() - t0 > ms) return } }
+    if (HSPR.has(HERO.id + kind + d + '/' + f)) continue; heroSprite(kind, d, f); if (performance.now() - t0 > ms) return }
+  warmHeroGeneration = HGEN;
+}
 // =====================================================================================================================
 // THE STORY BEFORE THE GAME: cards, each a small scene made the way the game makes its world (the same models, the same
 // light), only nearer (the people about twice their size on the road), its people moving (typing, walking, the bus

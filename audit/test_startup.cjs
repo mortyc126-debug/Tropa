@@ -64,3 +64,40 @@ assert.equal(queue.jobs[10],'0,-1','resume the neighbouring tile once visible gr
 for (let i=0; i<30; i++) queue.warmGround(0,1);
 assert.equal(queue.jobs.length,28);
 console.log('Shadow projection and ground queue OK');
+
+// A partial pass must resume, a complete pass must stay idle until HGEN changes.
+const warm = new Function(`
+  const HDIRS=16, NPC_WALKN=8, HERO={id:'roma'}, R={foot:true, hd16:7};
+  let HGEN=0, clock=0, probes=0;
+  const performance={now:()=>clock}, keys=new Set();
+  const HSPR={has(key){ probes++; return keys.has(key); }};
+  function heroSprite(kind,d,f) {
+    keys.add(HERO.id+kind+d+'/'+f);
+    clock++;
+  }
+  ${section('let warmHeroGeneration =', '// =====')}
+  return {heroWarm, R, keys, count:()=>probes,
+    change(){HERO.id='other'; HGEN++; keys.clear();}};
+`)();
+warm.heroWarm(0);
+assert.deepEqual([...warm.keys],['romawalk7/0']);
+warm.R.hd16=10;
+warm.heroWarm(0);
+assert.ok(warm.keys.has('romawalk10/0'));
+warm.heroWarm(500);
+assert.equal(warm.keys.size,320);
+const checks=warm.count();
+for (let i=0;i<120;i++) {
+  warm.R.hd16=i%16;
+  warm.heroWarm(2.5);
+}
+assert.equal(warm.count(),checks);
+warm.change();
+warm.R.foot=false;
+warm.heroWarm(500);
+assert.equal(warm.keys.size,0);
+warm.R.foot=true;
+warm.heroWarm(500);
+assert.equal(warm.keys.size,320);
+assert.ok(warm.keys.has('otherlook15/1'));
+console.log('Hero pose warmup, turn, mount and hero change OK');
