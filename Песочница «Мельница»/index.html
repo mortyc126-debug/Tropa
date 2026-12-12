@@ -1142,7 +1142,16 @@ const SUNB=[6.5,7.5,9,10.5,12,13.5,15,16.5,17.8,19];
 
 // ---- from the game: cast shadow (lines 1459-1461) ----
 function castShadowV(mask,w,h,ax,ay,SX,SY){const up=Math.max(0,ay),ex=Math.ceil(up*Math.abs(SX)),off=SX<0?ex:0,cw=w+ex+2,ch=(h-ay)+Math.ceil(up*SY)+3,s=new Spr(cw,ch);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!mask[y*w+x])continue;const hg=Math.max(0,ay-y);const sx=x+off+Math.round(hg*SX),sy=1+(y>ay?y-ay:Math.round(hg*SY));s.set(sx,sy,[0,0,0]);s.set(sx+1,sy,[0,0,0])}
+  // Every pixel on a scanline has the same projection. Black only needs alpha.
+  for (let y = 0; y < h; y++) {
+    const hg = Math.max(0, ay - y), dx = off + Math.round(hg * SX);
+    const sy = Math.round(1 + (y > ay ? y - ay : Math.round(hg * SY)));
+    if (sy < 0 || sy >= s.h) continue;
+    const dest = (sy * s.w + dx) * 4 + 3;
+    for (let x = 0; x < w; x++) if (mask[y * w + x]) {
+      s.d[dest + x * 4] = s.d[dest + x * 4 + 4] = 255;
+    }
+  }
   return{cv:s.canvas(),dx:-ax-off,dy:-1}}
 
 // ---- from the game: rim light (lines 1509-1516) ----
@@ -7291,7 +7300,17 @@ function mwTile(ti, tj) { const key = ti * 8192 + tj; let T = MAPW.tiles.get(key
 const mwCell = (x, y, g = 0) => { const ti = Math.floor(x / MWT), tj = Math.floor(y / MWT); return mwTile(ti, tj)[g + (y - tj * MWT) * MWT + (x - ti * MWT)] };
 // the signed distance (px) from the map's shore at a world point: the cells' distances smoothed between their middles, the line of the
 // shore wandering a little as a real one does
-function mapwD(x, y) { if (!MAPW.on) return 1e9; const fx = (x - MAPW.ox) / MAP_CELL - .5, fy = (y - MAPW.oy) / MAP_CELL - .5, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+// Terrain layers and shoreline colouring query the same point in succession.
+let shoreX, shoreY, shoreDistance;
+function mapwD(x, y) {
+  if (!MAPW.on) return 1e9;
+  if (x !== shoreX || y !== shoreY) {
+    shoreDistance = shoreAt(x, y);
+    shoreX = x; shoreY = y;
+  }
+  return shoreDistance;
+}
+function shoreAt(x, y) { const fx = (x - MAPW.ox) / MAP_CELL - .5, fy = (y - MAPW.oy) / MAP_CELL - .5, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
   let s = (mwCell(i, j) * (1 - u) + mwCell(i + 1, j) * u) * (1 - v) + (mwCell(i, j + 1) * (1 - u) + mwCell(i + 1, j + 1) * u) * v;
   if (Math.abs(s) > MWR - 1.2) return s * MAP_CELL;
   if (Math.abs(s) < 2.2) { const G = MWT * MWT, g = (mwCell(i, j, G) * (1 - u) + mwCell(i + 1, j, G) * u) * (1 - v) + (mwCell(i, j + 1, G) * (1 - u) + mwCell(i + 1, j + 1, G) * u) * v,
@@ -7448,7 +7467,7 @@ const damSpot = (x, y) => (DAMR.spots || []).some(([sx, sy, r]) => Math.hypot(x 
 const FCELL = 22, CROWN_R = { spruce: 16, pine: 20, larch: 15, birch: 15, aspen: 13, rowan: 11, decid: 28, bare: 27 }, FMEMO = new Map();
 // the wood: the first place's stands everywhere, another place's round it (within its forest.reach of its middle, the
 // edge between the two woods wandering)
-const forestAt = !GAMEMODE ? (x, y) => PLW[0].P.forest : (x, y) => { for (let i = 1; i < FWS.length; i++) { const W = FWS[i], F = W.F; if (!F.reach) continue; const d = Math.hypot(x - W.cx, y - W.cy); if (d < F.reach * (.8 + .4 * vn(x * .0015, y * .0015, SEED + 510))) return F } return FWS[0].F };
+const forestAt = !GAMEMODE ? (x, y) => PLW[0].P.forest : (x, y) => { for (let i = 1; i < FWS.length; i++) { const W = FWS[i], F = W.F; if (!F.reach || Math.abs(x - W.cx) > F.reach * 1.2 || Math.abs(y - W.cy) > F.reach * 1.2) continue; const d = Math.hypot(x - W.cx, y - W.cy); if (d < F.reach * (.8 + .4 * vn(x * .0015, y * .0015, SEED + 510))) return F } return FWS[0].F };
 const standAt = (x, y) => { const F = forestAt(x, y), z = vn(x * F.zone, y * F.zone, SEED + 500) + (vn(x * .03, y * .03, SEED + 501) - .5) * .12; let acc = 0; for (const S of F.stands) { acc += S.share; if (z < acc) return S } return F.stands[F.stands.length - 1] };
 function inPlace(x, y, pad) { for (const W of PLW) { if (layerD(W.C, x, y) < pad) return true; for (const Z of W.P.zones || []) { const [lx, ly] = W.toL(x, y); if (lx > Z[0] && lx < Z[2] && ly > Z[1] && ly < Z[3]) return true } } return false }
 // how far a point lies outside the nearest place's clearing (px; less than nought inside it)
@@ -7558,10 +7577,15 @@ const toW = (x, y) => [x + OX, y + OY], toL = (x, y) => [x - OX, y - OY];
 worldPlan();
 // where footpaths meet or end at something, the ground is trodden wider: a small widening round every path end
 const JUNCT = []; for (const L of LAYERS) if (L.mat === 'path') for (const p of [L.line[0], L.line[L.line.length - 1]]) JUNCT.push(p);
+// A path can only be widened by ends within 18 px of its bounding box.
+for (const L of LAYERS) if (L.mat === 'path') {
+  const [x0, y0, x1, y1] = L.bb;
+  L.junctions = JUNCT.filter(([x, y]) => x >= x0 - 18 && x <= x1 + 18 && y >= y0 - 18 && y <= y1 + 18);
+}
 // signed distance from a layer's edge (negative inside), the edge made ragged by the layer's own noise
 function layerD(L, x, y) { if (L.mapw) return mapwD(x, y);
   if (x < L.bb[0] || y < L.bb[1] || x > L.bb[2] || y > L.bb[3]) return 1e9;
-  if (L.line) { let w = L.w; if (L.mat === 'path') { w *= .82 + .36 * vn(x * .035, y * .035, L.sd + 5); for (const [jx, jy] of JUNCT) { const d = Math.hypot(x - jx, y - jy); if (d < 18) w += (1 - d / 18) * 4 } }
+  if (L.line) { let w = L.w; if (L.mat === 'path') { w *= .82 + .36 * vn(x * .035, y * .035, L.sd + 5); for (const [jx, jy] of L.junctions || JUNCT) { if (Math.abs(x - jx) >= 18 || Math.abs(y - jy) >= 18) continue; const d = Math.hypot(x - jx, y - jy); if (d < 18) w += (1 - d / 18) * 4 } }
     if (L.ws) { const dd = segDW(L, x, y); w = LW; return dd - w + (vn(x * .17, y * .17, L.sd) - .5) * 3.2 * (L.rough ?? 1) }
     return (L.open0 || L.open1 ? segDOpen(L, x, y) : segD(L.line, x, y)) - w + (vn(x * .17, y * .17, L.sd) - .5) * (L.mat === 'road' ? 3.2 : 2) * (L.rough ?? 1) } // the game's own ragged verge
   if (L.ellipse) { const [cx, cy, rx, ry] = L.ellipse, e = Math.hypot((x - cx) / rx, (y - cy) / ry) + (vn(x * .025, y * .025, L.sd) - .5) * (L.rough || 0) + (vn(x * .1, y * .1, L.sd + 1) - .5) * .02;
@@ -8944,22 +8968,74 @@ addEventListener('resize', resize);
 // the rider first, in a few milliseconds of every frame. The ground squares in view are baked as they come.
 function buildQueue() { return OBJS.filter(o => !o.ready && !o.waiting).sort((a, b) => Math.hypot(a.x - R.x, a.y - R.y) - Math.hypot(b.x - R.x, b.y - R.y)) }
 let BQ = [], BQT = 0;
-function buildSome(ms) { const t0 = performance.now(); if (!BQ.length || performance.now() - BQT > 1500) { BQ = buildQueue(); BQT = performance.now() } while (BQ.length && performance.now() - t0 < ms) { const ts = performance.now(), ob = BQ[0]; if (stage2(ob)) BQ.shift(); const dt_ = performance.now() - ts; if (dt_ > (PMAX.s2 || 0)) { PMAX.s2 = dt_; PMAX.s2t = ob.t || ob.p } }
+function warmGround(t0, ms) {
+  // Distance to the screen edge, so tall and wide screens get the same protection.
+  let best = null, bd = Infinity;
+  for (let j = Math.floor(CAM.y / CK) - 1; j <= Math.floor((CAM.y + H) / CK) + 1; j++) {
+    for (let i = Math.floor(CAM.x / CK) - 1; i <= Math.floor((CAM.x + W) / CK) + 1; i++) {
+      const key = ckey(i, j);
+      if (CHUNKS.has(key)) continue;
+      const dx = Math.max(0, CAM.x - (i + 1) * CK, i * CK - CAM.x - W);
+      const dy = Math.max(0, CAM.y - (j + 1) * CK, j * CK - CAM.y - H);
+      const d = Math.hypot(dx, dy) - (CBAND.has(key) ? 60 : 0);
+      if (d < bd) { bd = d; best = [i, j] }
+    }
+  }
+  while (best && performance.now() - t0 < ms) { const ts = performance.now(), dn = bakeStep(best[0], best[1]); PMAX.band = Math.max(PMAX.band || 0, performance.now() - ts); if (dn) break }
+}
+function buildSome(ms) { const t0 = performance.now();
+  // Give approaching terrain first use of the shared budget when moving.
+  const moving = Math.abs(R.v) > 1;
+  if (moving) warmGround(t0, ms * .5);
+  if (!BQ.length || performance.now() - BQT > 1500) { BQ = buildQueue(); BQT = performance.now() } while (BQ.length && performance.now() - t0 < ms) { const ts = performance.now(), ob = BQ[0]; if (stage2(ob)) BQ.shift(); const dt_ = performance.now() - ts; if (dt_ > (PMAX.s2 || 0)) { PMAX.s2 = dt_; PMAX.s2t = ob.t || ob.p } }
   libWork(Math.max(2, ms - (performance.now() - t0)));
-  // the ground squares just outside the screen
-  // the ground squares about the screen, nearest first, a band at a time; then shadows waiting to be remade
-  { const cx = CAM.x + W / 2, cy = CAM.y + H / 2, M = CK; let best = null, bd = 1e9;
-    for (let cj = Math.floor((CAM.y - M) / CK); cj <= Math.floor((CAM.y + H + M) / CK); cj++) for (let ci = Math.floor((CAM.x - M) / CK); ci <= Math.floor((CAM.x + W + M) / CK); ci++) { if (CHUNKS.has(ckey(ci, cj))) continue; const d = Math.hypot(ci * CK + CK / 2 - cx, cj * CK + CK / 2 - cy) - (CBAND.has(ckey(ci, cj)) ? 60 : 0); if (d < bd) { bd = d; best = [ci, cj] } }
-    while (best && performance.now() - t0 < ms) { const ts = performance.now(), dn = bakeStep(best[0], best[1]); PMAX.band = Math.max(PMAX.band || 0, performance.now() - ts); if (dn) break } }
+  if (!moving && performance.now() - t0 < ms) warmGround(t0, ms);
   shadowWork(Math.max(1, ms - (performance.now() - t0))) }
+const yieldLoad = () => new Promise(resolve => setTimeout(resolve, 0));
+async function warmVisibleShadows() {
+  const x = Math.floor(CAM.x), y = Math.floor(CAM.y);
+  for (const [v] of sunSet()) {
+    for (let j = Math.floor(y / CK); j <= Math.floor((y + H) / CK); j++)
+      for (let i = Math.floor(x / CK); i <= Math.floor((x + W) / CK); i++)
+        SHQ.add(ckey(i, j) * 16 + v);
+  }
+  elLoadT.textContent = 'Готовлю тени…';
+  while (SHQ.size) {
+    shadowWork(12);
+    if (SHQ.size) await yieldLoad();
+  }
+}
 async function startUp() { resize(); placeLights(); placeWires(); regionsAbout(R.x, R.y, true);
   const near = OBJS.filter(o => Math.hypot(o.x - R.x, o.y - R.y) < Math.max(W, H) * .9 + 60); let done = 0;
-  for (const o of near) { while (!stage2(o)); done++; if (done % 6 === 0) { elLoadT.textContent = `Строю место… ${Math.round(done / near.length * 100)} %`; await new Promise(r => setTimeout(r, 0)) } }
+  // Dispatch trees before the heavier prefabs so the workers can start early.
+  for (const o of near) if (o.kind === 'gen' && newKind(o)) stage2(o);
+  let slice = performance.now();
+  for (const o of near) {
+    while (!o.waiting && !stage2(o)) { /* finish the current sprite */ }
+    done++;
+    if (performance.now() - slice >= 12) {
+      elLoadT.textContent = `Строю место… ${Math.round(done / near.length * 100)} %`;
+      await yieldLoad();
+      slice = performance.now();
+    }
+  }
+  // Litter uses stage1 data only. Bake the ground while the tree workers finish.
+  { elLoadT.textContent = 'Земля…';
+    const margin = R.foot ? CK / 4 : CK;
+    const x = Math.floor(CAM.x), y = Math.floor(CAM.y);
+    for (let j = Math.floor((y - margin) / CK); j <= Math.floor((y + H + margin) / CK); j++)
+      for (let i = Math.floor((x - margin) / CK); i <= Math.floor((x + W + margin) / CK); i++) {
+        bakeChunk(i, j);
+        await yieldLoad();
+      }
+  }
   { const t0 = performance.now(); while (near.some(o => o.nk && !o.ready) && performance.now() - t0 < 30000) { if (FBQ.length) { const t1 = performance.now(); while (FBQ.length && performance.now() - t1 < 40) libFallbackStep() } elLoadT.textContent = `Выращиваю деревья… ${near.filter(o => o.nk && o.ready).length} / ${near.filter(o => o.nk).length}`; await new Promise(r => setTimeout(r, 50)) } }
-  { elLoadT.textContent = 'Земля…'; const cx0 = R.x - W / 2, cy0 = R.y - H / 2; for (let cj = Math.floor((cy0 - CK) / CK); cj <= Math.floor((cy0 + H + CK) / CK); cj++) for (let ci = Math.floor((cx0 - CK) / CK); ci <= Math.floor((cx0 + W + CK) / CK); ci++) { bakeChunk(ci, cj); await new Promise(r => setTimeout(r, 0)) } }
   if (R.foot) { elLoadT.textContent = HERO.name + '…'; R.hd16 = ((Math.round(R.psi / (TAU / HDIRS)) % HDIRS) + HDIRS) % HDIRS; heroWarm(60) }
   else { elLoadT.textContent = 'Велосипедист…'; const t0 = performance.now(); while (!rReady(R.yi, 0) && performance.now() - t0 < 6000) { rWarm(); await new Promise(r => setTimeout(r, 16)) } }
-  elLoad.hidden = true; if (GAMEMODE && !HERO0) heroPick(true); DAY.h = 10.2; { const w = wxNow(); WX.now = w; WX.cur = w.name; WX.timer = 1; WX.rain = w.rain; WX.fog = w.fog; WX.cloud = w.cloud; WIND.s = WIND.ts = lerpT(WXWIND, w.wind); WIND.a = WIND.ta = dirToA(w.dir) } WET = 0; computeLight(); last = performance.now(); requestAnimationFrame(frame) }
+  DAY.h = 10.2; { const w = wxNow(); WX.now = w; WX.cur = w.name; WX.timer = 1; WX.rain = w.rain; WX.fog = w.fog; WX.cloud = w.cloud; WIND.s = WIND.ts = lerpT(WXWIND, w.wind); WIND.a = WIND.ta = dirToA(w.dir) } WET = 0; computeLight();
+  await warmVisibleShadows();
+  elLoad.hidden = true; if (GAMEMODE && !HERO0) heroPick(true);
+  last = performance.now(); requestAnimationFrame(frame) }
 
 // ================= the loop =================
 let last = performance.now(), hudT = 0, FDT = 1 / 60;
