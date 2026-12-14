@@ -59,10 +59,10 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     if (!o.fcv) ctx.drawImage(o.cv, x, y);
     else {
       const c = clamp(pose, 0, o.fcv.length - 1), k = Math.floor(c), f = c - k;
-      ctx.drawImage(o.fcv[k], x, y);
+      paintPose(ctx, o.fcv[k], x, y);
       if (f > .1 && k + 1 < o.fcv.length) {
         ctx.globalAlpha = Math.min(1, f * 1.1);
-        ctx.drawImage(o.fcv[k + 1], x, y);
+        paintPose(ctx, o.fcv[k + 1], x, y);
         ctx.globalAlpha = 1;
       }
     }
@@ -143,4 +143,35 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
   }
 
   return { paintCable, paintCableShadow, drawContact, paintLamp, drawVegetation, drawBloom };
+}
+
+// Retain the logical dimensions for branch coordinates. One transparent texel
+// around the visible pixels keeps the same sampling at sheared edges.
+function treePose(width, height, pixels, bounds) {
+  const [left, top, right, bottom] = bounds;
+  const dx = right < 0 ? 0 : Math.max(0, left - 1);
+  const dy = right < 0 ? 0 : Math.max(0, top - 1);
+  const tile = document.createElement('canvas');
+  tile.width = Math.min(width, right + 2) - dx;
+  tile.height = Math.min(height, bottom + 2) - dy;
+  tile.getContext('2d').putImageData(new ImageData(pixels, width, height), -dx, -dy);
+  return {tile, dx, dy, width, height};
+}
+
+function paintPose(target, frame, x, y) {
+  if (frame.tile) target.drawImage(frame.tile, x + frame.dx, y + frame.dy);
+  else target.drawImage(frame, x, y);
+}
+
+function poseMask(frame) {
+  const image = frame.tile || frame;
+  const {width, height} = image;
+  const data = image.getContext('2d').getImageData(0, 0, width, height).data;
+  const mask = new Uint8Array(frame.width * frame.height);
+  const offset = frame.tile ? frame.dy * frame.width + frame.dx : 0;
+  for (let y = 0; y < height; y++) {
+    const row = offset + y * frame.width;
+    for (let x = 0; x < width; x++) mask[row + x] = data[(y * width + x) * 4 + 3] > 0;
+  }
+  return mask;
 }

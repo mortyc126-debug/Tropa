@@ -21,7 +21,14 @@ function inventory() {
     missing[type] = (missing[type] || 0) + 1;
   }
   const trees = [...TLIB.values()];
-  return {plants:typeof plantJobs === 'undefined' ? null : plantJobs.stats(), missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
+  const treePoses = {count:0, logical:0, stored:0};
+  for (const tree of trees) if (tree.fcv) for (const frame of tree.fcv) {
+    const image = frame.tile || frame;
+    treePoses.count++;
+    treePoses.logical += frame.width * frame.height;
+    treePoses.stored += image.width * image.height;
+  }
+  return {treePoses, plants:typeof plantJobs === 'undefined' ? null : plantJobs.stats(), missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
     staleTreeUsers:trees.reduce((s,e)=>s+e.users.filter(o=>!active.has(o)).length,0),
     unusedTrees:trees.filter(e=>!e.users.length).length,
     unusedPoses:trees.filter(e=>!e.users.length && e.fcv).length,

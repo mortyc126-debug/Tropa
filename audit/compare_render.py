@@ -16,12 +16,26 @@ def reference(html):
                       ('Glare', 'function drawMurk'), ('Post', '// ---- from the game: weather')]:
         start = old.index(f'function draw{name}()')
         parts.append(old[start:old.index(end, start)].replace(f'draw{name}()', f'old{name}()'))
+    # The historical headlight pass expects an untrimmed Canvas as its source.
+    parts[1] = parts[1].replace('B.drawImage(o.fcv ? o.fcv[o.fi || 0] : o.cv, x, y)',
+                                'B.drawImage(fullPose(o.fcv ? o.fcv[o.fi || 0] : o.cv), x, y)')
     contact = old.split('// soft contact shadows under everything that stands')[1].split('ctx.beginPath(); ctx.ellipse(R.x')[0]
     marker = 'if (window.__SKETCH) window.G ='
     assert html.count(marker) == 1
     if '--night' in sys.argv:
         html = html.replace("WX.mode = 'downpour';", "DAY.h = 22; WX.mode = 'downpour';")
     return html.replace(marker, '\n'.join(parts) + '\nfunction oldContact(){' + contact + '}' + """
+const fullPoses = new WeakMap();
+function fullPose(frame) {
+  if (!frame.tile) return frame;
+  if (!fullPoses.has(frame)) {
+    const cv = document.createElement('canvas');
+    cv.width = frame.width; cv.height = frame.height;
+    cv.getContext('2d').drawImage(frame.tile,frame.dx,frame.dy);
+    fullPoses.set(frame,cv);
+  }
+  return fullPoses.get(frame);
+}
 FX.bt = document.createElement('canvas');
 const updated = [drawWorld, drawLight, drawGlare, drawPost];
 window.useVersion = mode => {
