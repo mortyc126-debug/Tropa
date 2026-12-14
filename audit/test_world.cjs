@@ -168,3 +168,27 @@ for (let n=0;n<12;n++) {
 }
 assert.ok(distances < baselineDistances);
 console.log('Queue priorities match, distance calls:',baselineDistances,'->',distances);
+
+{
+  const q = createBuildQueue();
+  const point = x => ({x, y:0});
+  const a = point(7), b = point(13), c = point(9), d = point(19);
+  q.resume(a);
+  q.prepare(10,0,0);
+  q.resume(b);
+  q.resume(b);
+  q.resume(d);
+  q.resume(c);
+  q.prepare(12,0,10);
+  for (const expected of [c,a,b,d]) assert.equal(q.step(()=>true),expected);
+  assert.equal(q.length,0);
+  q.add(d);
+  q.resume(b);
+  q.prepare(20,0,30);
+  q.remove(b);
+  q.resume(c);
+  q.prepare(20,0,31);
+  assert.equal(q.step(()=>true),d);
+  assert.equal(q.step(()=>true),c);
+  assert.equal(q.length,0);
+}

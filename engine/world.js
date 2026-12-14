@@ -43,6 +43,23 @@ function createBuildQueue() {
     pending.set(o, { object: o, distance: 0 });
     dirty = true;
   }
+  // Worker replies arrive between frames. Insert against the last sorted
+  // position, keeping earlier entries ahead of new ones at equal distance.
+  let originX, originY;
+  function resume(o) {
+    if (dirty || sortedAt === -Infinity) return add(o);
+    if (pending.has(o) || o.ready || o.waiting) return;
+    const distance = Math.hypot(o.x - originX, o.y - originY);
+    let lo = 0, hi = order.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (order[mid].distance > distance) lo = mid + 1;
+      else hi = mid;
+    }
+    const item = {object:o, distance};
+    pending.set(o, item);
+    order.splice(lo, 0, item);
+  }
   function remove(o) {
     if (pending.delete(o)) {
       order.length = 0;
@@ -65,6 +82,7 @@ function createBuildQueue() {
   }
   function prepare(x, y, now) {
     if (!pending.size || (!dirty && now - sortedAt <= 1500)) return;
+    originX = x; originY = y;
     sortPending(x, y);
     dirty = false;
     sortedAt = now;
@@ -77,7 +95,7 @@ function createBuildQueue() {
     }
     return o;
   }
-  return { add, remove, prepare, step, get length() { return pending.size } };
+  return { add, resume, remove, prepare, step, get length() { return pending.size } };
 }
 
 // Preserve iteration order and the original array reference when releasing a region.

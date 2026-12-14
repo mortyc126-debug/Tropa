@@ -21,7 +21,7 @@ function inventory() {
     missing[type] = (missing[type] || 0) + 1;
   }
   const trees = [...TLIB.values()];
-  return {missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
+  return {plants:typeof plantJobs === 'undefined' ? null : plantJobs.stats(), missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
     staleTreeUsers:trees.reduce((s,e)=>s+e.users.filter(o=>!active.has(o)).length,0),
     unusedTrees:trees.filter(e=>!e.users.length).length,
     unusedPoses:trees.filter(e=>!e.users.length && e.fcv).length,
@@ -169,7 +169,8 @@ def instrument(html):
     return html
 
 
-def measure(browser, ref, simulation=False, memory=False):
+def measure(browser, ref, simulation=False, memory=False, plants=False):
+    url = URL + ("?plantWorkers=1" if plants else "")
     name = f"{CAMP}/index.html"
     raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
@@ -188,10 +189,10 @@ def measure(browser, ref, simulation=False, memory=False):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.route("**/*", lambda route: route.fulfill(content_type="text/html; charset=utf-8", body=html)
-               if route.request.url == URL else route.abort())
+               if route.request.url == url else route.abort())
     page.add_init_script("localStorage.setItem('trail.hero','roma'); localStorage.setItem('trail.seed','1234')")
     try:
-        page.goto(URL)
+        page.goto(url)
         if memory:
             events, profile = trace_route(page)
         else:
@@ -208,6 +209,9 @@ def measure(browser, ref, simulation=False, memory=False):
         assert data["shadow_pixels"]["checked"] and not data["shadow_pixels"]["different"], data
         for phase in ("start", "turn", "end"):
             assert not data[phase]["orphanJobs"] and not data[phase]["staleTreeUsers"], data
+        stats = data["settled"]["plants"]
+        assert not stats["pending"] and not stats["failed"], stats
+        assert bool(stats["completed"]) == plants, stats
         assert data["end"]["regionDrops"] > 0, data
     if memory:
         data["memory"] = analyze(events, profile, rows)
@@ -232,7 +236,7 @@ def measure(browser, ref, simulation=False, memory=False):
              sections={k:round(v,2) for k,v in r['sections'].items() if v>=1})
         for i,r in ordered[:12]
     ]
-    return dict(ref=ref, fixed_early_seed=fixed, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
+    return dict(ref=ref, plant_workers=plants, fixed_early_seed=fixed, sha256=hashlib.sha256(raw).hexdigest(), chromium=browser.version,
                 **data, **summarize(rows), ground_misses=sum(r["hits"] for r in frames),
                 blocked_ms=round(sum(r["blocking"] for r in frames), 1),
                 max_block_ms=round(max(r["blocking"] for r in frames), 1),
@@ -244,9 +248,10 @@ if __name__ == "__main__":
     parser.add_argument("refs", nargs="*", default=["WORKTREE"])
     parser.add_argument("--simulation", action="store_true")
     parser.add_argument("--memory", action="store_true")
+    parser.add_argument("--plants", action="store_true")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for ref in args.refs:
-            print(json.dumps(measure(browser, ref, args.simulation, args.memory), ensure_ascii=False), flush=True)
+            print(json.dumps(measure(browser, ref, args.simulation, args.memory, args.plants), ensure_ascii=False), flush=True)
         browser.close()

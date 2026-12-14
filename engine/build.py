@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     original = MAIN.read_text(encoding='utf-8')
     result = original
-    for name in ('engine/canvas2d.js', 'engine/physics.js', 'engine/world.js'):
+    for name in ('engine/canvas2d.js', 'engine/physics.js', 'engine/world.js', 'engine/plants.js'):
         result = embed(result, name, (ROOT/name).read_text(encoding='utf-8'))
     if result != original:
         if args.check:

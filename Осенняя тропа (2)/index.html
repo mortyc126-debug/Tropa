@@ -7768,6 +7768,23 @@ function createBuildQueue() {
     pending.set(o, { object: o, distance: 0 });
     dirty = true;
   }
+  // Worker replies arrive between frames. Insert against the last sorted
+  // position, keeping earlier entries ahead of new ones at equal distance.
+  let originX, originY;
+  function resume(o) {
+    if (dirty || sortedAt === -Infinity) return add(o);
+    if (pending.has(o) || o.ready || o.waiting) return;
+    const distance = Math.hypot(o.x - originX, o.y - originY);
+    let lo = 0, hi = order.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (order[mid].distance > distance) lo = mid + 1;
+      else hi = mid;
+    }
+    const item = {object:o, distance};
+    pending.set(o, item);
+    order.splice(lo, 0, item);
+  }
   function remove(o) {
     if (pending.delete(o)) {
       order.length = 0;
@@ -7790,6 +7807,7 @@ function createBuildQueue() {
   }
   function prepare(x, y, now) {
     if (!pending.size || (!dirty && now - sortedAt <= 1500)) return;
+    originX = x; originY = y;
     sortPending(x, y);
     dirty = false;
     sortedAt = now;
@@ -7802,7 +7820,7 @@ function createBuildQueue() {
     }
     return o;
   }
-  return { add, remove, prepare, step, get length() { return pending.size } };
+  return { add, resume, remove, prepare, step, get length() { return pending.size } };
 }
 
 // Preserve iteration order and the original array reference when releasing a region.
@@ -7829,6 +7847,103 @@ function expireTree(library, entry, now, stats) {
   if (!entry.users.length) library.delete(entry.key);
 }
 // END engine/world.js
+// BEGIN engine/plants.js
+// Append a second message type to the existing tree worker. The worker already
+// contains the generators and Spr. Use the same pose selection as the game.
+function plantWorkerSource() {
+  return `
+const swayU = ${swayU}, smst = ${smst}, SE = ${JSON.stringify(SE)};
+const distinctPose = ${distinctPose};
+(${installPlantHandler})(${uniquePlantFrame}, ${cropPoses});
+`;
+}
+
+function cropPoses(frames) {
+  let left = Infinity, top = Infinity, right = -1, bottom = -1;
+  for (const f of frames) {
+    const [x0, y0, x1, y1] = f.bbox();
+    if (x1 < 0) continue;
+    left = Math.min(left, x0); top = Math.min(top, y0);
+    right = Math.max(right, x1); bottom = Math.max(bottom, y1);
+  }
+  return { dx:left, dy:top, frames:frames.map(f => f.cropTo(left, top, right, bottom)) };
+}
+
+function installPlantHandler(makePose, crop) {
+  const treeMessage = self.onmessage;
+  self.onmessage = event => {
+    const job = event.data;
+    if (!job.plant) return treeMessage(event);
+    try {
+      const poses = [];
+      for (let k = 0; k < NF; k++) poses.push(makePose(job, k, poses));
+      const {dx, dy, frames} = crop(poses);
+      const data = frames.map(f => f.d);
+      self.postMessage({plant:job.plant, dx, dy, w:frames[0].w, h:frames[0].h, data},
+        data.map(d => d.buffer));
+    } catch (error) {
+      self.postMessage({plant:job.plant, error:String(error)});
+    }
+  };
+}
+
+// A result belongs to one object instance. A region can disappear and be
+// re-created with the same map IDs while the previous job is still running.
+function createPlantJobs(queue) {
+  const types = new Set(['barebush', 'grass', 'fern', 'reed', 'rosehip']);
+  const jobs = new Map();
+  let serial = 0, completed = 0, failed = 0, cancelled = 0;
+  function submit(o, workers) {
+    if (!types.has(o.t) || o.localPlant || !o.g?.frames || o.g.cs || o.g.frames.length) return false;
+    let worker;
+    for (const w of workers) {
+      if (!w.dead && w.busy < 2 && (!worker || w.busy < worker.busy)) worker = w;
+    }
+    if (!worker) return false;
+    const plant = ++serial;
+    try {
+      worker.postMessage({plant, type:o.t, seed:o.seed, hint:o.hint});
+    } catch {
+      failed++;
+      o.localPlant = true;
+      return false;
+    }
+    worker.busy++;
+    jobs.set(plant, {o, worker});
+    o.plantJob = plant;
+    o.waiting = true;
+    return true;
+  }
+  function finish(msg) {
+    const job = jobs.get(msg.plant);
+    if (!job) return;
+    jobs.delete(msg.plant);
+    const o = job.o;
+    o.plantJob = 0;
+    o.waiting = false;
+    if (msg.error) {
+      o.localPlant = true;
+      failed++;
+    } else {
+      o.g.frames = msg.data.map(d => new Spr(msg.w, msg.h, d));
+      o.g.crop = {dx:msg.dx, dy:msg.dy};
+      completed++;
+    }
+    // Canvas upload, lighting and collision masks stay in the frame budget.
+    queue.resume(o);
+  }
+  function cancel(o) {
+    if (jobs.delete(o.plantJob)) cancelled++;
+    o.plantJob = 0;
+    o.waiting = false;
+  }
+  function failWorker(worker) {
+    for (const [plant, job] of jobs) if (job.worker === worker) finish({plant, error:true});
+  }
+  function stats() { return {pending:jobs.size, completed, failed, cancelled}; }
+  return {submit, finish, cancel, failWorker, stats};
+}
+// END engine/plants.js
 const RG = 256, REGIONS = new Map(), BQ = createBuildQueue();
 const regionStream = createRegionStream({
   size: RG, radius: 2, retention: 4, regions: REGIONS,
@@ -7857,6 +7972,7 @@ function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return
   REGIONS.set(key, { i, j, list, pl }); for (const o of list) bucketAdd(o) }
 function regionDrop(key) { const G = REGIONS.get(key); if (!G) return; REGIONS.delete(key); const gone = new Set(G.list);
   for (const o of G.list) {
+    if (o.plantJob) plantJobs.cancel(o);
     BQ.remove(o);
     bucketRemove(o);
     if (o.ready) shadowDirty(o);
@@ -8202,8 +8318,10 @@ function libEntry(o) { const nk = o.nk, own = o.from === 'place', n = Math.max(2
   if (!E) { const seed = own ? o.seed >>> 0 : (hashStr(key) >>> 0) % 1e6; TLIB.set(key, E = { key, nk, seed, users: [], csv: [], used: 0 }) } return E }
 function libGrow(E) { const r = mulberry(E.seed + 3), lf = E.nk.lf ? E.nk.lf[0] + (E.nk.lf[1] - E.nk.lf[0]) * r() : undefined; return scaleTree(TREE_KINDS[E.nk.k](E.seed, { leaves: lf, variant: E.nk.v }), TREE_SC) }
 // the workers that grow the trees (as many as the device has cores to spare, at most four); without them, here
-const TW = (() => { try { const url = URL.createObjectURL(new Blob([TREE_WSRC], { type: 'text/javascript' })), n = clamp((navigator.hardwareConcurrency || 2) - 1, 1, 4);
-  return Array.from({ length: n }, () => { const w = new Worker(url); w.busy = 0; w.onmessage = e => { w.busy--; twDone(e.data) }; w.onerror = e => { console.warn('tree worker', e.message); w.dead = true; const left = [...TWJ.values()]; TWJ.clear(); for (const E of left) { E.fasked = false; if (!E.cv) FBQ.push(E) } }; return w }) } catch (e) { console.warn('no tree workers', e); return [] } })();
+const plantWorkers = new URLSearchParams(location.search).get('plantWorkers') === '1';
+const plantJobs = createPlantJobs(BQ);
+const TW = (() => { try { const url = URL.createObjectURL(new Blob([TREE_WSRC, plantWorkers ? plantWorkerSource() : ''], { type: 'text/javascript' })), n = clamp((navigator.hardwareConcurrency || 2) - 1, 1, 4);
+  return Array.from({ length: n }, () => { const w = new Worker(url); w.busy = 0; w.onmessage = e => { w.busy--; if (e.data.plant) plantJobs.finish(e.data); else twDone(e.data) }; w.onerror = e => { console.warn('tree worker', e.message); w.dead = true; plantJobs.failWorker(w); const left = [...TWJ.values()]; TWJ.clear(); for (const E of left) { E.fasked = false; if (!E.cv) FBQ.push(E) } }; return w }) } catch (e) { console.warn('no tree workers', e); return [] } })();
 const TWJ = new Map(); let twId = 0;
 function twSend(E, job) { const ws = TW.filter(w => !w.dead); if (!ws.length) return false; const w = ws.reduce((a, b) => a.busy <= b.busy ? a : b), id = ++twId; TWJ.set(id, E); w.busy++;
   const r = mulberry(E.seed + 3), lf = E.nk.lf ? E.nk.lf[0] + (E.nk.lf[1] - E.nk.lf[0]) * r() : undefined; w.postMessage(Object.assign({ id, k: E.nk.k, seed: E.seed, lf, v: E.nk.v, sc: TREE_SC }, job)); return true }
@@ -8254,18 +8372,24 @@ function stage1(o) { if (o.s1) return; if (o.p === 'stand' && !STANDXY) { STANDW
   if (o.g.litter) { const f = LITTERK; o.litter = f < 1 ? o.g.litter.slice(0, Math.round(o.g.litter.length * f)) : o.g.litter }
   const tr = SOFT[o.t] ? 0 : TRUNK[o.t]; o.solids = []; if (tr) o.circle = [o.x, o.y, tr * (o.sz || 1)];
   o.lsp = o.g.leafSp || LSP_OF[o.t] || 'maple' }
-function stage2(o) { // one step; true when the thing is finished
+function stageQueued(o) { return stage2(o, plantWorkers) }
+function stage2(o, background = false) { // one step; true when the thing is finished
   if (o.ready) return true; stage1(o); if (o.ready) return true;
   // a grown tree: from its library entry; when a worker is growing it, the thing is taken off the queue and made
   // ready when the tree comes back
   if (o.nk) { if (o.waiting) return true; const E = libEntry(o); o.E = E; E.users.push(o); E.used = t; if (libAsk(E)) libUse(o, E); else o.waiting = true; return true }
+  if (background && plantJobs.submit(o, TW)) return true;
   const g = o.g;
   if (g.cs && g.cs.layers.length < g.cs.clumps.length) { g.cs.layers.push(crownLayer(g.cs.clumps[g.cs.layers.length], g.cs.r)); return false }
   if (g.cs && !g.tb) { prepCrown(g); return false }
   if (g.frames && g.frames.length < NF) { const k = g.frames.length; g.frames.push(g.cs ? uniqueCrownFrame(g.cs, k, g.frames) : uniquePlantFrame({ type: o.t, seed: o.seed, hint: o.hint }, k, g.frames)); return false }
   // finish: crop all poses to one box, the rim light, canvases, the shadow mask, the points leaves fall from
-  let cr; if (g.frames) { let b = [1e9, 1e9, -1, -1]; for (const f of g.frames) { const q = f.bbox(); if (q[2] < 0) continue; b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] }
-    g.frames = g.frames.map(f => f.cropTo(b[0], b[1], b[2], b[3])); cr = { s: g.frames[REST], dx: b[0], dy: b[1] } } else cr = g.s.crop();
+  let cr;
+  if (g.frames) {
+    const box = g.crop || cropPoses(g.frames);
+    if (!g.crop) g.frames = box.frames;
+    cr = {s:g.frames[REST], dx:box.dx, dy:box.dy};
+  } else cr = g.s.crop();
   o.ax = g.ax - cr.dx; o.ay = g.ay - cr.dy; const s = cr.s; if (MOSSY.has(o.t)) mossTrunk(o, g.frames || [s]); if (RIMT.has(o.t)) { if (g.frames) g.frames.forEach(rimSpr); else rimSpr(s) }
   o.fcv = g.frames ? g.frames.map(f => f.canvas()) : null; o.cv = o.fcv ? o.fcv[REST] : s.canvas(); o.mask = maskOf(s); o.mw = s.w; o.mh = s.h;
   if (g.tb) { const a = []; for (let y = 0; y < g.tb.h; y++) for (let x = 0; x < g.tb.w; x++) { const v = g.tb.v[y * g.tb.w + x]; if (v === v) a.push([x - cr.dx, y - cr.dy]) } const r = mulberry(o.seed + 5); o.leafPts = []; for (let i = 0; i < Math.min(160, a.length); i++) o.leafPts.push(a[Math.floor(r() * a.length)]) }
@@ -9613,7 +9737,7 @@ function buildSome(ms) { const t0 = performance.now();
   }
   BQ.prepare(R.x, R.y, t0);
   while (BQ.length && performance.now() - t0 < ms) {
-    const ts = performance.now(), ob = BQ.step(stage2), elapsed = performance.now() - ts;
+    const ts = performance.now(), ob = BQ.step(stageQueued), elapsed = performance.now() - ts;
     if (elapsed > (PMAX.s2 || 0)) { PMAX.s2 = elapsed; PMAX.s2t = ob.t || ob.p }
   }
   libWork(Math.max(2, ms - (performance.now() - t0)));
@@ -9709,7 +9833,7 @@ function riderWarmPending() {
   if (R.foot) return WALK_POSES.some(([yi]) => !rReady(yi, 0));
   return [...RSETS.values()].filter(a => a.n === RIDER_N).length < NY * 3;
 }
-function bgCheck() { if (!BGBUSY || !libT || t - bgT < .5) return; bgT = t; BGBUSY = TWJ.size > 0 || LIB_NEED.length > 0 || BQ.length > 0 || FBQ.length > 0 || riderWarmPending() }
+function bgCheck() { if (!BGBUSY || !libT || t - bgT < .5) return; bgT = t; BGBUSY = plantJobs.stats().pending > 0 || TWJ.size > 0 || LIB_NEED.length > 0 || BQ.length > 0 || FBQ.length > 0 || riderWarmPending() }
 // (LONGLOG: the last long frames, where the rider was and what took the time, for the developer's tools)
 const WHY = {}, FT = {}, LONGLOG = []; let ftT = 0; const ft = k => { const n = performance.now(); FT[k] = (FT[k] || 0) + n - ftT; ftT = n };
 function frame(now) {
