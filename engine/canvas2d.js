@@ -151,11 +151,33 @@ function treePose(width, height, pixels, bounds) {
   const [left, top, right, bottom] = bounds;
   const dx = right < 0 ? 0 : Math.max(0, left - 1);
   const dy = right < 0 ? 0 : Math.max(0, top - 1);
-  const tile = document.createElement('canvas');
-  tile.width = Math.min(width, right + 2) - dx;
-  tile.height = Math.min(height, bottom + 2) - dy;
-  tile.getContext('2d').putImageData(new ImageData(pixels, width, height), -dx, -dy);
+  const w = Math.min(width, right + 2) - dx, h = Math.min(height, bottom + 2) - dy;
+  const worker = typeof document === 'undefined';
+  const surface = worker ? new OffscreenCanvas(w, h) : document.createElement('canvas');
+  if (!worker) { surface.width = w; surface.height = h; }
+  surface.getContext('2d').putImageData(new ImageData(pixels, width, height), -dx, -dy);
+  const tile = worker ? surface.transferToImageBitmap() : surface;
   return {tile, dx, dy, width, height};
+}
+
+// Keep the raw arrays intact until the whole batch has transferred. If the
+// browser cannot create or send bitmaps, the caller can still send the arrays.
+function sendTreeBitmaps(job, frames, bounds) {
+  const poses = [];
+  try {
+    for (let i = 0; i < frames.length; i++) {
+      poses.push(treePose(job.box.w, job.box.h, frames[i], bounds[i]));
+    }
+    postMessage({id:job.id, poses}, poses.map(p => p.tile));
+    return true;
+  } catch {
+    for (const pose of poses) pose.tile.close();
+    return false;
+  }
+}
+
+function treeBitmapSource() {
+  return '\n' + treePose.toString() + '\n' + sendTreeBitmaps.toString();
 }
 
 function paintPose(target, frame, x, y) {
@@ -166,7 +188,13 @@ function paintPose(target, frame, x, y) {
 function poseMask(frame) {
   const image = frame.tile || frame;
   const {width, height} = image;
-  const data = image.getContext('2d').getImageData(0, 0, width, height).data;
+  let surface = image;
+  if (!image.getContext) {
+    surface = document.createElement('canvas');
+    surface.width = width; surface.height = height;
+    surface.getContext('2d').drawImage(image, 0, 0);
+  }
+  const data = surface.getContext('2d').getImageData(0, 0, width, height).data;
   const mask = new Uint8Array(frame.width * frame.height);
   const offset = frame.tile ? frame.dy * frame.width + frame.dx : 0;
   for (let y = 0; y < height; y++) {

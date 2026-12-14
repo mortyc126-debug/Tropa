@@ -7,9 +7,9 @@ from bench import ROOT, CAMP
 
 CHECK = """
 async ({worker, renderer}) => {
-  const {treePose, paintPose, poseMask} = Function(renderer +
-    '\\nreturn {treePose, paintPose, poseMask}')();
-  const url = URL.createObjectURL(new Blob([worker], {type:'text/javascript'}));
+  const {treePose, paintPose, poseMask, treeBitmapSource} = Function(renderer +
+    '\\nreturn {treePose, paintPose, poseMask, treeBitmapSource}')();
+  const url = URL.createObjectURL(new Blob([worker, treeBitmapSource()], {type:'text/javascript'}));
   const w = new Worker(url);
   const job = data => new Promise((resolve,reject) => {
     w.onmessage = event => resolve(event.data);
@@ -25,10 +25,10 @@ async ({worker, renderer}) => {
   const same = (a,b,label) => {
     if (a.length !== b.length || a.some((v,i)=>v!==b[i])) throw Error(label);
   };
-  function check(width,height,pixels,box,previous) {
+  function check(width,height,pixels,box,previous,bitmap) {
     const ref = canvas(width,height);
     ref.putImageData(new ImageData(pixels,width,height),0,0);
-    const frame = treePose(width,height,pixels,box);
+    const frame = bitmap || treePose(width,height,pixels,box);
     same(poseMask(frame),poseMask(ref.canvas),'branch mask');
     const render = (img, prior, shear=0, beam=false) => {
       const c = canvas(width+20,height+8);
@@ -68,7 +68,11 @@ async ({worker, renderer}) => {
       const {w:width,h:height,ax,ay} = await job(input);
       const bends = Array.from({length:16},(_,i)=>(i-7.5)/7.5);
       const {frames,bounds} = await job({...input,box:{w:width,h:height,ax,ay},bends});
-      let prev;
+      const {poses:tiles} = await job({...input,box:{w:width,h:height,ax,ay},bends,bitmaps:true});
+      if (!tiles || tiles.length !== 16) throw Error('Missing transferred poses');
+      let prev, last;
+      for(let i=0;i<16;i++) last=check(width,height,frames[i],bounds[i],last,tiles[i]);
+      for (const pose of tiles) pose.tile.close();
       for(let i=0;i<16;i++) prev=check(width,height,frames[i],bounds[i],prev);
     }
     return {poses,blends,offsets,before,after};
@@ -84,6 +88,6 @@ if __name__ == '__main__':
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         result = browser.new_page().evaluate(CHECK, dict(
             worker=worker, renderer=(ROOT / 'engine/canvas2d.js').read_text()))
-        assert result['poses'] == 146 and result['offsets'] and result['after'] < result['before']
+        assert result['poses'] == 290 and result['offsets'] and result['after'] < result['before']
         print(json.dumps(result))
         browser.close()

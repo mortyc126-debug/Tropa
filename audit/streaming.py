@@ -21,13 +21,15 @@ function inventory() {
     missing[type] = (missing[type] || 0) + 1;
   }
   const trees = [...TLIB.values()];
-  const treePoses = {count:0, logical:0, stored:0};
+  const treePoses = {count:0, logical:0, stored:0, bitmaps:0};
   for (const tree of trees) if (tree.fcv) for (const frame of tree.fcv) {
     const image = frame.tile || frame;
     treePoses.count++;
+    if (!image.getContext) treePoses.bitmaps++;
     treePoses.logical += frame.width * frame.height;
     treePoses.stored += image.width * image.height;
   }
+
   return {treePoses, plants:typeof plantJobs === 'undefined' ? null : plantJobs.stats(), missing, scans, examined, builds, regionDrops, objects:OBJS.length, queued:BQ.length,
     staleTreeUsers:trees.reduce((s,e)=>s+e.users.filter(o=>!active.has(o)).length,0),
     unusedTrees:trees.filter(e=>!e.users.length).length,
@@ -142,6 +144,37 @@ FINISH = """
 """
 
 
+def instrument_uploads(html):
+    marker = "function treePose(width, height, pixels, bounds) {"
+    assert html.count(marker) == 1
+    # Worker callbacks may run between RAF calls. Count a complete interval
+    # from the start of one frame to the start of the next.
+    frame_start = "  const started = performance.now();\n  fleckMisses"
+    assert html.count(frame_start) == 1
+    for call in ('=> treePose(E.w,', 'E.frm.push(treePose(', 'createTreeUploads(treePose,'):
+        html = html.replace(call, call.replace('treePose', 'measuredPose'))
+    assert 'measuredPose' in html
+    return html.replace(marker, """
+let uploadCount = 0, uploadTime = 0;
+function measuredPose(width, height, pixels, bounds) {
+  const start = performance.now();
+  const result = treePose(width, height, pixels, bounds);
+  uploadTime += performance.now() - start;
+  uploadCount++;
+  return result;
+}
+""" + marker).replace(
+        frame_start, """
+  const started = performance.now();
+  if (route && route.rows.length && !route.end) {
+    const row = route.rows[route.rows.length-1];
+    row.uploads = uploadCount;
+    row.uploadMs = uploadTime;
+  }
+  uploadCount = uploadTime = 0;
+  fleckMisses""")
+
+
 def instrument(html):
     for marker, repl in [
         ("function frame(now) {", BEGIN),
@@ -202,6 +235,8 @@ def measure(browser, ref, simulation=False, memory=False, plants=False, detailed
     fixed = early in html.split("const TREE_WSRC =", 1)[0]
     # Previous versions laid out the trail before reading the saved seed.
     html = instrument(html.replace(early, 'let SEED=1234;', 1) if fixed else html)
+    if detailed and 'function treePose(' in html:
+        html = instrument_uploads(html)
     if simulation:
         from simulation import instrument_simulation, summarize_simulation
         html = instrument_simulation(html)
@@ -241,6 +276,13 @@ def measure(browser, ref, simulation=False, memory=False, plants=False, detailed
     frames = rows[:-1]
     if detailed:
         data["section_profile"] = section_profile(frames)
+        if 'uploads' in frames[0]:
+            data['tree_uploads'] = dict(
+                poses=sum(r['uploads'] for r in frames),
+                intervals=sum(r['uploads'] > 0 for r in frames),
+                peak=max(r['uploads'] for r in frames),
+                peak_ms=round(max(r['uploadMs'] for r in frames), 2),
+                total_ms=round(sum(r['uploadMs'] for r in frames), 2))
     region_ms = [r['sections']['мир: участки'] for r in frames]
     data['region_peak_ms'] = round(max(region_ms), 2)
     data['region_total_ms'] = round(sum(region_ms), 2)

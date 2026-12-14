@@ -69,13 +69,16 @@ far.ready=true;
 queue.step(()=>assert.fail('an externally completed object must not be built twice'));
 assert.equal(queue.length,0);
 
-const user={fcv:[1]}, entry={key:'birch',users:[user],used:4,fcv:user.fcv,T:{},frm:[2]};
+let closed = 0;
+const user={fcv:[{tile:{close(){closed++;}}},{tile:{}}]}, entry={key:'birch',users:[user],used:4,fcv:user.fcv,T:{},frm:[2]};
 const library=new Map([[entry.key,entry]]), stats={dropped:0};
 expireTree(library,entry,29,stats);
 assert.ok(entry.fcv);
+assert.equal(closed,0);
 expireTree(library,entry,30,stats);
 assert.ok(!entry.fcv && !entry.T && !entry.frm && !user.fcv);
 assert.equal(stats.dropped,1);
+assert.equal(closed,1);
 assert.equal(library.size,1,'active rest sprite must survive');
 entry.users.length=0;
 for(const flag of ['asked','fasked']) {

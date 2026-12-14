@@ -114,6 +114,7 @@ function expireTree(library, entry, now, stats) {
   if (now - entry.used <= 25 || entry.asked || entry.fasked) return;
   if (entry.fcv) {
     for (const o of entry.users) o.fcv = null;
+    for (const pose of entry.fcv) pose.tile?.close?.();
     entry.fcv = null;
     stats.dropped++;
   }
