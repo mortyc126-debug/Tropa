@@ -4,6 +4,16 @@ from bench import CAMP, DAM, END, ROOT, split_sections, summarize
 
 
 class BenchTests(unittest.TestCase):
+    def test_slow_sections(self):
+        from streaming import section_profile
+        frames = [dict(cost=50, sections={"world": 42}) for _ in range(98)]
+        frames.extend([dict(cost=51, sections={"world": 45, "post": 5}),
+                       dict(cost=80, sections={"world": 70})])
+        profile = section_profile(frames)
+        self.assertEqual(profile["world"], dict(peak_ms=70, p99_ms=45, total_in_slow_ms=115))
+        self.assertEqual(profile["post"], dict(peak_ms=5, p99_ms=0, total_in_slow_ms=5))
+        self.assertEqual(section_profile([]), {})
+
     def test_intervals(self):
         rows = [dict(now=t, sections={"world": 3}, cost=4, busy=False,
                      low=False, x=0, y=0) for t in range(0, 200, 20)]
@@ -25,6 +35,8 @@ class BenchTests(unittest.TestCase):
             self.assertEqual(source.count(END), 1)
             detailed = split_sections(source)
             self.assertIn("ft('отрисовка списка')", detailed)
+            self.assertIn("ft('лучи')", detailed)
+            self.assertIn("ft('блики и дымка')", detailed)
             self.assertIn("ft('дождь')", detailed)
             self.assertIn("ft('живность')", detailed)
 

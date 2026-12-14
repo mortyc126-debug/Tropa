@@ -7,7 +7,7 @@ import subprocess
 
 from playwright.sync_api import sync_playwright
 
-from bench import ROOT, CAMP, URL, END, summarize
+from bench import ROOT, CAMP, URL, END, summarize, split_sections
 
 BEGIN = """
 let route = null, hits = 0, blocking = 0, syncShadows = 0;
@@ -169,12 +169,28 @@ def instrument(html):
     return html
 
 
-def measure(browser, ref, simulation=False, memory=False, plants=False):
+def section_profile(frames):
+    """Report where time was observed, including deferred Canvas work."""
+    keys = sorted(set().union(*(row["sections"] for row in frames)))
+    slow = [row for row in frames if row["cost"] > 50]
+    result = {}
+    for key in keys:
+        values = sorted((row["sections"].get(key, 0) for row in frames), reverse=True)
+        result[key] = dict(peak_ms=round(values[0], 2),
+                           p99_ms=round(values[len(values)//100], 2),
+                           total_in_slow_ms=round(sum(row["sections"].get(key, 0)
+                                                      for row in slow), 2))
+    return result
+
+
+def measure(browser, ref, simulation=False, memory=False, plants=False, detailed=False):
     url = URL + ("?plantWorkers=1" if plants else "")
     name = f"{CAMP}/index.html"
     raw = ((ROOT/name).read_bytes() if ref == "WORKTREE" else
            subprocess.check_output(["git", "show", f"{ref}:{name}"], cwd=ROOT))
     html = raw.decode()
+    if detailed:
+        html = split_sections(html)
     early = 'let SEED=(Math.random()*1e9)|0;'
     fixed = early in html.split("const TREE_WSRC =", 1)[0]
     # Previous versions laid out the trail before reading the saved seed.
@@ -216,6 +232,8 @@ def measure(browser, ref, simulation=False, memory=False, plants=False):
     if memory:
         data["memory"] = analyze(events, profile, rows)
     frames = rows[:-1]
+    if detailed:
+        data["section_profile"] = section_profile(frames)
     region_ms = [r['sections']['мир: участки'] for r in frames]
     data['region_peak_ms'] = round(max(region_ms), 2)
     data['region_total_ms'] = round(sum(region_ms), 2)
@@ -249,9 +267,10 @@ if __name__ == "__main__":
     parser.add_argument("--simulation", action="store_true")
     parser.add_argument("--memory", action="store_true")
     parser.add_argument("--plants", action="store_true")
+    parser.add_argument("--detailed", action="store_true")
     args = parser.parse_args()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for ref in args.refs:
-            print(json.dumps(measure(browser, ref, args.simulation, args.memory, args.plants), ensure_ascii=False), flush=True)
+            print(json.dumps(measure(browser, ref, args.simulation, args.memory, args.plants, args.detailed), ensure_ascii=False), flush=True)
         browser.close()

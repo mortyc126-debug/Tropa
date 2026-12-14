@@ -53,17 +53,22 @@ def summarize(rows):
 
 def split_sections(html):
     """Split coarse engine counters in the served copy, retaining total frame work."""
+    pooled = 'const drawOrder = createDrawOrder()' in html
+    build = '  const rkey = riderKey(), list = ' + ('drawOrder' if pooled else 'VIS.map(')
+    paint = '  for (const entry of list) {' if pooled else '  for (const [, o] of list) {'
     marks = [
         ("  VIS.length = 0; for (const o of objsIn(", "земля и вода"),
         ("  SHSET = shWhole(sunSet(), cx0, cy0);", "выбор видимых объектов"),
         ("  drawFlecks(cx0, cy0);", "отбрасываемые тени"),
-        ("  const rkey = riderKey(), list = VIS.map(", "поверхность и контактные тени"),
-        ("  for (const [, o] of list) {", "сборка и сортировка"),
+        (build, "поверхность и контактные тени"),
+        (paint, "сборка и сортировка"),
         ("  // the rider behind a crown:", "отрисовка списка"),
         ("  drawRain();", "силуэт и брызги"),
         ("drawFog(); drawLight(); drawLife();", "дым"),
         ("drawLight(); drawLife();", "туман"),
         ("drawLife(); ft('свет')", "освещение"),
+        ("  drawRays(Math.max(sunAmt()", "блики и дымка"),
+        (" drawPost(); ft('эффекты')", "лучи"),
     ]
     for marker, label in marks:
         if html.count(marker) != 1:
