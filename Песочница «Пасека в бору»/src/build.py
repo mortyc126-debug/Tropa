@@ -33,6 +33,7 @@ rep("function drawLife() { worldT();", "function drawLife() { worldT(); drawApia
 
 rep("DAY.h = 10.2; { const w = wxNow();", "DAY.h = 10.2; WX.mode = 'clear'; { const w = {...wxNow(), ...STATES.clear, name:'clear'};")
 rep('Погода: <b>авто</b>', 'Погода: <b>Ясно</b>')
+s = "\n".join(line.rstrip() for line in s.split("\n"))
 os.makedirs(out_dir, exist_ok=True)
 open(os.path.join(out_dir, 'index.html'), 'w', encoding='utf-8').write(s)
 print('built', out_dir, len(s), 'bytes')

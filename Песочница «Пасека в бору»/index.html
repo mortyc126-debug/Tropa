@@ -5590,7 +5590,7 @@ function drawWater(cx0, cy0) {
             else if (ff > 1.6 && ff < 7.5) { const a = .3 * att * bk * (.3 + .7 * br) * (1 - (ff - 1.6) / 6); if (a > .03) col = pk(DKc, a) } }
           if (!col && dw > 2.5) { // the ripples
             const gi = (((y - goy) & 255) << 8) | ((x - gox) & 255), gg = TG[gi] * .003922, rg = clamp(Math.max(.2, rough0 * (.2 + 1.3 * gg * gg)) + rain * .25, 0, 1.4), // (even in a calm the water has its small ripples)
-             
+
               s = (TA[(((y - oy1) & 63) << 7) | ((x - ox1) & 127)] * .55 + TB[(((y - oy2) & 63) << 7) | ((x - ox2) & 127)] * .45 - 128) * .0078 * (.1 + 2 * rg);
             if (s > .34) { col = pk(HLc, (.27 + .25 * (s - .34)) * (.78 + .22 * WSN[((tick + (gg * 40 | 0)) & 7) << 6]) * sunK + .04); if (rg > .2 && sunK > .25 && wHash(x, y, tick) < 22 * rg) col = pk([255, 255, 250], .9 * sunK) }
             else if (s > .2) col = pk(HLc, .1 * sunK + .02); else if (s < -.42) col = pk(DKc, .28); else if (s < -.24) col = pk(DKc, .15) } }
@@ -9356,7 +9356,7 @@ function fleckChunk(ci, cj, v) { const key = ckey(ci, cj) * 2 + v; let cv = FLK.
     g.save(); g.translate(x - x0, y - y0); g.rotate(.35); g.scale(1, ry / rx); g.fillStyle = gr; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); n++ }
   FLK.set(key, cv = n ? c : null); return cv }
 function drawFlecks(cx0, cy0) { const sun = sunAmt() * LT.sunUp; if (sun < .05) return; ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) { 
+  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {
     const w = WIND.s, ph = .5 + .5 * Math.sin(t * (.6 + 2.2 * w) + ci * 1.7 + cj * 2.3) * Math.min(1, .3 + w * 1.5), dx = Math.round(Math.sin(t * (1 + 2 * w) + ci) * w * 1.5);
     for (const [v, a] of [[0, ph], [1, 1 - ph]]) { const c = fleckChunk(ci, cj, v); if (!c || a < .03) continue; ctx.globalAlpha = a * sun * .9; ctx.drawImage(c, ci * CK + dx, cj * CK) } }
   ctx.restore() }
