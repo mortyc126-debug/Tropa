@@ -21,20 +21,103 @@ PF.hive = ({paint,seed}) => {
   return {...sprite,solids:[[-7,-10,7,1]].map(t3w)};
 };
 
-PF.honey = () => {
+// The apiary has its own gable-end house. Keep the house tag for birds and
+// ambient behaviour. Other houses still use the standard prefab.
+const woodlandHouse = PF.house;
+PF.house = (opt={}) => opt.apiary ? keeperHouse() : woodlandHouse(opt);
+
+function keeperHouse() {
+  const cream=[237,210,157], teal=[54,127,122], dark=[69,47,37], wood=[165,102,54];
+  const roof=[128,62,43], brass=[244,171,58], glass=[54,76,80];
+  const windows=[-14,14];
   const [sprite]=t3sprite(()=>{
-    const m=T3(), oak=[142,98,57];
-    for(const x of [-12,10]) t3box(m,x,0,0,x+2,7,9,oak);
-    t3box(m,-14,-1,9,14,9,10,[196,146,92]);
-    for(let i=0;i<5;i++){
-      const x=-10+i*5, n=i%2*4+1;
-      t3cyl(m,x,n,2,10,15,i%2?[218,124,27]:[174,82,17]);
-      t3cyl(m,x,n,2,15,16,[247,213,122]);
-      t3box(m,x-1,n-2,11,x+1,n-1,13,[255,230,174]);
+    const m=T3(); m.seed=47;
+    const box=(...args)=>t3box(m,...args), line=(a,b,c)=>t3line(m,a,b,c);
+    const panel=(points,col,opt={})=>t3face(m,points,col,null,{both:true,...opt});
+    box(-26,0,0,26,34,4,[102,95,84]);
+    box(-25,0,4,25,34,29,wood,{tex:fvLogs(wood,3,47)});
+    for (const n of [0,34]) panel([[-25,n,29],[25,n,29],[0,n,54]],wood,{tex:fvBoards(wood,3,8)});
+    // Slate-red wooden shingles and paired carved verge boards.
+    const shingle=fvShingle(roof,32);
+    for(const side of [-1,1]){
+      const x=side*29;
+      panel([[0,-3,56],[x,-3,26],[x,37,26],[0,37,56]],roof,
+        {tex:(u,n,z)=>shingle(n,Math.abs(u)*1.5,z)});
+      panel([[0,-3.3,56],[x,-3.3,26],[x,-3.3,23],[0,-3.3,53]],teal);
+      line([0,-3.8,56],[x,-3.8,26],cream);
+      for(let i=3;i<27;i+=3) box(side*i-.6,-4,50-i,side*i+.6,-3,53-i,cream);
+      box(side*24-1,-1,3,side*24+1,1,29,teal);
+    }
+    box(-1,-4,55,1,38,57,dark);
+    box(11,19,37,17,25,56,[153,80,54],{tex:(x,n,z)=>Math.floor(z)%3?[159,86,57]:[103,71,57]});
+    box(10,18,56,18,26,58,[64,59,57]);
+    // The amber six-sided loft window echoes a honeycomb.
+    for(const [rad,n,c] of [[7,-.5,cream],[5.6,-1,teal],[4.3,-1.5,brass]]){
+      panel(Array.from({length:6},(_,i)=>[Math.cos(i*Math.PI/3)*rad,n,39+Math.sin(i*Math.PI/3)*rad]),c);
+    }
+    line([0,-2,35],[0,-2,43],dark);
+    line([-4,-2,39],[4,-2,39],dark);
+    for(const x of windows){
+      box(x-6,-1,9,x+6,0,23,cream);
+      box(x-4,-1.5,11,x+4,-1,21,glass);
+      line([x,-2,11],[x,-2,21],cream);
+      line([x-4,-2,17],[x+4,-2,17],cream);
+      for(const side of [-1,1]){
+        const u=x+side*7.5;
+        box(u-1.6,-1.6,10,u+1.6,-.5,22,teal);
+        for(const z of [12,20]) line([u-1,-2,z],[u+1,-2,z],dark);
+      }
+      box(x-6,-4,7,x+6,-1,10,teal);
+      for(let j=0;j<12;j++) m.dots.push([[x-5+j,-3,10+h2(j,x,11)*3],j%2?brass:[178,52,34]]);
+    }
+    box(-5,-1,3,5,0,23,dark);
+    box(-4,-2,3,4,-1,22,teal,{tex:fvBoards(teal,2,43)});
+    box(2,-2.5,12,3,-2,13,brass);
+    for(let i=0;i<4;i++) box(-9,-14+i*3,0,9,-11+i*3,i+1,wood);
+    for(const x of [-8,8]) box(x-1,-9,3,x+1,-7,26,teal);
+    panel([[-11,-11,25],[11,-11,25],[11,0,31],[-11,0,31]],roof,{tex:fvBoards(roof,3,12)});
+    box(-11,-11,23,11,-10,25,cream);
+    // A side drying rack with spare honey frames.
+    for(const x of [26,39]) box(x,1,0,x+1.5,3,20,dark);
+    panel([[24,-1,24],[43,-1,18],[43,24,18],[24,24,24]],teal,{tex:fvBoards(teal,4,13)});
+    for(let i=0;i<3;i++){
+      const x=27+i*4;
+      box(x,2,5,x+3.5,6,14,wood);
+      box(x+.6,1.7,6,x+2.9,2,13,brass);
     }
     return m;
   },[0]);
-  return {...sprite,solids:[[-14,-9,14,1]].map(t3w)};
+  return {...sprite,solids:[[-26,-34,26,0],[-9,0,9,14],[26,-23,41,0]].map(t3w),
+    smoke:[t3p([14,22,58])],drip:[[-30,-23,28,-23,26]],
+    wins:windows.map(x=>({x0:x-4,y0:-20,x1:x+4,y1:-10,cx:x,cz:-15})),
+    lights:windows.map((x,win)=>({x,y:-15,r:17,c:'255,194,97',k:'window',a:.65,win}))};
+}
+
+// Jars and canopy share one depth buffer. The front lip lies at screen y=-20,
+// leaving clear space above even the tallest lid.
+PF.honey = () => {
+  const [sprite]=t3sprite(()=>{
+    const m=T3(), oak=[131,83,47], trim=[235,201,133], green=[59,108,94];
+    for(const x of [-20,19]) {
+      t3box(m,x,0,0,x+2,2,26,oak);
+      t3box(m,x,13,0,x+2,15,29,oak);
+    }
+    t3box(m,-16,0,0,16,8,8,green,{tex:fvBoards(green,4,9)});
+    t3box(m,-17,-1,8,17,9,9,trim);
+    for(let i=0;i<6;i++){
+      const x=-13+i*5, n=2, h=i%3===0?12.5:14;
+      t3cyl(m,x,n,2,9,h,i%2?[221,106,12]:[131,56,17]);
+      t3cyl(m,x,n,2,h,h+1,trim);
+      t3box(m,x-1,n-2,10,x+1,n-1,11,[255,230,174]);
+    }
+    for(let i=0;i<11;i++){
+      const x=-22+i*4,c=i%2?trim:green;
+      t3face(m,[[x,-3,26],[x+4,-3,26],[x+4,17,31],[x,17,31]],c,null,{both:true});
+      t3box(m,x,-3,23,x+4,-2,26,c);
+    }
+    return m;
+  },[0]);
+  return {...sprite,solids:[[-21,-15,21,1]].map(t3w),drip:[[-23,-23,21,-23,26]]};
 };
 
 // Small clumps of late asters and goldenrod. They never block the bicycle.
@@ -90,13 +173,12 @@ PLACES.borovoe={
   ],
   objects:[
     ...apiaryHives,
-    ...[[398,380],[437,378],[537,378],[546,379],[411,433],[426,435],[527,434],[561,438],[576,342],[650,346],[593,480],[365,345],[422,327],[479,326],[557,480],[452,474]].map(([x,y],i)=>({id:'aster-'+i,p:'aster',seed:345+i,x,y})),
-    {id:'cabin',p:'house',x:615,y:321,w:60,d:36,h:26,wall:'log',col:[138,92,55],roof:'tin',roofCol:[101,112,101],trim:[211,211,167],porch:true,wins:[-16,16],chim:'brick',deco:['logs','bench'],seed:47},
+    ...[[398,380],[437,378],[537,378],[546,379],[411,433],[426,435],[527,434],[561,438],[576,342],[650,346],[593,480],[365,345],[422,327],[479,326],[557,480],[452,474]].map(([x,y],i)=>({id:'aster-'+i,p:'aster',underRide:true,seed:345+i,x,y})),
+    {id:'cabin',p:'house',apiary:true,x:615,y:321,w:52,d:34,h:29,seed:47},
     {id:'well',p:'well',x:426,y:298,seed:4},
     {id:'wood',p:'logpile',x:515,y:293,seed:39},
-    {id:'shed',p:'canopy',x:610,y:461,w:44,d:20,h:18,seed:84},
     {id:'honey',p:'honey',x:610,y:467},
-    {id:'barrels',p:'barrels',x:643,y:465,seed:8},
+    {id:'barrels',p:'barrels',x:653,y:463,seed:8},
     {id:'cart',p:'cart',x:482,y:531,seed:4},
     {id:'seat',p:'bench',x:341,y:473},
     {id:'fork',p:'signpost2',x:313,y:373,left:'МЕЛЬНИЦА 3,3',right:'ПАСЕКА'},
@@ -106,9 +188,9 @@ PLACES.borovoe={
     {id:'fence-se',p:'fence',axis:'x',x:592,y:508,len:38,seed:17},
     {id:'fence-e',p:'fence',axis:'n',x:674,y:373,len:78,seed:22},
     {id:'fence-ne',p:'fence',axis:'x',x:542,y:276,len:132,seed:24},
-    ...[[331,347],[381,311],[455,285],[486,279],[545,290],[662,323],[685,454],[674,551],[352,509],[320,454],[244,302],[704,347]].map(([x,y],i)=>({id:'pine-'+i,t:i%4===1?'birch':'pine',x,y,sz:1,seed:542+i})),
+    ...[[331,347],[381,311],[455,285],[486,279],[545,290],[687,319],[685,454],[674,551],[352,509],[320,454],[244,302],[704,347]].map(([x,y],i)=>({id:'pine-'+i,t:i%4===1?'birch':'pine',x,y,sz:1,seed:542+i})),
   ],
-  scatter:[{id:'floor',in:'clearing',n:104,seed:751,clear:6,avoid:[[355,335,668,477]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],
+  scatter:[{id:'floor',in:'clearing',n:104,seed:751,clear:6,avoid:[[355,335,668,477],[573,286,667,349]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],
   forest:{clearing:'clearing',cell:22,zone:.003,reach:2400,stands:[
     {id:'bor',share:.84,keep:.53,size:1.07,kinds:[['pine',8],['birch',1],['spruce',.6]],underKeep:.48,under:[['juniper',2],['lowshrub',2],['mush',1],['branch',2],['grass',1]]},
     {id:'mixed',share:.16,keep:.48,kinds:[['birch',2],['pine',3],['aspen',1],['rowan',1]],under:[['fern',2],['bush',1],['grass',2],['log',1]]}

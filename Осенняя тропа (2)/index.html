@@ -1415,6 +1415,21 @@ function poseMask(frame) {
   }
   return mask;
 }
+
+// A bush can overlap a wheel before its root touches the bike. Use projected
+// bounds, including the lean of a bent plant, even when the bike is stopped.
+function vegetationDepth(o, rider, depth, soft, lift, ox, oy, width, height) {
+  if (o.flat) return o.y - 1e4;
+  if (o.inB) return Math.min(o.y, depth - .05);
+  if (rider.foot || o.y < depth || !(soft || o.params?.underRide)) return o.y;
+  const x = o.x - o.ax + (o.kx || 0);
+  const y = o.y - o.ay + (o.ky || 0) + (o.wob || 0);
+  const left = rider.x - ox, top = rider.y - lift - oy;
+  const lean = Math.abs((o.bp || 0) * (soft?.sh || 0)) * o.mh + 1;
+  if (x + o.mw + lean < left || x - lean > left + width ||
+      y + o.mh + 1 < top || y - 1 > top + height) return o.y;
+  return depth - .05;
+}
 // END engine/canvas2d.js
 
 const FX={};
@@ -9262,7 +9277,8 @@ function drawWorld() {
   ctx.beginPath(); ctx.ellipse(R.x + .5, R.y + .5 - RLIFT, R.foot ? 3.6 : 4.8, R.foot ? 1.6 : 2.1, 0, 0, TAU); ctx.fill();
   drawLeaves(true);
   // everything standing, back to front, the rider among them; flat things (decks) first
-  const rkey = riderKey(), list = VIS.map(o => [o.flat ? o.y - 1e4 : o.inB ? Math.min(o.y, rkey - .05) : o.y, o]); list.push([rkey, null]); // (undergrowth the bike is in is pressed under it; its foot is drawn again over the wheels)
+  const rkey = riderKey(), list = VIS.map(o => [vegetationDepth(o, R, rkey, SOFT[o.t], RLIFT, ROXS, ROYS, RW, RH), o]);
+  list.push([rkey, null]);
   for (const o of FIGOBJ) o._figs = null; FIGOBJ.length = 0; const HF = R.foot ? heroNow() : null, RF = { fy: R.y, w: HF ? HF.w : RW, h: HF ? HF.h : RH, img: null }; for (const o of OCC) { (o._figs || (o._figs = [], FIGOBJ.push(o), o._figs)).push(RF) }
   for (const C of COWS) if (C.x > cx0 - 30 && C.x < cx0 + W + 30 && C.y > cy0 - 10 && C.y < cy0 + H + 40) list.push([C.y, { cow: C }]);
   for (const C of HENS) if (C.x > cx0 - 20 && C.x < cx0 + W + 20 && C.y > cy0 - 10 && C.y < cy0 + H + 30) list.push([C.y, { hen: C }]);
@@ -9285,11 +9301,11 @@ function drawWorld() {
     if (!o && HF) { const x = Math.round(R.x) - HF.ax, y = Math.round(R.y - RLIFT) - HF.ay, X = R.xf && R.xf.k === 'out' ? R.xf : null, xa = X ? clamp(X.t / .32, 0, 1) : 1; if (X) ctx.globalAlpha = xa; ctx.drawImage(HF.cv, x, y); if (X) { ctx.globalAlpha = 1 - xa; ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = HF.cv; RF.rx = x; RF.ry = y;
       for (const b of INB) if (b.ready && VIS.includes(b)) drawSway(b, Math.round(b.x - b.ax + (b.kx || 0)), Math.round(b.y - b.ay + (b.ky || 0)), Math.round(R.y - RLIFT) - 2); continue }
     if (!o) { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])); const c = STAND.cv || a[R.f] || a.find(Boolean); ctx.drawImage(c, Math.round(R.x) - ROXS, Math.round(R.y - RLIFT) - ROYS); if (R.xf && R.xf.k === 'in') { const X = R.xf; ctx.globalAlpha = 1 - clamp(X.t / .32, 0, 1); ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = c; RF.rx = Math.round(R.x) - ROXS; RF.ry = Math.round(R.y - RLIFT) - ROYS }
-      for (const b of INB) if (b.ready && VIS.includes(b)) drawSway(b, Math.round(b.x - b.ax + (b.kx || 0)), Math.round(b.y - b.ay + (b.ky || 0)), Math.round(R.y - RLIFT) - 3); continue }
+      continue }
     const x = Math.round(o.x - o.ax + (o.kx || 0)), y = Math.round(o.y - o.ay + (o.ky || 0) + (o.wob || 0) - objLift(o));
     if (o.fcv || o.bp && Math.abs(o.bp) > .02) drawSway(o, x, y); else if (o.pfr) { const k = o.p === 'boom' ? gateIdx(o) : o.p === 'wgate' ? wgateIdx(o) : o.p === 'wheel' ? wheelIdx(o) : flapIdx(o), lit = night && o.pfrN[k] && objLit(o) > .5; ctx.drawImage(o._img = lit ? o.pfrN[k] : o.pfr[k], x, y) } else ctx.drawImage(o._img = night && o.ncv ? o.ncv : o.cv, x, y); o._dx = x; o._dy = y; if (o._figs) for (const F of o._figs) figOver(o, F); if (o.sp && o.sp.pour) drawPour(o); if (o.sp && o.sp.wins && LT.dark > .25) drawWins(o, x, y) }
   // the rider behind a crown: his shape shows faintly through it, so he is never lost in the wood
-  { const rx = Math.round(R.x) - ROXS, ry = Math.round(R.y) - ROYS; if (VIS.some(o => o.nk && o.y > R.y && R.x > o.x - o.ax && R.x < o.x - o.ax + o.mw && R.y - 10 > o.y - o.ay && R.y - 10 < o.y - o.ay + o.mh && o.mask[Math.round(R.y - 10 - o.y + o.ay) * o.mw + Math.round(R.x - o.x + o.ax)])) {
+  { const rx = Math.round(R.x) - ROXS, ry = Math.round(R.y) - ROYS; if (VIS.some(o => o.nk && !SOFT[o.t] && o.y > R.y && R.x > o.x - o.ax && R.x < o.x - o.ax + o.mw && R.y - 10 > o.y - o.ay && R.y - 10 < o.y - o.ay + o.mh && o.mask[Math.round(R.y - 10 - o.y + o.ay) * o.mw + Math.round(R.x - o.x + o.ax)])) {
     if (HF) { ctx.globalAlpha = .42; ctx.drawImage(HF.cv, Math.round(R.x) - HF.ax, Math.round(R.y - RLIFT) - HF.ay); ctx.globalAlpha = 1; GHOSTN++ }
     else { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])), c = STAND.cv || a[R.f] || a.find(Boolean); ctx.globalAlpha = .42; ctx.drawImage(c, rx, ry); ctx.globalAlpha = 1; GHOSTN++ } } } }
   drawDripsSplash(); drawWheelWater();

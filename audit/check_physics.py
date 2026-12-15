@@ -89,7 +89,7 @@ window.comparePhysics = () => {
 
 
 def prepare(html):
-    old = subprocess.check_output(['git', 'show', f'99748a8:{CAMP}/index.html'], cwd=ROOT).decode()
+    old = subprocess.check_output(['git', 'show', f'ee98fbe:{CAMP}/index.html'], cwd=ROOT).decode()
     def section(first, end):
         a = old.index(first)
         return old[a:old.index(end, a)]
@@ -132,6 +132,6 @@ def test(browser, scene):
 if __name__=='__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
-        for scene in [CAMP,DAM]:
+        for scene in [CAMP,DAM,'Песочница «Мельница»','Песочница «Пасека в бору»']:
             test(browser,scene)
         browser.close()

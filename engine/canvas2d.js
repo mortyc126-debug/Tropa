@@ -203,3 +203,18 @@ function poseMask(frame) {
   }
   return mask;
 }
+
+// A bush can overlap a wheel before its root touches the bike. Use projected
+// bounds, including the lean of a bent plant, even when the bike is stopped.
+function vegetationDepth(o, rider, depth, soft, lift, ox, oy, width, height) {
+  if (o.flat) return o.y - 1e4;
+  if (o.inB) return Math.min(o.y, depth - .05);
+  if (rider.foot || o.y < depth || !(soft || o.params?.underRide)) return o.y;
+  const x = o.x - o.ax + (o.kx || 0);
+  const y = o.y - o.ay + (o.ky || 0) + (o.wob || 0);
+  const left = rider.x - ox, top = rider.y - lift - oy;
+  const lean = Math.abs((o.bp || 0) * (soft?.sh || 0)) * o.mh + 1;
+  if (x + o.mw + lean < left || x - lean > left + width ||
+      y + o.mh + 1 < top || y - 1 > top + height) return o.y;
+  return depth - .05;
+}
