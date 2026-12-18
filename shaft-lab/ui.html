@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" href="data:,"><title>Тропа • Старая штольня</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#121817;color:#fff4db;font:14px Arial,sans-serif;user-select:none;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#07121055,transparent 17%,transparent 55%,#0509099c);transition:.65s;text-shadow:0 2px 6px #000}
+#brand{position:absolute;top:4%;left:4%;font:16px Georgia;letter-spacing:7px;display:flex;align-items:center;gap:14px}
+#panel{position:absolute;right:4%;top:4%;display:flex;gap:7px;pointer-events:auto}
+button{color:inherit;cursor:pointer;background:#0d1516a8;border:1px solid #fff3;border-radius:4px;padding:9px 13px;font:12px Arial;backdrop-filter:blur(8px)}
+button:hover{background:#393b2e}
+#intro{position:absolute;bottom:7%;left:5%;transition:.55s}
+small{font-size:10px;letter-spacing:3.5px;text-transform:uppercase;color:#ffd9a1}
+h1{font:normal clamp(35px,4.6vw,78px)/1.1 Georgia,serif;margin:12px 0 18px;letter-spacing:-.03em}
+#start{pointer-events:auto;font-weight:bold;background:#e6c496;color:#1b201d;padding:13px 22px;letter-spacing:.7px;border:0}
+#tips{display:inline-block;font-size:13px;line-height:1.75;color:#f6ead8;margin-left:18px}
+#load{position:fixed;inset:0;display:grid;place-content:center;background:#121817;text-align:center;padding:20px;line-height:2;font:20px Georgia}
+#load small{margin-bottom:20px}
+body.go #hud{opacity:0}body.go #panel,body.go #start{pointer-events:none}
+#pad,#leave,#lamp{display:none}#dot{position:absolute;left:50%;top:50%;width:4px;height:4px;background:#fffd;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none;opacity:0}
+.go #dot{opacity:.55}
+@media (pointer:coarse),(max-width:760px){#tips{display:block;margin:10px 0 0}#brand{font-size:12px;letter-spacing:3px;gap:5px}#panel{gap:4px}button{padding:9px}#brand svg{width:24px}#intro{bottom:4%}}
+@media (pointer:coarse){.go #pad,.go #leave,.go #lamp{display:block;position:absolute}.go #lamp{top:5%;left:5%}.go #leave{top:5%;right:5%}#pad{left:6%;bottom:8%;width:100px;height:100px;border-radius:50%;background:#0003;border:1px solid #fff7}#pad i{position:absolute;left:32px;top:32px;width:36px;height:36px;border-radius:50%;background:#fff8}}
+</style>
+<body><canvas id="view"></canvas><div id="hud">
+<div id="brand"><svg width="35" height="38" viewBox="0 0 36 38" stroke="#ffe0ab" fill="none" stroke-width="1.5"><path d="M18 1L34 29 18 37 2 29Z M8 29L18 10 28 29 M12 31L18 20 24 31 M18 1V36"/></svg>ТРОПА</div>
+<div id="panel"><button id="quality">Качество · Авто</button><button id="audio">Звук · вкл</button></div>
+<div id="intro"><small>Каменоломня　/　октябрь</small><h1>Старая штольня</h1>
+<button id="start">Начать прогулку　→</button><span id="tips">WASD или стрелки — идти　·　Мышь — осмотр　·　F — фонарь　·　Esc — меню</span></div></div>
+<div id="dot"></div><div id="pad"><i></i></div><button id="lamp">Фонарь</button><button id="leave">Меню</button>
+<div id="load"><small>ТРОПА　 /　 3D</small>Загружаем штольню…</div>
+<!-- Materials from Poly Haven, CC0. Three.js:
+ /*LICENSE*/ -->
+<script>/*LIB*/</script>
+<script>
+const assets=/*ASSETS*/;
+(async function(){
+'use strict';
+/*SCENE*/
+})().catch(err=>{document.getElementById('load').textContent='Для прогулки нужен браузер с аппаратным ускорением и WebGL 2. '+err.message;console.error(err)});
+</script></body></html>
