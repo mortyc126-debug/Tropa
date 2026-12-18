@@ -41,33 +41,11 @@ PF.strata=({seed,height=74})=>{
     const x=5+Math.floor(rng()*105);
     mineStone(s,rng,x,ay-5-Math.floor(rng()*7),3+Math.floor(rng()*10),4+Math.floor(rng()*8),false);
   }
+  wearFace(s,ax,ay,rng,height);
   s.outline(.53,.71);
   return {s,ax,ay,solids:[[-49,-34,49,1]]};
 };
 
-// A timber derrick with a stay, a winding drum and a hook on a loose chain.
-PF.derrick=()=>{
-  const s=new Spr(92,95), iron=[53,43,38],gold=[201,146,78];
-  function beam(x,y,a,b,w){
-    s.line(x,y,a,b,iron,w);s.line(x+1,y,a+1,b,[134,83,44],w-2);
-    s.line(x+1,y,a+1,b,gold);
-  }
-  s.rect(1,86,47,90,iron);s.rect(2,86,46,87,[135,91,53]);
-  beam(2,85,24,18,5);beam(39,85,24,33,5);beam(21,86,21,6,8);
-  s.line(3,85,25,5,iron);s.line(25,5,82,26,iron);
-  beam(23,67,80,26,6);beam(24,70,62,40,4);
-  for(const y of [10,23,61,79])s.rect(21,y,29,y+2,iron);
-  s.line(15,72,25,7,iron);s.line(25,7,82,28,iron);
-  for(const [x,y,r] of [[25,7,4],[82,27,4],[16,73,9]]){
-    s.ell(x,y,r,r,iron);s.ell(x,y,r-2,r-2,[142,87,46]);
-    s.line(x-r+1,y,x+r-1,y,iron);s.line(x,y-r+1,x,y+r-1,iron);s.set(x,y,gold);
-  }
-  s.line(84,27,84,61,iron,2);
-  for(let y=31;y<61;y+=3)s.set(84,y,[167,133,91]);
-  s.ell(84,62,3,3,iron);s.line(84,64,84,68,iron,2);
-  s.line(84,68,80,68,iron,2);s.line(80,68,80,66,iron);
-  s.outline();return {s,ax:24,ay:90,solids:[[-22,-10,23,0]]};
-};
 
 PF.scree=({seed})=>{
   const rng=mulberry(seed),s=new Spr(66,32);

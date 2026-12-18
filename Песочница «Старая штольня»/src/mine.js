@@ -55,6 +55,7 @@ PF.outcrop=({seed,portal=false,heap=false})=>{
     const x=Math.floor(rng()*96)+8;
     mineStone(s,rng,x,ay-4-Math.floor(rng()*10),4+Math.floor(rng()*8),5+Math.floor(rng()*6),rng()<.23);
   }
+  wearFace(s,ax,ay,rng,height,portal);
   if(portal){
     const dark=[36,28,26], iron=[54,50,45], oak=[135,89,51], rim=[197,141,81];
     s.rect(36,51,82,96,dark);
@@ -133,6 +134,7 @@ let mineTrack;
 function drawMineRails(){
   const w=PLACES.shahty.W;
   if(!w)return;
+  drawMineSkirt(w);
   if(!mineTrack){
     const c=document.createElement('canvas'); c.width=240;c.height=100;
     const g=c.getContext('2d'), rng=mulberry(541);
@@ -185,6 +187,8 @@ PLACES.shahty={
       [629,291],[1187,683],[1175,412],[831,380],[885,359],[689,518],[281,464],[496,736],[735,444]]
       .map(([x,y],i)=>({id:'chip-'+i,p:'scree',x,y,underRide:true,seed:890+i})),
     ...[[438,691],[496,716],[615,702],[1103,469],[742,554]].map(([x,y],i)=>({id:'block-'+i,p:'cutStone',x,y,seed:674+i})),
+    ...[['pick',572,400],['scrap',397,407],['rope',990,457],['scrap',880,463],['hammer',492,682],['pick',613,680],['scrap',1079,521],['rope',606,460]]
+      .map(([kit,x,y],i)=>({id:'tools-'+i,p:'workKit',x,y,kit,seed:324+i,underRide:true})),
     {id:'crane',p:'derrick',x:933,y:452},
     {id:'tub',p:'tub',x:588,y:431},
     {id:'timber',p:'sleepers',x:448,y:376},
