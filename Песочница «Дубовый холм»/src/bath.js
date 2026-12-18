@@ -1,52 +1,61 @@
-// A stone basin with a carved acorn foot and a copper lip.
+// Fixed footprint and rim. Only the surface changes as the basin fills.
+let bathWater=.42, bathStage=2, bathObject;
 PF.birdbath=()=>{
- const s=new Spr(40,37),stone=[144,128,100],shadow=[76,64,50],rim=[216,196,142];
- s.ell(20,30,12,5,shadow);s.ell(20,29,11,4,stone);
- s.ell(20,27,8,3,rim);s.ell(20,26,7,3,shadow);
- s.rect(16,14,24,26,shadow);s.rect(16,14,21,25,stone);
- s.line(17,17,17,25,rim);s.line(20,18,20,25,[183,158,104]);
- s.ell(20,20,6,2,[113,95,61]);s.ell(20,19,6,1,rim);
- s.ell(20,12,14,7,shadow);s.ell(19,11,13,6,stone);
- s.ell(20,10,16,6,[58,87,74]);s.ell(20,9,16,6,rim);
- s.ell(20,9,14,5,[61,76,65]);s.ell(20,10,13,4,[68,132,142]);
- s.ell(18,10,10,3,[108,168,173]);s.line(10,9,16,9,[212,233,205]);
- for(const x of [6,9,27,30])s.ell(x,30+x%3,3,2,[98,104,41]);
- s.outline();return {s,ax:20,ay:31,solids:[[-11,-6,11,3]]};
-};
-const bowl=PLACES.koltso.objects.find(o=>o.p==='birdbath');
-const bathBirds=[{side:-1,flight:0,delay:1},{side:1,flight:0,delay:2.6}];
-function stepBathBirds(dt){
- const w=PLACES.koltso.W;
- if(!w)return;
- const d=Math.hypot(R.x-w.ox-bowl.x,R.y-w.oy-bowl.y);
- for(const b of bathBirds){
-  if(d<(b.side<0?34:27)||WX.rain>.35||LT.day<.41)b.wait=b.delay;
-  else if(d>43)b.wait=Math.max(0,(b.wait||0)-dt);
-  b.flight=clamp(b.flight+dt*(b.wait?1.12:-.79),0,1);
+ const s=new Spr(40,29),stone=[133,121,99],dark=[73,66,54],rim=[183,163,126];
+ s.ell(20,23,11,4,dark);s.ell(20,22,10,3,stone);
+ s.ell(20,21,8,2,rim);s.rect(15,13,25,21,dark);s.rect(16,14,21,21,stone);
+ s.line(17,16,17,20,rim);
+ s.ell(20,11,13,6,dark);s.ell(19,10,12,6,stone);
+ s.ell(20,9,15,6,dark);s.ell(20,8,15,6,rim);
+ s.ell(20,8,13,5,[85,79,63]);s.ell(20,9,12,4,[111,103,79]);
+ const k=bathStage,w=7+k,y=11-Math.floor(k/2);
+ s.ell(20,y,w,1+k*.59,[53,89,85]);s.ell(19,y,w-2,1+k*.36,[97,143,141]);
+ s.line(21,y-1,25,y-1,[194,205,172]);s.set(18,y,[162,188,171]);
+ s.line(26,14,25,12,dark);s.line(25,12,28,12,dark);
+ const r=mulberry(274),moss=[81,91,44],leaf=[125,135,58];
+ for(const [x,y] of [[12,22],[26,22],[28,14],[9,12],[12,4]]){
+  for(let i=0;i<16;i++)s.set(x+Math.floor(r()*6)-3,y+Math.floor(r()*3)-1,r()<.7?moss:leaf);
  }
-}
-function drawBathBirds(){
- const w=PLACES.koltso.W;
- if(!w)return;
- const x=w.ox+bowl.x,y=w.oy+bowl.y-21;
- if(x<CAM.x-150||x>CAM.x+W+150||y<CAM.y-8||y>CAM.y+H+150)return;
- for(const b of bathBirds){
-  const k=b.flight,s=b.side,phase=(t+b.delay)%4.4;
-  if(k>=1)continue;
-  const u=Math.round(x+s*(13+k*104)),v=Math.round(y-3-k*114-18*Math.sin(k*3.14));
-  const dip=k===0&&phase<.63;
-  const dot=(i,j,c,width=1)=>{ctx.fillStyle=c;ctx.fillRect(u+i*s-(s<0?width-1:0),v+j,width,1)};
-  const ink='#29242a',wing=s<0?'#687c91':'#976449';
-  dot(3,-2,ink,4);dot(-2,1,ink,5);dot(-2,-3,wing,4);dot(-1,-4,ink,3);
-  dot(-3,0,s<0?"#f6ce46":"#cd5425",5);
-  dot(2,-1,ink,4);dot(-2,0,ink,5);dot(-2,-1,wing,5);dot(-1,-2,wing,3);
-  dot(-2,0,s<0?'#ffd55d':'#ed8739',3);
-  const a=dip?0:-4;
-  dot(-4,a-1,ink,3);dot(-4,a,ink,3);dot(-4,a+1,ink,3);dot(-4,a+1,'#eee4c6',2);dot(-3,a,'#fff6dc');dot(-5,a+1,'#eeb353');
-  if(k>0)dot(0,Math.sin(t*35)>0?-3:1,wing,4);
-  if(!k&&phase<1.4){
-   const r=Math.floor(phase*3);
-   dot(-6-r,2,'#d7f0dc',2);dot(-6+r,3,'#b6e3df',2);
+ const vine=[[16,24],[13,21],[14,17],[10,15],[8,11],[6,9],[7,6]];
+ for(let i=1;i<vine.length;i++){
+  const [x,y]=vine[i],d=i%2?1:-1;
+  s.line(...vine[i-1],x,y,[55,69,32]);
+  s.ell(x+d*2,y,2,1,[60,84,38]);s.line(x+d,y-1,x+3*d,y-1,leaf);s.set(x+d*3,y+1,moss);
+ }
+ s.outline();return {s,ax:20,ay:23,solids:[[-10,-4,10,3],[-13,-2,13,1]]};
+};
+const bathVisitors=[{kind:'tit',side:-1},{kind:'bluetit',side:1}];
+function stepBath(dt){
+ bathWater=clamp(bathWater+dt*(WX.rain*.055-.0008*LT.day),.12,1);
+ if(!bathObject?.ready)bathObject=OBJS.find(o=>o.p==='birdbath');
+ const o=bathObject;
+ if(!o?.ready)return;
+ const stage=Math.round(bathWater*5);
+ if(stage!==bathStage){
+  bathStage=stage;
+  o.cv=PF.birdbath().s.canvas();
+ }
+ const d=Math.hypot(R.x-o.x,R.y-o.y);
+ if(d>180)return;
+ const calm=WX.rain<.35&&LT.day>.41;
+ for(const v of bathVisitors){
+  const side=v.side;
+  let b=v.bird;
+  if(!b||!BIRDS.includes(b)){
+   if(!calm||d<44)continue;
+   const rim={x:o.x+side*13,y:o.y+1,z:16,key:'rim'+side,hill:true};
+   v.branch={x:o.x-19+side*14,y:o.y-52,z:80+side*7,hill:true,key:'bough'+side};
+   v.rim=rim;
+   v.bird=b=bMake(v.kind,rim.x,rim.y,rim.z);
+   b.st='perch';b.node=rim;b.f=-side;BOCC.add(rim.key);
   }
+  if(b.st!=='perch')continue;
+  if(b.node===v.rim){
+   v.wait=0;
+   if(!calm||d<31-5*side)bFlit(b,v.branch);
+  }else if(calm&&d>46){
+   v.wait+=dt;
+   if(v.wait>5+side*2)bFlit(b,v.rim);
+  }else v.wait=0;
  }
 }

@@ -2643,8 +2643,8 @@ const SKINS = [[226, 178, 144], [214, 164, 128], [234, 190, 160], [196, 146, 110
 function personModel(L, pose = {}) { const M = personBody(L, pose); for (const f of M.faces) f.clean = true; return M }
 function personBody(L, pose) { const M = T3(), H = L.h || 17.6, bd = L.build || 1, f = L.sex === 'f', skin = SKINS[L.skin || 0], top = L.top || [60, 110, 80], legs = L.legs || [60, 64, 76], boots = L.boots || [52, 44, 40];
   const head = H / 4.5, legH = H * .42, shZ = H - head * 1.05 - .3, hipZ = legH + .2, shW = (f ? 2.25 : 2.7) * bd, hipW = (f ? 2.15 : 1.95) * bd, dep = (f ? 1.25 : 1.35) * bd, hz = H - head * .55;
-  const run = pose.run != null, walk = run ? pose.run : pose.walk, sw = walk == null ? 0 : Math.sin(walk * TAU), cw = walk == null ? 0 : Math.cos(walk * TAU), bob = walk == null ? 0 : run ? .3 + (1 - Math.abs(cw)) * 1.1 : Math.abs(cw) * .6, sway = pose.sway || 0, look = pose.look || 0, sit = pose.sit;
-  const lift = z => z + bob, sx = sway * .35, SA = run ? 1.45 : 1, LN = pose.lean ?? (run ? 1.1 : 0); // (SA: the stride; LN: how far the shoulders lean forward)
+  const run = pose.run != null, walk = run ? pose.run : pose.walk, sw = walk == null ? 0 : Math.sin(walk * TAU), cw = walk == null ? 0 : Math.cos(walk * TAU), bob = walk == null ? 0 : run ? .08 + sw * sw * .56 : Math.abs(cw) * .6, sway = pose.sway || 0, look = pose.look || 0, sit = pose.sit;
+  const lift = z => z + bob, sx = sway * .35, SA = run ? 1.45 : 1, LN = pose.lean ?? (run ? 1.45 : 0); // (SA: the stride; LN: how far the shoulders lean forward)
   const det = !!L.det, fine = !!pose.fine, SG = fine ? { seg: 9 } : {}, KN = {};
   if (pose.chair) { // sitting on a chair (seat height pose.seat), the hands on a desk before them (at pose.desk), typing (pose.type: the hands' frame), or in the lap
     const C = pose.chair, sz = C.seat ?? legH * .62, dz = C.desk, ty = C.type || 0, lean = C.lean ?? .5;
@@ -2668,8 +2668,8 @@ function personBody(L, pose) { const M = T3(), H = L.h || 17.6, bd = L.build || 
     headModel(M, L, [0, 1.1, tz1 + head * .55 + .3], head, skin, 0); return M }
   // legs: a stride swings them from the hip (ph: how far forward); the leg swinging through (sg) lifts its knee forward and its boot off the
   // ground as it passes the other, the leg behind rises on its toes before it leaves, the leg in front reaches out nearly straight
-  for (const s of [-1, 1]) { const ph = s * sw, sg = Math.max(0, s * cw), x = s * hipW * .48, hip = [x, 1, lift(hipZ)], knee = run ? [x, 1 - ph * 1.9 - sg * 1.6, lift(legH * .52) + sg * 2.4 + Math.max(0, ph) * .5] : [x, 1 - ph * 1.3 - sg * .9, lift(legH * .52) + sg * .8 + Math.max(0, ph) * .2],
-      foot = run ? [x, 1 - ph * 3.2 + Math.max(0, -ph) * 1.2 + sg * .6, bob + .6 + sg * 1.8 + Math.max(0, -ph - .2) * 3.4] : [x, 1 - ph * 2.3 + (ph < 0 ? .3 : 0) - sg * .3, .6 + sg * 1.1 + Math.max(0, -ph - .55) * 1.1];
+  for (const s of [-1, 1]) { const ph = s * sw, sg = Math.max(0, s * cw), x = s * hipW * .48, hip = [x, 1, lift(hipZ)], knee = run ? [x, 1 - ph * 1.85 - sg * 2.1, lift(legH * .51) + sg * 1.23 + Math.max(0, ph) * .48] : [x, 1 - ph * 1.3 - sg * .9, lift(legH * .52) + sg * .8 + Math.max(0, ph) * .2],
+      foot = run ? [x, 1 - ph * 3.55 + sg * 1.25, .6 + sg * 1.65 + Math.max(0, -ph - .5) * 2 + sw * sw * .42] : [x, 1 - ph * 2.3 + (ph < 0 ? .3 : 0) - sg * .3, .6 + sg * 1.1 + Math.max(0, -ph - .55) * 1.1];
     const LO = pose.legs && pose.legs[s], kn = LO ? LO.k : knee, ft = LO ? LO.f : foot; t3limb(M, hip, kn, 1.05 * bd, .85, legs, SG); t3limb(M, kn, ft, .85, .65, legs, SG); KN[s] = kn; if (det) heroShoe(M, L, ft); else t3box(M, ft[0] - .75, ft[1] - 1.5, ft[2] - .6, ft[0] + .75, ft[1] + .7, ft[2] + .7, boots, { noAO: true }) }
   // the body: hips to waist to shoulders
   const waistZ = lift(hipZ + (shZ - hipZ) * .38), LW = -LN * .38, hem = lift(hipZ - (det && L.topKind === 'blazer' ? .9 : .3)); t3torso(M, hem, waistZ, hipW * (det ? 1.12 : 1), dep * (det ? 1.08 : 1), hipW * (f ? .82 : .95), dep * .95, L.topKind === 'vest' ? (L.shirt || [180, 60, 50]) : top, { tex: det ? heroTopTex(L, hem, waistZ, 0, LW, dep, waistZ, lift(shZ)) : torsoTex(L, 0, 0), dn1: LW, seg: SG.seg });
@@ -2683,7 +2683,7 @@ function personBody(L, pose) { const M = T3(), H = L.h || 17.6, bd = L.build || 
   const bw = pose.bow || 0, hc = [sx, 1.05 - LN * 1.25 - bw, lift(hz) + (det ? .35 : 0) - bw * .6]; // (the head's middle)
   for (const s of [-1, 1]) { const carrying = (L.carry === 'bucket' || L.carry === 'mug') && s > 0, ph = -s * sw * (carrying ? .3 : 1), sh = [s * (shW - .15), 1 - LN, lift(shZ) - .5], hp = pose[s > 0 ? 'handR' : 'handL'], hx = hp && handAt(hp, s, { sh, c: hc, r: head * .5, H, shW, dep });
     // (running: the upper arm swings from the shoulder, the forearm held forward and up, the hand loosely closed by the chest)
-    let el = run ? [s * (shW + .1), 1 - LN - ph * 1.7 + .5, lift(shZ) - H * .16] : [s * (shW + .05), 1 - ph * .9 + (carrying ? -.4 : 0), lift(shZ) - H * .17], hd = run ? [s * (shW - .25), el[1] - 1.9 - ph * .5, el[2] + 1.1 + Math.max(0, ph) * .6] : [s * (shW + .1 + (carrying ? .25 : 0)), 1 - ph * 1.8 - (carrying ? .8 : .2), lift(shZ) - H * .33 + (carrying ? 1.2 : 0) + Math.max(0, ph) * .5];
+    let el = run ? [s * (shW + .1), 1 - LN - ph * 2.46 + 1.02, lift(shZ) - H * .168 + .66 * Math.max(0,-ph)] : [s * (shW + .05), 1 - ph * .9 + (carrying ? -.4 : 0), lift(shZ) - H * .17], hd = run ? [s * (shW + .06), el[1] - 2.76, el[2] + .48 + ph * 1.46] : [s * (shW + .1 + (carrying ? .25 : 0)), 1 - ph * 1.8 - (carrying ? .8 : .2), lift(shZ) - H * .33 + (carrying ? 1.2 : 0) + Math.max(0, ph) * .5];
     if (hx) { hd = hx[0]; el = hx[1] }
     const sleeve = L.topKind === 'vest' ? (L.shirt || [180, 60, 50]) : top; t3limb(M, sh, el, .7 * bd, .6, sleeve, SG); if (det) heroCuff(M, L, el, hd, sleeve, SG); else t3limb(M, el, hd, .6, .5, sleeve); t3ball(M, hd, .6, .6, .65, skin, { seg: 6 });
     { const hold = pose[s > 0 ? 'holdR' : 'holdL']; if (hold) handHold(M, hold, hd, s, pose.lit, hp === 'ear') }
@@ -2836,7 +2836,7 @@ function setHero(id) { if (!HEROES[id]) return; try { localStorage.setItem('trai
 function heroPortrait(id) { const L = HEROES[id].look, sp = t3sprite(() => { const M = personModel(L, { sway: id === 'roma' ? 1 : -1, fine: 1 }); t3rot(M, id === 'roma' ? 210 : 150); t3scale(M, NPC_K * 3.2); return M }, [0])[0]; return sp.s.canvas() }
 function heroPick(first) { const P = $('heroPick'); if (!P.dataset.made) { P.dataset.made = 1; for (const b of P.querySelectorAll('button[data-h]')) { const c = heroPortrait(b.dataset.h); c.className = 'por'; b.prepend(c); b.onclick = () => { setHero(b.dataset.h); P.hidden = true; paused = P.wasPaused; if (P.first && INTRO_ON) introStart(null) } } }
   P.first = first; P.wasPaused = first ? false : paused; paused = true; P.hidden = false }
-const HDIRS = 16, HSPR = new Map(), HERO_RUN = 24; // (HERO_RUN: px per running cycle of two steps; walking: 12.8)
+const HDIRS = 16, HSPR = new Map(), HERO_RUN = 22; // (HERO_RUN: px per running cycle of two steps; walking: 12.8)
 // one picture of the hero: kind walk | run (eight frames a cycle), idle (two: the weight on one foot or the other), look (two: to the left, to the right)
 function heroSprite(kind, d, f) { const key = HERO.id + kind + d + '/' + f; let r = HSPR.get(key); if (r) return r;
   const pose = kind === 'walk' ? { walk: f / NPC_WALKN } : kind === 'run' ? { run: f / NPC_WALKN } : kind === 'look' ? { look: f ? 1 : -1 } : { sway: f ? 1 : -1 };
@@ -6645,7 +6645,7 @@ function stepBirds(dt) { if (!BSTART) bInit(); const act = bAct(), rv = Math.abs
       if (B.t <= 0) { B.t = bRand(2, 7); const r = Math.random(); if (r < .3) B.f = -B.f; else if (r < .45) { const n2 = bWireNode(nd.wire, nd.u + (Math.random() < .5 ? 1 : -1) * bWireSp(K) / bWireLen(nd.wire), K); if (n2) { BOCC.delete(nd.key); BOCC.add(n2.key); B.node = n2; B.hop = .16 } } } }
     else if (B.st === 'perch') { // on a branch or a roof: turns, shifts its feet; the small birds of the trees flit to a twig near by now and then
       if (B.hop > 0) B.hop -= dt; bOnBranch(B); if (B.t <= 0) { const treeBird = K.feet === 'tree'; B.t = treeBird ? bRand(1.5, 5) : bRand(2, 7); const r = Math.random();
-        if (treeBird && r < .32 && !B.alert && B.node) { const nd = Math.random() < .7 && B.node.o ? bNodeOn(B.node.o, B.x + bRand(-14, 14), bNeed(K)) : bNodeNear(B.x, B.y, 22, true, false, K.cls === 'T', bNeed(K)); if (nd && nd.key !== B.node.key && Math.hypot(nd.x - B.x, nd.z - B.z) > 2 && Math.hypot(nd.x - B.x, nd.z - B.z) < 30) { bFlit(B, nd); continue } }
+        if (treeBird && !B.node?.hill && r < .32 && !B.alert && B.node) { const nd = Math.random() < .7 && B.node.o ? bNodeOn(B.node.o, B.x + bRand(-14, 14), bNeed(K)) : bNodeNear(B.x, B.y, 22, true, false, K.cls === 'T', bNeed(K)); if (nd && nd.key !== B.node.key && Math.hypot(nd.x - B.x, nd.z - B.z) > 2 && Math.hypot(nd.x - B.x, nd.z - B.z) < 30) { bFlit(B, nd); continue } }
         if (r < .3) B.f = -B.f; else if (r < .55) B.hop = .16 } }
     else if (B.st === 'ground') { // feeding: pecks, hops a step or two, turns; keeps near the flock's feeding place; looks at the rider when he is near
       if (B.pk > 0) B.pk -= dt; if (B.hop > 0) B.hop -= dt;
@@ -8292,22 +8292,33 @@ function hillReadout(){
 // Octagonal pavilion, copper seams and ochre carved trim.
 PF.rotunda=()=>{
  const [model]=t3sprite(()=>{
-  const m=T3(),oak=[123,74,40],sun=[220,167,90],dark=[73,49,32],patina=[54,112,106];
+  const m=T3(),oak=[101,72,49],sun=[157,125,86],dark=[73,49,32],patina=[77,81,63];
   m.seed=442;
-  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.64,20+Math.sin((i+.5)*Math.PI/4)*r,z];
+  const shingles=(x,n,z,c)=>{
+   const row=Math.floor(z/2.8), seam=(Math.floor(x*.85+n+row*3)%6+6)%6;
+   const fleck=Math.sin(Math.floor(x)*19+Math.floor(n)*37+row);
+   if(fleck>.76&&n<14&&x<0)return [92,96,55];
+   const lum=(seam===0?.81:1)+fleck*.085;
+   return c.map(v=>v*lum);
+  };
+  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.40,20+Math.sin((i+.5)*Math.PI/4)*r,z];
   const post=(x,n,z,r,h,c)=>t3box(m,x-r,n-r,z,x+r,n+r,z+h,c);
   for(let i=0;i<8;i++){
    const [x,n]=ring(i,22,0);
    post(x,n,0,2.4,4,dark);post(x,n,4,1.18,26,oak);
    for(const z of [5,23,26])post(x,n,z,1.65,1.3,sun);
    for(const [a,b,z,h,c] of [[24,24,0,3,oak],[24,24,3,4,sun],[24,24,27,30,oak],[24,24,30,31,sun],[28,28,30,32,dark],[28,6,32,46,patina],[6,0,46,51,patina]]){
-    t3face(m,[ring(i,a,z),ring(i+1,a,z),ring(i+1,b,h),ring(i,b,h)],c,[0,20,z-1]);
+    t3face(m,[ring(i,a,z),ring(i+1,a,z),ring(i+1,b,h),ring(i,b,h)],c,[0,20,z-1],z>=32?{tex:shingles}:{});
    }
-   t3face(m,[ring(i,24,4),ring(i+1,24,4),[0,20,4]],[159,110,66],[0,20,0]);
-   t3line(m,ring(i,28,32),ring(i,6,46),[151,177,137]);
+   t3face(m,[ring(i,24,4),ring(i+1,24,4),[0,20,4]],[127,94,63],[0,20,0],{tex:(x,n)=>Math.round(n)%4===0?[78,56,40]:[126,94,66]});
+   t3line(m,ring(i,28,32),ring(i,6,46),[118,113,80]);
    for(const j of [1,2,3,4]){
     const r=28-j*4.4,z=32+j*2.8;
-    t3line(m,ring(i,r,z),ring(i+1,r,z),[41,79,73]);
+    t3line(m,ring(i,r,z),ring(i+1,r,z),[54,56,46]);
+   }
+   for(const j of [-1,1]){
+    const [u,v]=ring(i+j,22,0);
+    t3line(m,[x,n,19],[x+(u-x)*.35,n+(v-n)*.35,27],dark);
    }
    if(i!==5){
     const end=ring(i+1,22,0);
@@ -8327,7 +8338,7 @@ PF.rotunda=()=>{
   post(0,20,50,.8,6,sun);post(0,20,55,1.6,2,sun);
   return m;
  },[0]);
- return {...model,solids:[[-37,-29,37,-11],[-26,-39,26,-29],[-26,-11,26,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
+ return {...model,solids:[[-31,-29,31,-11],[-22,-39,22,-29],[-22,-11,22,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
 };
 PF.blaze=({seed})=>{
  const [model]=t3sprite(()=>{
@@ -8352,7 +8363,10 @@ for(let i=0;i<132;i++){
  if((y>584 && y<674 && x>510 && x<745) || spiral.some(([u,v])=>Math.hypot(u-x,v-y)<37)||grove.some(o=>Math.hypot(x-o.x,y-o.y)<38))continue;
  hillTree(x,y,1+hillRand()*.51,8800+i,i%7?'decid':'rowan');
 }
-for(const [i,[x,y]] of [[540,521],[572,481],[637,491],[675,533],[481,566],[705,644],[954,562],[1055,497]].entries())hillTree(x,y,i===0?1.64:1.28,7720+i);
+for(const [i,[x,y]] of [[954,562],[1055,497]].entries())hillTree(x,y,1.28,7726+i);
+// Keep the upper landing open without changing the seeded lower slopes.
+for(let i=grove.length-1;i>=0;i--)
+ if(Math.hypot(grove[i].x-600,grove[i].y-530)<166)grove.splice(i,1);
 // Low, worn stone edging at the inner bank. Passable like loose trail stones.
 PF.hillStone=({seed})=>{
  const s=new Spr(16,10),r=mulberry(seed);
@@ -8384,6 +8398,7 @@ PLACES.koltso={
   {id:'summit',mat:'trodden',ellipse:[599,535,61,40],rough:.22},
   {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
  objects:[
+  {id:"oak",p:"ancientOak",x:553,y:510},
   {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
   {id:'rest',p:'bench',x:546,y:546},
@@ -8391,9 +8406,9 @@ PLACES.koltso={
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
   {id:'ridge',p:'bench',x:314,y:577},
-  ...grove,...markers,...stones
+  ...grove,...markers.filter(o=>Math.hypot(o.x-505,o.y-510)>17),...stones
  ],
- scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[549,491,668,572]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
+ scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,678,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
  forest:{clearing:'clearing',cell:22,zone:.003,reach:2400,stands:[
   {id:'mixed',share:.8,bt:'oak',keep:.54,size:1.13,kinds:[['decid',8],['rowan',1],['birch',1]],underKeep:.48,under:[['fern',3],['lowshrub',2],['grass',3],['mush',1]]},
   {id:'hazel',share:.2,bt:'oak',keep:.4,kinds:[['decid',4],['bare',1],['aspen',1]],underKeep:.6,under:[['fern',3],['grass',3]]}
@@ -8405,56 +8420,133 @@ PLACES.koltso={
  exits:[{id:'east',x:1200,y:500,to:'Старая штольня',km:2.2},{id:'west',x:0,y:151,to:'Брошенная деревня',km:2.2},{id:'south',x:570,y:1060,to:'Метеостанция',km:3.1}]
 };
 
-// A stone basin with a carved acorn foot and a copper lip.
-PF.birdbath=()=>{
- const s=new Spr(40,37),stone=[144,128,100],shadow=[76,64,50],rim=[216,196,142];
- s.ell(20,30,12,5,shadow);s.ell(20,29,11,4,stone);
- s.ell(20,27,8,3,rim);s.ell(20,26,7,3,shadow);
- s.rect(16,14,24,26,shadow);s.rect(16,14,21,25,stone);
- s.line(17,17,17,25,rim);s.line(20,18,20,25,[183,158,104]);
- s.ell(20,20,6,2,[113,95,61]);s.ell(20,19,6,1,rim);
- s.ell(20,12,14,7,shadow);s.ell(19,11,13,6,stone);
- s.ell(20,10,16,6,[58,87,74]);s.ell(20,9,16,6,rim);
- s.ell(20,9,14,5,[61,76,65]);s.ell(20,10,13,4,[68,132,142]);
- s.ell(18,10,10,3,[108,168,173]);s.line(10,9,16,9,[212,233,205]);
- for(const x of [6,9,27,30])s.ell(x,30+x%3,3,2,[98,104,41]);
- s.outline();return {s,ax:20,ay:31,solids:[[-11,-6,11,3]]};
-};
-const bowl=PLACES.koltso.objects.find(o=>o.p==='birdbath');
-const bathBirds=[{side:-1,flight:0,delay:1},{side:1,flight:0,delay:2.6}];
-function stepBathBirds(dt){
- const w=PLACES.koltso.W;
- if(!w)return;
- const d=Math.hypot(R.x-w.ox-bowl.x,R.y-w.oy-bowl.y);
- for(const b of bathBirds){
-  if(d<(b.side<0?34:27)||WX.rain>.35||LT.day<.41)b.wait=b.delay;
-  else if(d>43)b.wait=Math.max(0,(b.wait||0)-dt);
-  b.flight=clamp(b.flight+dt*(b.wait?1.12:-.79),0,1);
- }
-}
-function drawBathBirds(){
- const w=PLACES.koltso.W;
- if(!w)return;
- const x=w.ox+bowl.x,y=w.oy+bowl.y-21;
- if(x<CAM.x-150||x>CAM.x+W+150||y<CAM.y-8||y>CAM.y+H+150)return;
- for(const b of bathBirds){
-  const k=b.flight,s=b.side,phase=(t+b.delay)%4.4;
-  if(k>=1)continue;
-  const u=Math.round(x+s*(13+k*104)),v=Math.round(y-3-k*114-18*Math.sin(k*3.14));
-  const dip=k===0&&phase<.63;
-  const dot=(i,j,c,width=1)=>{ctx.fillStyle=c;ctx.fillRect(u+i*s-(s<0?width-1:0),v+j,width,1)};
-  const ink='#29242a',wing=s<0?'#687c91':'#976449';
-  dot(3,-2,ink,4);dot(-2,1,ink,5);dot(-2,-3,wing,4);dot(-1,-4,ink,3);
-  dot(-3,0,s<0?"#f6ce46":"#cd5425",5);
-  dot(2,-1,ink,4);dot(-2,0,ink,5);dot(-2,-1,wing,5);dot(-1,-2,wing,3);
-  dot(-2,0,s<0?'#ffd55d':'#ed8739',3);
-  const a=dip?0:-4;
-  dot(-4,a-1,ink,3);dot(-4,a,ink,3);dot(-4,a+1,ink,3);dot(-4,a+1,'#eee4c6',2);dot(-3,a,'#fff6dc');dot(-5,a+1,'#eeb353');
-  if(k>0)dot(0,Math.sin(t*35)>0?-3:1,wing,4);
-  if(!k&&phase<1.4){
-   const r=Math.floor(phase*3);
-   dot(-6-r,2,'#d7f0dc',2);dot(-6+r,3,'#b6e3df',2);
+// Each limb is a tapered bundle of bark ridges, following the same knots.
+PF.ancientOak=()=>{
+ const s=new Spr(324,310),r=mulberry(3178),X=159,Y=289;
+ const wood=[[47,35,29],[63,46,36],[79,56,41],[95,68,48],[117,84,53],[140,105,66]];
+ function limb(...points){
+  const n=Math.ceil(points[0][2]*3);
+  for(let i=0;i<=n;i++){
+   const f=i/n*2-1;
+   let prev,shade=0;
+   for(let j=1;j<points.length;j++){
+    const [x,y,a]=points[j-1],[u,v,b]=points[j],len=Math.hypot(u-x,v-y);
+    for(let k=0;k<=len;k+=.85){
+     const t=k/len,h=a+(b-a)*t,off=f*h+Math.sin((y+k)*.28+i*.38)*h*.055;
+     const px=X+x+(u-x)*t+(v-y)*off/len,py=Y+y+(v-y)*t-(u-x)*off/len;
+     if(!prev||r()<.095)shade=Math.floor(r()*3)-1;
+     const c=wood[clamp(Math.round(2.4+1.5*f+shade+Math.sin(i*1.72)*.75),0,5)];
+     if(prev)s.line(...prev,px,py,c,2);
+     prev=[px,py];
+    }
+   }
   }
+ }
+ limb([1,-31,17],[-12,-81,14],[-7,-109,12],[-20,-143,10],[6,-199,6],[3,-254,1]);
+ limb([-9,-92,10],[-40,-124,9],[-77,-134,6],[-91,-171,4],[-126,-196,1]);
+ limb([-20,-144,9],[26,-164,8],[66,-201,4],[119,-217,1]);
+ limb([-6,-44,11],[-28,-68,8],[-59,-79,5],[-86,-79,3],[-116,-104,1]);
+ limb([-63,-79,4],[-68,-103,2],[-92,-120,1]);
+ limb([-7,-55,13],[25,-84,10],[65,-79,7],[98,-91,5],[125,-89,3],[149,-108,1]);
+ limb([31,-83,7],[58,-111,5],[57,-137,3],[99,-169,1]);
+ limb([99,-90,4],[119,-116,3],[145,-126,1]);
+ limb([0,-3,19],[-6,-26,15],[0,-48,14],[-10,-75,10],[-9,-100,4]);
+ for(const d of [-1,1]){
+  limb([d*6,-23,10],[d*14,-6,7],[d*23,0,4],[d*34,3,1]);
+  limb([d*4,-21,6],[d*6,1,6],[d*15,8,1]);
+ }
+ s.ell(X-5,Y-39,6,10,wood[3]);s.ell(X-5,Y-39,5,8,wood[1]);s.ell(X-5,Y-40,4,7,[37,29,25]);
+ for(let i=0;i<120;i++){
+  const x=X+Math.floor(r()*56)-28,y=Y-Math.floor(r()*16);
+  if(s.has(x,y))s.ell(x,y,1,1,r()<.5?[77,78,35]:[102,101,43]);
+ }
+ // High, open autumn crown with hanging sprays of leaves.
+ for(const [x,y,size] of [[0,-229,74],[-76,-208,61],[76,-206,62],[-70,-164,37],[98,-163,39],[-109,-111,17],[135,-127,14],[56,-137,22]]){
+  for(let j=0;j<size*1.3;j++){
+   const a=r()*Math.PI*2,d=Math.sqrt(r())*size,u=X+x+Math.cos(a)*d,v=Y+y+Math.sin(a)*d*.64,w=3+r()*size*.19;
+   const shade=clamp(1+(Y+y-v)/size,.65,1.3);
+   for(let i=0;i<w*6;i++){
+    const f=shade*(.65+r()*.45+i/w*.052);
+    s.ell(u+(r()-.5)*w*2,v+(r()-.5)*w*1.4-i*.035,1+r()*2,1+r(),[149*f,86*f,30*f]);
+   }
+  }
+ }
+ for(const x of [X-56,X-40]){
+  s.line(x,Y-80,x,Y-10,[154,121,75]);s.line(x+1,Y-78,x+1,Y-10,wood[1]);
+  for(let i=0;i<3;i++)s.line(x-1,Y-78+i*2,x+2,Y-79+i*2,[180,141,88]);
+ }
+ s.rect(X-58,Y-12,X-38,Y-8,wood[1]);s.rect(X-58,Y-12,X-38,Y-11,wood[5]);
+ s.line(X-55,Y-10,X-42,Y-10,wood[3]);
+ const nx=X+91,ny=Y-95;
+ s.ell(nx,ny,9,4,wood[0]);
+ for(const i of [-3,1,4])s.ell(nx+i,ny-2,1.6,2.1,[188,202,166]);
+ for(let i=0;i<33;i++){
+  const a=Math.floor(r()*13)-8,b=Math.floor(r()*4);
+  s.line(nx+a,ny+b,nx+a+5,ny+b+(i%2?2:-2),wood[1+i%5]);
+ }
+ s.outline(.58,.8);
+ return {s,ax:X,ay:Y,solids:[[-16,-10,15,4],[-22,-4,22,2],[-58,-4,-38,1]]};
+};
+
+// Fixed footprint and rim. Only the surface changes as the basin fills.
+let bathWater=.42, bathStage=2, bathObject;
+PF.birdbath=()=>{
+ const s=new Spr(40,29),stone=[133,121,99],dark=[73,66,54],rim=[183,163,126];
+ s.ell(20,23,11,4,dark);s.ell(20,22,10,3,stone);
+ s.ell(20,21,8,2,rim);s.rect(15,13,25,21,dark);s.rect(16,14,21,21,stone);
+ s.line(17,16,17,20,rim);
+ s.ell(20,11,13,6,dark);s.ell(19,10,12,6,stone);
+ s.ell(20,9,15,6,dark);s.ell(20,8,15,6,rim);
+ s.ell(20,8,13,5,[85,79,63]);s.ell(20,9,12,4,[111,103,79]);
+ const k=bathStage,w=7+k,y=11-Math.floor(k/2);
+ s.ell(20,y,w,1+k*.59,[53,89,85]);s.ell(19,y,w-2,1+k*.36,[97,143,141]);
+ s.line(21,y-1,25,y-1,[194,205,172]);s.set(18,y,[162,188,171]);
+ s.line(26,14,25,12,dark);s.line(25,12,28,12,dark);
+ const r=mulberry(274),moss=[81,91,44],leaf=[125,135,58];
+ for(const [x,y] of [[12,22],[26,22],[28,14],[9,12],[12,4]]){
+  for(let i=0;i<16;i++)s.set(x+Math.floor(r()*6)-3,y+Math.floor(r()*3)-1,r()<.7?moss:leaf);
+ }
+ const vine=[[16,24],[13,21],[14,17],[10,15],[8,11],[6,9],[7,6]];
+ for(let i=1;i<vine.length;i++){
+  const [x,y]=vine[i],d=i%2?1:-1;
+  s.line(...vine[i-1],x,y,[55,69,32]);
+  s.ell(x+d*2,y,2,1,[60,84,38]);s.line(x+d,y-1,x+3*d,y-1,leaf);s.set(x+d*3,y+1,moss);
+ }
+ s.outline();return {s,ax:20,ay:23,solids:[[-10,-4,10,3],[-13,-2,13,1]]};
+};
+const bathVisitors=[{kind:'tit',side:-1},{kind:'bluetit',side:1}];
+function stepBath(dt){
+ bathWater=clamp(bathWater+dt*(WX.rain*.055-.0008*LT.day),.12,1);
+ if(!bathObject?.ready)bathObject=OBJS.find(o=>o.p==='birdbath');
+ const o=bathObject;
+ if(!o?.ready)return;
+ const stage=Math.round(bathWater*5);
+ if(stage!==bathStage){
+  bathStage=stage;
+  o.cv=PF.birdbath().s.canvas();
+ }
+ const d=Math.hypot(R.x-o.x,R.y-o.y);
+ if(d>180)return;
+ const calm=WX.rain<.35&&LT.day>.41;
+ for(const v of bathVisitors){
+  const side=v.side;
+  let b=v.bird;
+  if(!b||!BIRDS.includes(b)){
+   if(!calm||d<44)continue;
+   const rim={x:o.x+side*13,y:o.y+1,z:16,key:'rim'+side,hill:true};
+   v.branch={x:o.x-19+side*14,y:o.y-52,z:80+side*7,hill:true,key:'bough'+side};
+   v.rim=rim;
+   v.bird=b=bMake(v.kind,rim.x,rim.y,rim.z);
+   b.st='perch';b.node=rim;b.f=-side;BOCC.add(rim.key);
+  }
+  if(b.st!=='perch')continue;
+  if(b.node===v.rim){
+   v.wait=0;
+   if(!calm||d<31-5*side)bFlit(b,v.branch);
+  }else if(calm&&d>46){
+   v.wait+=dt;
+   if(v.wait>5+side*2)bFlit(b,v.rim);
+  }else v.wait=0;
  }
 }
 
@@ -9222,7 +9314,7 @@ function stepRider(dt) {
 // as they stop the bike (only nearer: a person is narrow), and they slide along what they brush. The feet keep pace with the
 // ground (a cycle of two steps to 1.28 m walking, 2.4 m running); a step is a footfall for the sound and the tracks. Standing,
 // they shift their weight and look about now and then. ----
-const FOOT = { walk: 13, run: 34, rad: 2.4 }, FOOT_SURF = { forest: .82, glade: .95, bog: .55, beach: .82, brook: .5, pond: .35, lake: .3, river: .3, rut: .9, hump: .85, dam: 1, bridge: 1 };
+const FOOT = { walk: 13, run: 30, rad: 2.4 }, FOOT_SURF = { forest: .82, glade: .95, bog: .55, beach: .82, brook: .5, pond: .35, lake: .3, river: .3, rut: .9, hump: .85, dam: 1, bridge: 1 };
 function stepFoot(dt) { slopeStep(dt); R.surf = matAt(R.x, R.y); R.walk = false; R.li = 0; const want = wantDir(), fk = FOOT_SURF[R.surf] ?? 1;
   let vt = 0, da = 0; if (want) { const tgt = Math.atan2(want[0], -want[1]); da = wrapA(tgt - R.psi);
     const run = KEYS.size ? !(KEYS.has('ShiftLeft') || KEYS.has('ShiftRight')) : want[2] > .62;
@@ -9230,11 +9322,11 @@ function stepFoot(dt) { slopeStep(dt); R.surf = matAt(R.x, R.y); R.walk = false;
     R.psi = wrapA(R.psi + clamp(da, -(R.v < 3 ? 12 : 8) * dt, (R.v < 3 ? 12 : 8) * dt)) }
   R.v += clamp(vt - R.v, -(vt < R.v - 10 ? 70 : 45) * dt, (R.v < FOOT.walk ? 40 : 26) * dt); if (R.v < .05 && !vt) R.v = 0;
   const s = R.v * dt, nx = R.x + Math.sin(R.psi) * s + SLOPE.dx * dt * .3, ny = R.y - Math.cos(R.psi) * s + SLOPE.dy * dt * .3, rad = FOOT.rad;
-  moveFoot(R, nx, ny, rad);
+  const oldX=R.x, oldY=R.y; moveFoot(R, nx, ny, rad); const travelled=Math.hypot(R.x-oldX,R.y-oldY);
   // the feet: walking or running, the frame by the way gone; a footfall at each step (frames 2 and 6 of the eight)
   const running = R.v > (FOOT.walk + FOOT.run) / 2 - 4 || (R.gk === 'run' && R.v > FOOT.walk + 2), cyc = running ? HERO_RUN : 12.8;
   R.hd16 = ((Math.round(R.psi / (TAU / HDIRS)) % HDIRS) + HDIRS) % HDIRS; R.yi = ((Math.round(R.psi / D2R / YSTEP) % NY) + NY) % NY;
-  if (R.v > .4) { const g0 = Math.floor(R.gp), g1 = Math.floor(R.gp += s / cyc * NPC_WALKN); for (let g = g0 + 1; g <= g1; g++) if (g % 4 === 2) { R.stepN = (R.stepN || 0) + 1; footPrint(g % 8 === 2 ? 1 : -1) } R.gk = running ? 'run' : 'walk'; R.settle = Math.floor(R.gp) % 4 !== 0; R.it = .8 + Math.random() }
+  if (R.v > .4 && travelled > .001) { const g0 = Math.floor(R.gp), g1 = Math.floor(R.gp += travelled / cyc * NPC_WALKN); for (let g = g0 + 1; g <= g1; g++) if (g % 4 === 2) { R.stepN = (R.stepN || 0) + 1; footPrint(g % 8 === 2 ? 1 : -1) } R.gk = running ? 'run' : 'walk'; R.settle = Math.floor(R.gp) % 4 !== 0; R.it = .8 + Math.random() }
   else if (R.settle) { const g0 = Math.floor(R.gp); R.gp += dt / .07; if (Math.floor(R.gp) > g0 && Math.floor(R.gp) % 4 === 0) { R.gp = Math.floor(R.gp); R.settle = false; R.stepN = (R.stepN || 0) + 1 } }
   else { R.gk = R.ia === 'look' ? 'look' : 'idle'; R.it -= dt; if (R.it <= 0) { if (R.ia === 'look' || Math.random() < .6) { R.ia = 'idle'; R.ib = R.ib ? 0 : 1; R.it = 1.8 + Math.random() * 2.8 } else { R.ia = 'look'; R.ib = Math.random() < .5 ? 0 : 1; R.it = .9 + Math.random() * 1.4 } } }
   R.gf = Math.floor(R.gp) % NPC_WALKN }
@@ -9580,7 +9672,7 @@ function drawWorld() {
   drawTracks(cx0, cy0); drawBrooks(cx0, cy0); drawWater(cx0, cy0); drawCulvertFlow(cx0, cy0); drawDamSpray(cx0, cy0); drawWeirFlow(cx0, cy0); drawPuddles(cx0, cy0);
   if (WET > .01) { ctx.globalAlpha = .3 * WET; ctx.fillStyle = '#120d0a'; ctx.fillRect(cx0, cy0, W + 2, H + 2); ctx.globalAlpha = 1 }
   // what is in view (and a margin: tall trees reach up into the screen from below it)
-  VIS.length = 0; for (const o of objsIn(cx0 - 60, cy0 - 20, cx0 + W + 60, cy0 + H + 110)) { if (!o.ready) continue; const x0 = o.x - o.ax, y0 = o.y - o.ay; if (x0 > cx0 + W + 2 || x0 + o.mw < cx0 - 2 || y0 > cy0 + H + 2 || y0 + o.mh < cy0 - 2) continue; VIS.push(o) } visCount = VIS.length;
+  VIS.length = 0; for (const o of objsIn(cx0 - 165, cy0 - 20, cx0 + W + 165, cy0 + H + 310)) { if (!o.ready) continue; const x0 = o.x - o.ax, y0 = o.y - o.ay; if (x0 > cx0 + W + 2 || x0 + o.mw < cx0 - 2 || y0 > cy0 + H + 2 || y0 + o.mh < cy0 - 2) continue; VIS.push(o) } visCount = VIS.length;
   // cast shadows: all on one layer first, so overlapping shadows don't double up
   SHSET = shWhole(sunSet(), cx0, cy0);
   if (shLayer.width !== W + 4 || shLayer.height !== H + 4) { shLayer.width = W + 4; shLayer.height = H + 4 }
@@ -10247,7 +10339,6 @@ function frame(now) {
     PUD = clamp(PUD + (WX.rain > .1 ? gm * WX.rain * .035 : -gm * .0045 * (1 - .5 * WX.cloud) * (.4 + .6 * LT.day)), 0, 1);
     if (WX.rain > .08) { const cap = Math.min(1, .12 + WX.rain * .92); if (WET < cap) WET = Math.min(cap, WET + gm * WX.rain * .045); else WET = Math.max(cap, WET - gm * .006) } else WET = Math.max(0, WET - gm * .011 * (1 - .55 * WX.cloud) * (1 - .5 * WX.fog) * (.3 + .7 * LT.day));
     ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) { if (!BIKE || Math.hypot(BIKE.x - R.x, BIKE.y - R.y) > 18 || wantDir(true)) { R.mountReq = false; AUTOW = null; R.mwT = 0 } else mountTry(dt) } if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(dt); stepStand(dt); stepRider(dt) } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
-  if (!paused) stepBathBirds(dt);
   sndUpdate(dt); ft('звук'); rWarm(); heroWarm(paused ? (INTRO.on ? 2 : 8) : 2.5); if (!INTRO.on) dmWarm(); ft('велосипедист'); buildSome(paused ? (INTRO.on ? 3 : 8) : 4); ft('фоновая сборка');
   if (INTRO.on) { resetFrameTiming(); requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
   scrT(); ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, W, H);
@@ -10305,9 +10396,9 @@ function drawRings() { for (const q of RINGS) { const u = q.t / q.life;
     for (let i = 0; i < n; i++) { const ang = i / n * TAU; ctx.fillRect(Math.round(q.x + Math.cos(ang) * rad), Math.round(q.y + Math.sin(ang) * rad * .5), 1, 1) }
     if (q.k && q.t < .1) { ctx.fillStyle = 'rgba(236,244,246,.85)'; ctx.fillRect(Math.round(q.x), Math.round(q.y) - (q.t < .05 ? 1 : 2), 1, 1) } } } // (the splash thrown up in the middle)
 
-function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepBirds(dt); stepTracks(dt) }
+function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepBath(dt); stepBirds(dt); stepTracks(dt) }
 // over the lit picture: the moths (in the lamplight they shine), the foxfire's specks; the birds over everything
-function drawLife() { worldT(); drawBathBirds(); drawFoxDots(); drawGuardGlow(); drawMoths();
+function drawLife() { worldT(); drawFoxDots(); drawGuardGlow(); drawMoths();
   drawBirdsHigh(); }
 
 })();

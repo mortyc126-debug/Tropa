@@ -41,22 +41,33 @@ function hillReadout(){
 // Octagonal pavilion, copper seams and ochre carved trim.
 PF.rotunda=()=>{
  const [model]=t3sprite(()=>{
-  const m=T3(),oak=[123,74,40],sun=[220,167,90],dark=[73,49,32],patina=[54,112,106];
+  const m=T3(),oak=[101,72,49],sun=[157,125,86],dark=[73,49,32],patina=[77,81,63];
   m.seed=442;
-  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.64,20+Math.sin((i+.5)*Math.PI/4)*r,z];
+  const shingles=(x,n,z,c)=>{
+   const row=Math.floor(z/2.8), seam=(Math.floor(x*.85+n+row*3)%6+6)%6;
+   const fleck=Math.sin(Math.floor(x)*19+Math.floor(n)*37+row);
+   if(fleck>.76&&n<14&&x<0)return [92,96,55];
+   const lum=(seam===0?.81:1)+fleck*.085;
+   return c.map(v=>v*lum);
+  };
+  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.40,20+Math.sin((i+.5)*Math.PI/4)*r,z];
   const post=(x,n,z,r,h,c)=>t3box(m,x-r,n-r,z,x+r,n+r,z+h,c);
   for(let i=0;i<8;i++){
    const [x,n]=ring(i,22,0);
    post(x,n,0,2.4,4,dark);post(x,n,4,1.18,26,oak);
    for(const z of [5,23,26])post(x,n,z,1.65,1.3,sun);
    for(const [a,b,z,h,c] of [[24,24,0,3,oak],[24,24,3,4,sun],[24,24,27,30,oak],[24,24,30,31,sun],[28,28,30,32,dark],[28,6,32,46,patina],[6,0,46,51,patina]]){
-    t3face(m,[ring(i,a,z),ring(i+1,a,z),ring(i+1,b,h),ring(i,b,h)],c,[0,20,z-1]);
+    t3face(m,[ring(i,a,z),ring(i+1,a,z),ring(i+1,b,h),ring(i,b,h)],c,[0,20,z-1],z>=32?{tex:shingles}:{});
    }
-   t3face(m,[ring(i,24,4),ring(i+1,24,4),[0,20,4]],[159,110,66],[0,20,0]);
-   t3line(m,ring(i,28,32),ring(i,6,46),[151,177,137]);
+   t3face(m,[ring(i,24,4),ring(i+1,24,4),[0,20,4]],[127,94,63],[0,20,0],{tex:(x,n)=>Math.round(n)%4===0?[78,56,40]:[126,94,66]});
+   t3line(m,ring(i,28,32),ring(i,6,46),[118,113,80]);
    for(const j of [1,2,3,4]){
     const r=28-j*4.4,z=32+j*2.8;
-    t3line(m,ring(i,r,z),ring(i+1,r,z),[41,79,73]);
+    t3line(m,ring(i,r,z),ring(i+1,r,z),[54,56,46]);
+   }
+   for(const j of [-1,1]){
+    const [u,v]=ring(i+j,22,0);
+    t3line(m,[x,n,19],[x+(u-x)*.35,n+(v-n)*.35,27],dark);
    }
    if(i!==5){
     const end=ring(i+1,22,0);
@@ -76,7 +87,7 @@ PF.rotunda=()=>{
   post(0,20,50,.8,6,sun);post(0,20,55,1.6,2,sun);
   return m;
  },[0]);
- return {...model,solids:[[-37,-29,37,-11],[-26,-39,26,-29],[-26,-11,26,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
+ return {...model,solids:[[-31,-29,31,-11],[-22,-39,22,-29],[-22,-11,22,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
 };
 PF.blaze=({seed})=>{
  const [model]=t3sprite(()=>{
@@ -101,7 +112,10 @@ for(let i=0;i<132;i++){
  if((y>584 && y<674 && x>510 && x<745) || spiral.some(([u,v])=>Math.hypot(u-x,v-y)<37)||grove.some(o=>Math.hypot(x-o.x,y-o.y)<38))continue;
  hillTree(x,y,1+hillRand()*.51,8800+i,i%7?'decid':'rowan');
 }
-for(const [i,[x,y]] of [[540,521],[572,481],[637,491],[675,533],[481,566],[705,644],[954,562],[1055,497]].entries())hillTree(x,y,i===0?1.64:1.28,7720+i);
+for(const [i,[x,y]] of [[954,562],[1055,497]].entries())hillTree(x,y,1.28,7726+i);
+// Keep the upper landing open without changing the seeded lower slopes.
+for(let i=grove.length-1;i>=0;i--)
+ if(Math.hypot(grove[i].x-600,grove[i].y-530)<166)grove.splice(i,1);
 // Low, worn stone edging at the inner bank. Passable like loose trail stones.
 PF.hillStone=({seed})=>{
  const s=new Spr(16,10),r=mulberry(seed);
@@ -133,6 +147,7 @@ PLACES.koltso={
   {id:'summit',mat:'trodden',ellipse:[599,535,61,40],rough:.22},
   {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
  objects:[
+  {id:"oak",p:"ancientOak",x:553,y:510},
   {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
   {id:'rest',p:'bench',x:546,y:546},
@@ -140,9 +155,9 @@ PLACES.koltso={
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
   {id:'ridge',p:'bench',x:314,y:577},
-  ...grove,...markers,...stones
+  ...grove,...markers.filter(o=>Math.hypot(o.x-505,o.y-510)>17),...stones
  ],
- scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[549,491,668,572]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
+ scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,678,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
  forest:{clearing:'clearing',cell:22,zone:.003,reach:2400,stands:[
   {id:'mixed',share:.8,bt:'oak',keep:.54,size:1.13,kinds:[['decid',8],['rowan',1],['birch',1]],underKeep:.48,under:[['fern',3],['lowshrub',2],['grass',3],['mush',1]]},
   {id:'hazel',share:.2,bt:'oak',keep:.4,kinds:[['decid',4],['bare',1],['aspen',1]],underKeep:.6,under:[['fern',3],['grass',3]]}
