@@ -8162,6 +8162,35 @@ function terraceRadius(r,angle){
  return r;
 }
 
+// A continuous profile shared by collision and shading. Pixel noise only
+// affects colour. Flat ends join the path without invisible barriers.
+function bankProfile(X,Y,angle,center,outer){
+ const weight=bankWeight(center,outer);
+ if(weight<=0)return null;
+ const ridge=(vn(X*.035,Y*.035,631)-.5)*16+(vn(X*.14,Y*.14,381)-.5)*5;
+ const patch=vn(X*.012,Y*.012,912);
+ const width=(outer?23:14)*(1+.47*Math.sin(angle))*(.64+.42*vn(X*.02,Y*.02,318)+.28*patch)*weight;
+ return {weight,patch,width,crest:center+ridge-width*.48};
+}
+function hillHit(x,y,rad){
+ const w=PLACES.koltso.W;
+ if(!w)return false;
+ const X=x-w.ox-hillX,Y=y-w.oy-hillY,r=Math.hypot(X,Y);
+ if(r<42||r>480)return false;
+ const angle=Math.atan2(Y,X);
+ for(const outer of [true,false]){
+  const center=hillBank(r,angle,outer);
+  if(Math.abs(r-center)>39+rad)continue;
+  const bank=bankProfile(X,Y,angle,center,outer);
+  if(!bank||bank.weight<.2)continue;
+  const middle=bank.crest+bank.width*.5;
+  if(Math.abs(r-middle)<Math.max(3,bank.width*.5)+rad){
+   return {id:'hill-bank',circle:[x+X*(middle-r)/r,y+Y*(middle-r)/r,bank.width*.5]};
+  }
+ }
+ return false;
+}
+
 // Baked with the ground once per tile, before natural leaf litter and shadows.
 function hillSurface(c,x,y){
  const w=PLACES.koltso.W;
@@ -8176,15 +8205,14 @@ function hillSurface(c,x,y){
  for(const outer of [true,false]){
   const center=hillBank(r,angle,outer),d=r-center;
   if(d< -35||d>52)continue;
-  const weight=bankWeight(center,outer);
-  if(!weight)continue;
+  const bank=bankProfile(X,Y,angle,center,outer);
+  if(!bank)continue;
+  const {weight,width,crest,patch}=bank;
   const grain=h2(x,y,397),side=Math.sin(angle),sun=-.54*Math.cos(angle)-.84*side;
-  const ridge=(vn(X*.035,Y*.035,631)-.5)*16+(vn(X*.14,Y*.14,381)-.5)*5;
-  const width=(outer?23:14)*(1+.47*side)*(.72+.5*vn(X*.02,Y*.02,318))*weight;
-  const a=d-ridge+width*.48+grain*1.7, toe=a-width;
+  const a=r-crest+grain*1.7, toe=a-width;
   if(a< -10||toe>22)continue;
   const turf=vn(X*.16,Y*.16,72), roots=vn(X*.32,Y*.13,173);
-  const lip=1.6+roots*4+turf*3;
+  const lip=Math.min(width*.4,1.6+roots*4+turf*3);
   const fade=weight*smst((a+10)/8);
   let R,G,B;
   if(a<lip){
@@ -8202,9 +8230,16 @@ function hillSurface(c,x,y){
    const v=(.72+sun*.21)*(.51+.49*smst((a-lip)/4))*(1-.38*depth*depth);
    const line=(a+4*vein+2*crack)%5;
    const tone=(107+grain*35+vein*49+((slab%2)?12:-13))*(crack<.18?.57:1)*(line<.9?.64:1);
-   const rock=smst((vein-.38)*4);
+   const rock=smst((vein+patch-.88)*3);
    R=tone*v;G=R*(.60+.28*rock);B=R*(.36+.40*rock);
-   if(roots>.68&&depth<.6){G+=16;R*=.83}
+   if(patch>.61){
+    const seam=vn(X*.12,Y*.037,411);
+    const k=seam>.78?.53:1.16;
+    R*=k;G=R*.94;B=R*.85;
+   }
+   if(roots+turf*.25> .81+depth*.24 && depth<.76){
+    R=72+grain*36;G=83+grain*36;B=37+grain*15;
+   }
   }else{
    const f=.4+.6*smst(toe/(12+7*side+5*turf));
    R=red*f;G=green*f;B=blue*f;
@@ -8259,7 +8294,7 @@ PF.rotunda=()=>{
  const [model]=t3sprite(()=>{
   const m=T3(),oak=[123,74,40],sun=[220,167,90],dark=[73,49,32],patina=[54,112,106];
   m.seed=442;
-  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r,20+Math.sin((i+.5)*Math.PI/4)*r,z];
+  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.64,20+Math.sin((i+.5)*Math.PI/4)*r,z];
   const post=(x,n,z,r,h,c)=>t3box(m,x-r,n-r,z,x+r,n+r,z+h,c);
   for(let i=0;i<8;i++){
    const [x,n]=ring(i,22,0);
@@ -8283,10 +8318,16 @@ PF.rotunda=()=>{
   for(const z of [8,13,16])t3box(m,-12,28,z,12,31,z+1.6,oak);
   t3box(m,-12,23,8,12,29,9,sun);
   for(const x of [-10,10])post(x,29,4,1,13,dark);
+  for(const x of [-18,18]){
+   t3box(m,x-3,1,1,x+3,6,6,dark);
+   for(let i=0;i<7;i++)post(x-3+i,3,6,.55,2+i%3,i%2?[153,44,28]:[196,103,34]);
+  }
+  t3box(m,-13,-5,0,13,0,2,oak);
+  t3box(m,-13,-2,2,13,1,3,sun);
   post(0,20,50,.8,6,sun);post(0,20,55,1.6,2,sun);
   return m;
  },[0]);
- return {...model,solids:[[-21,-30,21,-10],[-10,-40,10,-30],[-10,-10,10,0]].map(t3w)};
+ return {...model,solids:[[-37,-29,37,-11],[-26,-39,26,-29],[-26,-11,26,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
 };
 PF.blaze=({seed})=>{
  const [model]=t3sprite(()=>{
@@ -8343,10 +8384,10 @@ PLACES.koltso={
   {id:'summit',mat:'trodden',ellipse:[599,535,61,40],rough:.22},
   {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
  objects:[
-  {id:'rotunda',p:'rotunda',x:600,y:536},
+  {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
-  {id:'rest',p:'bench',x:564,y:549},
-  {id:'seat',p:'bench',x:647,y:550},
+  {id:'rest',p:'bench',x:546,y:546},
+  {id:'bath',p:'birdbath',x:652,y:562},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
   {id:'ridge',p:'bench',x:314,y:577},
@@ -8363,6 +8404,59 @@ PLACES.koltso={
  ],
  exits:[{id:'east',x:1200,y:500,to:'Старая штольня',km:2.2},{id:'west',x:0,y:151,to:'Брошенная деревня',km:2.2},{id:'south',x:570,y:1060,to:'Метеостанция',km:3.1}]
 };
+
+// A stone basin with a carved acorn foot and a copper lip.
+PF.birdbath=()=>{
+ const s=new Spr(40,37),stone=[144,128,100],shadow=[76,64,50],rim=[216,196,142];
+ s.ell(20,30,12,5,shadow);s.ell(20,29,11,4,stone);
+ s.ell(20,27,8,3,rim);s.ell(20,26,7,3,shadow);
+ s.rect(16,14,24,26,shadow);s.rect(16,14,21,25,stone);
+ s.line(17,17,17,25,rim);s.line(20,18,20,25,[183,158,104]);
+ s.ell(20,20,6,2,[113,95,61]);s.ell(20,19,6,1,rim);
+ s.ell(20,12,14,7,shadow);s.ell(19,11,13,6,stone);
+ s.ell(20,10,16,6,[58,87,74]);s.ell(20,9,16,6,rim);
+ s.ell(20,9,14,5,[61,76,65]);s.ell(20,10,13,4,[68,132,142]);
+ s.ell(18,10,10,3,[108,168,173]);s.line(10,9,16,9,[212,233,205]);
+ for(const x of [6,9,27,30])s.ell(x,30+x%3,3,2,[98,104,41]);
+ s.outline();return {s,ax:20,ay:31,solids:[[-11,-6,11,3]]};
+};
+const bowl=PLACES.koltso.objects.find(o=>o.p==='birdbath');
+const bathBirds=[{side:-1,flight:0,delay:1},{side:1,flight:0,delay:2.6}];
+function stepBathBirds(dt){
+ const w=PLACES.koltso.W;
+ if(!w)return;
+ const d=Math.hypot(R.x-w.ox-bowl.x,R.y-w.oy-bowl.y);
+ for(const b of bathBirds){
+  if(d<(b.side<0?34:27)||WX.rain>.35||LT.day<.41)b.wait=b.delay;
+  else if(d>43)b.wait=Math.max(0,(b.wait||0)-dt);
+  b.flight=clamp(b.flight+dt*(b.wait?1.12:-.79),0,1);
+ }
+}
+function drawBathBirds(){
+ const w=PLACES.koltso.W;
+ if(!w)return;
+ const x=w.ox+bowl.x,y=w.oy+bowl.y-21;
+ if(x<CAM.x-150||x>CAM.x+W+150||y<CAM.y-8||y>CAM.y+H+150)return;
+ for(const b of bathBirds){
+  const k=b.flight,s=b.side,phase=(t+b.delay)%4.4;
+  if(k>=1)continue;
+  const u=Math.round(x+s*(13+k*104)),v=Math.round(y-3-k*114-18*Math.sin(k*3.14));
+  const dip=k===0&&phase<.63;
+  const dot=(i,j,c,width=1)=>{ctx.fillStyle=c;ctx.fillRect(u+i*s-(s<0?width-1:0),v+j,width,1)};
+  const ink='#29242a',wing=s<0?'#687c91':'#976449';
+  dot(3,-2,ink,4);dot(-2,1,ink,5);dot(-2,-3,wing,4);dot(-1,-4,ink,3);
+  dot(-3,0,s<0?"#f6ce46":"#cd5425",5);
+  dot(2,-1,ink,4);dot(-2,0,ink,5);dot(-2,-1,wing,5);dot(-1,-2,wing,3);
+  dot(-2,0,s<0?'#ffd55d':'#ed8739',3);
+  const a=dip?0:-4;
+  dot(-4,a-1,ink,3);dot(-4,a,ink,3);dot(-4,a+1,ink,3);dot(-4,a+1,'#eee4c6',2);dot(-3,a,'#fff6dc');dot(-5,a+1,'#eeb353');
+  if(k>0)dot(0,Math.sin(t*35)>0?-3:1,wing,4);
+  if(!k&&phase<1.4){
+   const r=Math.floor(phase*3);
+   dot(-6-r,2,'#d7f0dc',2);dot(-6+r,3,'#b6e3df',2);
+  }
+ }
+}
 
 const PL = PLACES.koltso;
 // (the place the ride starts in: its frame is the one these give; every place has its own, P.W.toW and P.W.toL)
@@ -8978,7 +9072,7 @@ const { blocked, ride, moveFoot } = createPhysics({
   bucketSize: BK, objectsIn: objsIn, prepare: stage1, inSolid, gateBlocks, clamp, wrapA, wheelbase: BIKE_L,
   terrainHit(x, y, rad) {
     if (inPond(x, y, -7) || damWater(x, y)) return true;
-    return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);
+    return hillHit(x, y, rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);
   }
 });
 // The rider is drawn by where he stands, against the foot of each thing; but a building is deep, and its foot is its
@@ -10153,6 +10247,7 @@ function frame(now) {
     PUD = clamp(PUD + (WX.rain > .1 ? gm * WX.rain * .035 : -gm * .0045 * (1 - .5 * WX.cloud) * (.4 + .6 * LT.day)), 0, 1);
     if (WX.rain > .08) { const cap = Math.min(1, .12 + WX.rain * .92); if (WET < cap) WET = Math.min(cap, WET + gm * WX.rain * .045); else WET = Math.max(cap, WET - gm * .006) } else WET = Math.max(0, WET - gm * .011 * (1 - .55 * WX.cloud) * (1 - .5 * WX.fog) * (.3 + .7 * LT.day));
     ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) { if (!BIKE || Math.hypot(BIKE.x - R.x, BIKE.y - R.y) > 18 || wantDir(true)) { R.mountReq = false; AUTOW = null; R.mwT = 0 } else mountTry(dt) } if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(dt); stepStand(dt); stepRider(dt) } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
+  if (!paused) stepBathBirds(dt);
   sndUpdate(dt); ft('звук'); rWarm(); heroWarm(paused ? (INTRO.on ? 2 : 8) : 2.5); if (!INTRO.on) dmWarm(); ft('велосипедист'); buildSome(paused ? (INTRO.on ? 3 : 8) : 4); ft('фоновая сборка');
   if (INTRO.on) { resetFrameTiming(); requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
   scrT(); ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, W, H);
@@ -10212,7 +10307,7 @@ function drawRings() { for (const q of RINGS) { const u = q.t / q.life;
 
 function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepBirds(dt); stepTracks(dt) }
 // over the lit picture: the moths (in the lamplight they shine), the foxfire's specks; the birds over everything
-function drawLife() { worldT(); drawFoxDots(); drawGuardGlow(); drawMoths();
+function drawLife() { worldT(); drawBathBirds(); drawFoxDots(); drawGuardGlow(); drawMoths();
   drawBirdsHigh(); }
 
 })();

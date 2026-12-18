@@ -43,7 +43,7 @@ PF.rotunda=()=>{
  const [model]=t3sprite(()=>{
   const m=T3(),oak=[123,74,40],sun=[220,167,90],dark=[73,49,32],patina=[54,112,106];
   m.seed=442;
-  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r,20+Math.sin((i+.5)*Math.PI/4)*r,z];
+  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.64,20+Math.sin((i+.5)*Math.PI/4)*r,z];
   const post=(x,n,z,r,h,c)=>t3box(m,x-r,n-r,z,x+r,n+r,z+h,c);
   for(let i=0;i<8;i++){
    const [x,n]=ring(i,22,0);
@@ -67,10 +67,16 @@ PF.rotunda=()=>{
   for(const z of [8,13,16])t3box(m,-12,28,z,12,31,z+1.6,oak);
   t3box(m,-12,23,8,12,29,9,sun);
   for(const x of [-10,10])post(x,29,4,1,13,dark);
+  for(const x of [-18,18]){
+   t3box(m,x-3,1,1,x+3,6,6,dark);
+   for(let i=0;i<7;i++)post(x-3+i,3,6,.55,2+i%3,i%2?[153,44,28]:[196,103,34]);
+  }
+  t3box(m,-13,-5,0,13,0,2,oak);
+  t3box(m,-13,-2,2,13,1,3,sun);
   post(0,20,50,.8,6,sun);post(0,20,55,1.6,2,sun);
   return m;
  },[0]);
- return {...model,solids:[[-21,-30,21,-10],[-10,-40,10,-30],[-10,-10,10,0]].map(t3w)};
+ return {...model,solids:[[-37,-29,37,-11],[-26,-39,26,-29],[-26,-11,26,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
 };
 PF.blaze=({seed})=>{
  const [model]=t3sprite(()=>{
@@ -127,10 +133,10 @@ PLACES.koltso={
   {id:'summit',mat:'trodden',ellipse:[599,535,61,40],rough:.22},
   {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
  objects:[
-  {id:'rotunda',p:'rotunda',x:600,y:536},
+  {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
-  {id:'rest',p:'bench',x:564,y:549},
-  {id:'seat',p:'bench',x:647,y:550},
+  {id:'rest',p:'bench',x:546,y:546},
+  {id:'bath',p:'birdbath',x:652,y:562},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
   {id:'ridge',p:'bench',x:314,y:577},
