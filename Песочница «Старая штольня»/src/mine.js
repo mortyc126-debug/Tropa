@@ -40,7 +40,7 @@ PF.outcrop=({seed,portal=false,heap=false})=>{
     }
     return {s,ax,ay,solids:[[-28,-11,28,0],[-16,-18,16,-10]]};
   }
-  const height=portal?84:52+Math.floor(rng()*20);
+  const height=portal?89:57+Math.floor(rng()*20);
   s.ell(ax,ay-29,46,29,[63,58,56]);
   for(let row=0;row<4;row++){
     for(let x=10;x<103;){
@@ -74,7 +74,7 @@ PF.outcrop=({seed,portal=false,heap=false})=>{
       for(const y of [59,85]){
         s.rect(x-4,y,x+4,y+3,iron);s.set(x,y+1,[190,163,112]);
       }
-      s.line(ax+dir*5,96,ax+dir*3,84,[129,77,50],2);
+      s.line(ax+dir*3,96,ax+dir*3,84,[129,77,50],2);
     }
     for(let j=0;j<2;j++){
       const y=45+j*6;
@@ -111,26 +111,21 @@ PF.sleepers=()=>{
 };
 
 PF.tub=()=>{
-  const s=new Spr(44,34),rng=mulberry(351), iron=[53,43,37];
-  for(const x of [11,32]){
-    s.ell(x,28,5,5,iron);s.ell(x,28,3,3,[128,75,47]);s.ell(x,28,1,1,iron);
+  const s=new Spr(20,16),iron=[52,44,40];
+  for(const x of [5,14]){
+    s.ell(x,12,2,2,iron);s.set(x,12,[198,128,69]);
   }
-  s.rect(2,22,41,25,iron);
-  s.rect(4,6,39,14,[51,36,32]);
-  for(let i=0;i<16;i++)mineStone(s,rng,6+Math.floor(rng()*26),2+Math.floor(rng()*5),7,6,false);
-  for(let j=0;j<14;j++){
-    const dx=Math.floor(j*.33);
-    for(let i=3+dx;i<41-dx;i++){
-      const c=rng()*26-j;
-      s.set(i,9+j,[146+c,68+c,38+c]);
-    }
-    for(const x of [5+dx,19,34-dx]){
-      s.rect(x,9+j,x+2,9+j,iron);
-      if(j%8===2)s.set(x+1,9+j,[209,147,86]);
-    }
+  s.rect(1,10,18,11,iron);
+  for(const [x,y] of [[5,4],[8,3],[12,4],[15,5]]){
+    s.ell(x,y,2,2,[93,85,80]);s.line(x-1,y-1,x,y-1,[176,167,142]);
   }
-  s.rect(2,8,41,10,iron);s.line(2,8,41,8,[193,123,73]);
-  s.outline();return {s,ax:22,ay:32,solids:[[-18,-12,18,0]]};
+  for(let j=0;j<6;j++){
+    const d=Math.floor(j/2);
+    s.rect(2+d,5+j,17-d,5+j,[158-6*j,79-4*j,42]);
+    for(const x of [3+d,10,16-d])s.set(x,5+j,iron);
+  }
+  s.line(1,4,18,4,iron);s.line(2,5,16,5,[202,115,55]);
+  s.outline();return {s,ax:10,ay:14,solids:[[-8,-7,8,1]]};
 };
 
 // Pre-render the sleepers and rails below tracks, puddles and riders.
@@ -139,18 +134,18 @@ function drawMineRails(){
   const w=PLACES.shahty.W;
   if(!w)return;
   if(!mineTrack){
-    const c=document.createElement('canvas'); c.width=196;c.height=100;
+    const c=document.createElement('canvas'); c.width=240;c.height=100;
     const g=c.getContext('2d'), rng=mulberry(541);
     const dot=(x,y,color,size=1)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),size,size)};
     function point(t,d,color,size){
       const a=Math.min(t,Math.PI/2);
       dot(20+60*(1-Math.cos(a))+60*(t-a)+d*Math.cos(a),8+(60-d)*Math.sin(a),color,size);
     }
-    for(let i=0;i<25;i++){
+    for(let i=0;i<41;i++){
       if(i===18 || i===23)continue;
-      for(let d=-10;d<=10;d++)point(i*.13,d,rng()<.5?'#74452e':'#553b2d',3);
+      for(let d=-6;d<=6;d++)point(i*.095,d,rng()<.5?'#74452e':'#553b2d',2);
     }
-    for(const d of [-5,5])for(let i=0;i<191;i++){
+    for(const d of [-3,3])for(let i=0;i<244;i++){
       point(i/64,d,'#492d25',2);point(i/64,d,rng()<.6?'#bb7040':'#995636',1);
     }
     mineTrack=c;
@@ -160,36 +155,61 @@ function drawMineRails(){
 
 PLACES.shahty={
   id:'shahty',name:'Старая штольня',mapAt:[564,1140],mapAnchor:[510,368],
-  size:[1000,800],margin:[240,220],base:'forest',spawn:{x:459,y:416,heading:90},
+  size:[1500,1050],margin:[240,220],base:'forest',spawn:{x:485,y:419,heading:90},
   trail:{side:['approach']},
   ground:[
-    {id:'clearing',mat:'glade',ellipse:[504,399,243,156],rough:.26},
-    {id:'yard',mat:'trodden',ellipse:[516,397,173,85],rough:.2},
-    {id:'approach',mat:'road',line:[[855,-20],[786,90],[738,226],[768,324],[722,423],[683,483],[548,510],[394,492],[345,432],[391,416],[452,416]],w:13},
-    {id:'loop',mat:'path',line:[[452,416],[504,416],[563,396],[646,395],[680,430],[652,475],[579,484],[493,466],[452,416]],w:9},
-    {id:'portal-path',mat:'path',line:[[452,416],[473,390],[510,381]],w:8},
-    {id:'ridge',mat:'path',line:[[345,432],[320,368],[358,287],[475,248],[612,258],[670,308],[646,395]],w:7}
+    {id:'clearing',mat:'glade',ellipse:[737,504,606,411],rough:.19},
+    {id:'yard',mat:'gravel',ellipse:[525,388,254,123],rough:.23},
+    {id:'pit',mat:'gravel',ellipse:[977,551,302,210],rough:.19},
+    {id:'cut',mat:'gravel',ellipse:[526,669,189,102],rough:.25},
+    {id:'pool',mat:'lake',pal:'bay',ellipse:[985,586,117,64],rough:.19},
+    {id:'approach',mat:'road',line:[[1325,-20],[1260,121],[1168,189],[997,224],[864,202],[789,248],[770,344],[710,417],[570,417],[485,419]],w:13},
+    {id:'loop',mat:'path',line:[[485,419],[387,438],[333,480],[337,550],[430,611],[533,652],[648,651],[773,604],[802,527],[710,417]],w:10},
+    {id:'portal-path',mat:'path',line:[[485,419],[484,392],[510,381]],w:8},
+    {id:'ridge',mat:'path',line:[[333,480],[245,414],[224,324],[273,242],[412,175],[593,159],[701,189],[789,248]],w:8},
+    {id:'ramp',mat:'road',line:[[802,527],[882,482],[995,469],[1127,498],[1191,552],[1171,628],[1103,687],[986,709],[850,695],[773,604]],w:12},
+    {id:'haul',mat:'path',line:[[430,611],[359,672],[380,736],[541,812],[757,823],[915,786],[986,709]],w:9},
+    {id:'rim',mat:'path',line:[[997,224],[1103,294],[1210,362],[1277,477],[1264,558],[1191,552]],w:8}
   ],
   objects:[
+    ...[[331,350,56],[397,301,71],[483,296,88],[569,302,81],[652,318,64],[682,367,51],
+      [821,408,52],[875,396,76],[960,382,89],[1050,397,68],[1140,437,62],[1171,475,42],
+      [913,325,56],[1003,331,62],[452,563,44],[521,592,72],[608,596,47],[590,765,32],[672,765,36]
+    ].map(([x,y,height],i)=>({id:'cut-'+i,p:'strata',x,y,height,seed:127+i})),
     ...[[426,353],[596,359],[510,368]].map(([x,y],i)=>({id:'ledge-'+i,p:'outcrop',portal:i===2,seed:80+i,x,y})),
-    ...[[389,391],[419,465],[566,463],[607,379]].map(([x,y],i)=>({id:'heap-'+i,p:'outcrop',heap:true,seed:38+i,x,y})),
-    {id:'tub',p:'tub',x:601,y:433},
-    {id:'timber',p:'sleepers',x:450,y:376,seed:37},
-    {id:'oil',p:'barrels',x:561,y:377,seed:7},
-    {id:'fork',p:'signpost2',left:'ПАСЕКА 3',right:'ШТОЛЬНЯ',x:416,y:403},
-    {id:'seat',p:'bench',x:528,y:240},
-    ...[[357,352],[392,310],[437,299],[492,290],[550,304],[606,294],[644,325],[367,477],[475,527],[614,517],[697,399],[335,311]].map(([x,y],i)=>({id:'pine-'+i,t:i%4===0?'birch':'pine',x,y,sz:1,seed:931+i}))
+    ...[[333,397],[406,485],[608,499],[670,399],[833,442],[1126,629],[765,692],[538,708],[316,309],[1084,445]]
+      .map(([x,y],i)=>({id:'heap-'+i,p:'outcrop',heap:true,seed:38+i,x,y})),
+    ...[[295,363],[365,379],[404,380],[543,389],[620,384],[625,478],[643,509],[527,482],[302,419],[412,511],
+      [478,542],[560,612],[454,652],[477,674],[565,693],[630,624],[750,633],[839,555],[829,529],
+      [884,444],[985,431],[1034,454],[1165,509],[1136,600],[1080,668],[845,662],[1013,750],[711,711],[355,316],
+      [629,291],[1187,683],[1175,412],[831,380],[885,359],[689,518],[281,464],[496,736],[735,444]]
+      .map(([x,y],i)=>({id:'chip-'+i,p:'scree',x,y,underRide:true,seed:890+i})),
+    ...[[438,691],[496,716],[615,702],[1103,469],[742,554]].map(([x,y],i)=>({id:'block-'+i,p:'cutStone',x,y,seed:674+i})),
+    {id:'crane',p:'derrick',x:933,y:452},
+    {id:'tub',p:'tub',x:588,y:431},
+    {id:'timber',p:'sleepers',x:448,y:376},
+    {id:'oil',p:'barrels',x:1033,y:511,seed:7},
+    {id:'fork',p:'signpost2',left:'ШТОЛЬНЯ',right:'КАРЬЕР',x:678,y:463},
+    {id:'back',p:'signpost2',left:'УСТУП',right:'ПАСЕКА 3',x:819,y:248},
+    {id:'seat',p:'bench',x:535,y:149},
+    ...[[315,278],[356,262],[440,221],[482,231],[604,239],[648,211],[685,290],[275,392],[282,507],[357,586],
+      [673,556],[689,582],[768,470],[797,444],[824,348],[887,282],[930,276],[1045,308],[1080,339],[1145,365],
+      [734,738],[717,757],[809,780],[879,743],[1020,770],[1159,726],[1200,687],[1241,640],[676,217],
+      [511,551],[406,545],[356,525],[352,622],[310,670],[456,737],[295,481],[313,510],[505,222],[649,562]]
+      .map(([x,y],i)=>({id:'pine-'+i,t:i%5===0?'birch':i%4===0?'spruce':'pine',x,y,sz:.82+(i%4)*.11,seed:931+i}))
   ],
-  scatter:[{id:'floor',in:'clearing',n:95,seed:462,clear:7,avoid:[[366,305,665,484]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],
+  scatter:[{id:'floor',in:'clearing',n:510,seed:462,clear:8,avoid:[[316,300,695,487],[807,370,1203,682],[405,554,664,736]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],
   forest:{clearing:'clearing',cell:22,zone:.003,reach:2400,stands:[
     {id:'bor',share:.84,keep:.53,size:1.07,kinds:[['pine',8],['birch',1],['spruce',.6]],underKeep:.48,under:[['juniper',2],['lowshrub',2],['mush',1],['branch',2],['grass',1]]},
     {id:'mixed',share:.16,keep:.48,kinds:[['birch',2],['pine',3],['aspen',1],['rowan',1]],under:[['fern',2],['bush',1],['grass',2],['log',1]]}
   ]},
   npcs:[],
   poi:[
-    {id:'portal',name:'Старая штольня',hint:'Вход заколочен. Рельсы уходят вправо к вагонетке.',x:510,y:375,r:75},
-    {id:'rail',name:'Узкоколейка',hint:'За отвалом тропа поворачивает обратно к пасеке.',x:603,y:432,r:44},
-    {id:'rest',name:'Верхняя тропа',hint:'За соснами виден край каменного уступа.',x:528,y:245,r:40}
+    {id:'portal',name:'Старая штольня',hint:'Вдоль рельсов — спуск к затопленному карьеру.',x:510,y:375,r:86},
+    {id:'rail',name:'Конец узкоколейки',hint:'Вниз от указателя идёт старая дорога для вывоза камня.',x:698,y:425,r:52},
+    {id:'lake',name:'Затопленный карьер',hint:'У воды остался кран. Объехать чашу можно по берегу.',x:943,y:498,r:112},
+    {id:'stone',name:'Каменотёсный двор',hint:'На блоках ещё видны следы клиньев.',x:527,y:676,r:91},
+    {id:'rest',name:'Верхняя тропа',hint:'За соснами проходит кромка старой выработки.',x:528,y:167,r:57}
   ],
-  exits:[{id:'north',x:850,y:0,to:'Пасека в бору',km:3}]
+  exits:[{id:'north',x:1315,y:0,to:'Пасека в бору',km:3}]
 };

@@ -28,7 +28,9 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.shahty;", local("mine.js") + "\nconst PL = PLACES.shahty;")
+rep("const PL = PLACES.shahty;", local("quarry.js") + "\n" + local("mine.js") + "\nconst PL = PLACES.shahty;")
+rep("if (d < 0) return 0; return (tLarge(x, y)", "if (d < 0) return 0; return (quarryGrade(x, y) + tLarge(x, y)")
+rep("ssm(6, 150, d) + rel", "quarryShore(x, y) + rel")
 rep("  drawTracks(cx0, cy0);", "  drawMineRails(); drawTracks(cx0, cy0);")
 rep("live && !R.foot ? R.v / 30", "live && !R.foot ? Math.abs(R.v) / 30")
 
