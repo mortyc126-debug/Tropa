@@ -28,9 +28,10 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.koltso;", local("hill.js") + "\nconst PL = PLACES.koltso;")
+rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\nconst PL = PLACES.koltso;")
 # The spiral is sampled analytically. Avoid multiplying segment count by eight.
 rep("o.line = wanderLine(o.line,", "if (L.id !== 'spiral') o.line = wanderLine(o.line,")
+rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y)")
 rep("function terrH(x, y, full = true) {", "function terrH(x, y, full = true) { const hill=hillHeight(x,y); if(hill!==null)return hill;")
 rep("partOfDay(DAY.h) + slopeText()", "partOfDay(DAY.h) + slopeText() + hillReadout()")
 rep("live && !R.foot ? R.v / 30", "live && !R.foot ? Math.abs(R.v) / 30")

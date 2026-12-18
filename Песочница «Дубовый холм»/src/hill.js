@@ -29,6 +29,7 @@ function hillHeight(x,y){
     const mid=base+Math.round((r-base)/step)*step;
     if(mid>=60 && mid<=422)r+=(mid-r)*.89*(1-smst((Math.abs(mid-r)-11)/44))*smst((mid-60)/36)*smst((422-mid)/32);
   }
+  r=terraceRadius(r,Math.atan2(dy,dx));
   const u=Math.max(0,Math.min(1,(r-75)/350));
   return 56*(1-u*u*(3-2*u))+blend*(tLarge(x,y)+tMid(x,y));
 }
@@ -89,10 +90,12 @@ const hillRand=mulberry(4281);
 for(let i=0;i<132;i++){
  const a=i*2.39996,r=134+hillRand()*272;
  const x=Math.round(600+Math.cos(a)*r),y=Math.round(530+Math.sin(a)*r);
+ if([true,false].some(outer=>Math.abs(r-hillBank(r,Math.atan2(y-530,x-600),outer))<18))continue;
+ if(spiral.some(([u,v])=>Math.abs(u-x)<25 && y>v && y-v<87))continue;
  if((y>584 && y<674 && x>510 && x<745) || spiral.some(([u,v])=>Math.hypot(u-x,v-y)<37)||grove.some(o=>Math.hypot(x-o.x,y-o.y)<38))continue;
  hillTree(x,y,1+hillRand()*.51,8800+i,i%7?'decid':'rowan');
 }
-for(const [i,[x,y]] of [[540,521],[572,481],[637,491],[675,533],[481,566],[699,628],[978,562],[1055,497]].entries())hillTree(x,y,i===0?1.64:1.28,7720+i);
+for(const [i,[x,y]] of [[540,521],[572,481],[637,491],[675,533],[481,566],[705,644],[954,562],[1055,497]].entries())hillTree(x,y,i===0?1.64:1.28,7720+i);
 // Low, worn stone edging at the inner bank. Passable like loose trail stones.
 PF.hillStone=({seed})=>{
  const s=new Spr(16,10),r=mulberry(seed);
@@ -125,6 +128,7 @@ PLACES.koltso={
   {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
  objects:[
   {id:'rotunda',p:'rotunda',x:600,y:536},
+  {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
   {id:'rest',p:'bench',x:564,y:549},
   {id:'seat',p:'bench',x:647,y:550},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
