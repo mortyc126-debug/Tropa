@@ -8279,21 +8279,6 @@ const apiaryHives = Array.from({length:12},(_,i)=>({
   id:'hive-'+(i+1),p:'hive',seed:123+i,paint:hivePaint[(i+(i>=6?2:0))%6],
   x:396+(i%6)*33+(i>=6?7:0), y:(i<6?362:459)+[0,2,-1,1,-2,0][i%6]
 }));
-function drawApiaryBees() {
-  const place=PLACES.borovoe.W;
-  if (!place || LT.day<.5 || WX.rain>.15) return;
-  for (const hive of apiaryHives) {
-    const x=place.ox+hive.x, y=place.oy+hive.y;
-    if (x<CAM.x-22 || x>CAM.x+W+22 || y<CAM.y-18 || y>CAM.y+H+30) continue;
-    for(let i=0;i<3;i++){
-      const a=t*(1.8+i*.31)+hive.seed*7+i*2, r=6+5*Math.sin(a*.53);
-      const px=Math.round(x+Math.cos(a)*r), py=Math.round(y-5+Math.sin(a*1.7)*r*.62);
-      ctx.fillStyle='#553319'; ctx.fillRect(px,py,2,1);
-      ctx.fillStyle='#ffd05a'; ctx.fillRect(px,py,1,1);
-      if(Math.sin(a*9)>0){ctx.fillStyle='#ffefd2';ctx.fillRect(px+1,py-1,1,1)}
-    }
-  }
-}
 
 PLACES.borovoe={
   id:'borovoe',name:'Пасека в бору',mapAt:[828,891],mapAnchor:[510,402],
@@ -8345,6 +8330,161 @@ PLACES.borovoe={
   ],
   exits:[{id:'north',x:737,y:0,to:'Мельница',km:3.3,road:'road-n'},{id:'south',x:74,y:800,to:'Старая штольня',km:3,road:'road-s'}]
 };
+
+// Local coordinates, relative to the hive entrance. Keep the world RNG independent.
+const beeRandom = mulberry(Math.floor(Math.random() * 4294967296));
+const beeFlowers = PLACES.borovoe.objects.filter(o => o.p === 'aster');
+const apiaryBees = apiaryHives.flatMap(h => Array.from({length:2+Math.floor(beeRandom()*4)}, () => {
+  const radius = 19 + 34*beeRandom(), x = h.x, y = h.y-5;
+  return {x,y,hx:x,hy:y,radius,speed:14+beeRandom()*20, wing:beeRandom()*6,
+    flowers:beeFlowers.filter(f => Math.hypot(f.x-x,f.y-6-y) <= radius-4),
+    goal:'home', moving:false, wait:beeRandom()*3, hops:0};
+}));
+
+function beeTrip(b,home) {
+  const rand = beeRandom;
+  b.x0=b.x; b.y0=b.y;
+  if (home) {
+    b.goal='home'; b.tx=b.hx; b.ty=b.hy; b.hops=0;
+  } else {
+    if (b.goal==='home') b.hops=3+Math.floor(rand()*7);
+    b.hops--;
+    if (b.goal!=='flower' && b.flowers.length && rand()<.32) {
+      const f=b.flowers[Math.floor(rand()*b.flowers.length)];
+      b.goal='flower'; b.tx=f.x+rand()*6-3; b.ty=f.y-5-rand()*2;
+    } else {
+      b.goal='air';
+      const a=rand()*Math.PI*2, r=b.radius*Math.sqrt(rand());
+      // Alternate short darts and foraging flights.
+      const k=rand()<.48 ? .2+.24*rand() : 1;
+      b.tx=b.x+k*(b.hx+r*Math.cos(a)-b.x);
+      b.ty=b.y+k*(b.hy+r*Math.sin(a)-b.y);
+    }
+  }
+  // All three points of the quadratic curve stay inside the flight disc.
+  const dx=b.tx-b.x, dy=b.ty-b.y, bend=(rand()-.5)*1.3;
+  const cx=b.x-b.hx+dx*.5-dy*bend, cy=b.y-b.hy+dy*.5+dx*bend;
+  const scale=b.radius/Math.max(b.radius,Math.hypot(cx,cy));
+  b.cx=b.hx+cx*scale; b.cy=b.hy+cy*scale;
+  b.duration=.14+Math.hypot(dx,dy)/(b.speed*(.75+.6*rand()));
+  b.u=0; b.moving=true;
+}
+
+function stepApiary(dt) {
+  for (const b of apiaryBees) {
+    const shelter=LT.day<.45+.003*b.radius || WX.rain>.06+.003*b.radius;
+    if (shelter && b.goal!=='home') beeTrip(b,true);
+    if (!b.moving) {
+      if (shelter || (b.wait-=dt)>0) continue;
+      beeTrip(b,b.goal!=='home' && b.hops<=0);
+    }
+    b.wing+=dt*(64+b.speed);
+    b.u=Math.min(1,b.u+dt/b.duration);
+    const u=smst(b.u), v=1-u;
+    b.x=v*v*b.x0+2*v*u*b.cx+u*u*b.tx;
+    b.y=v*v*b.y0+2*v*u*b.cy+u*u*b.ty;
+    if (b.u===1) {
+      b.moving=false;
+      b.wait=b.goal==='home' ? .6+3*beeRandom() :
+        b.goal==='flower' ? .5+1.6*beeRandom() : .05+.38*beeRandom();
+    }
+  }
+}
+
+function drawApiaryBees() {
+  const place=PLACES.borovoe.W;
+  if (!place) return;
+  for (const b of apiaryBees) {
+    if (!b.moving && b.goal==='home') continue;
+    const px=Math.round(place.ox+b.x), py=Math.round(place.oy+b.y);
+    if (px<CAM.x-2 || px>CAM.x+W || py<CAM.y || py>CAM.y+H+1) continue;
+    ctx.fillStyle='#553319'; ctx.fillRect(px,py,2,1);
+    ctx.fillStyle='#ffd05a'; ctx.fillRect(px+(b.tx<b.x0?1:0),py,1,1);
+    if ((b.moving || b.goal==='air') && Math.sin(b.wing)>0) {
+      ctx.fillStyle='#ffefd2'; ctx.fillRect(px,py-1,1,1);
+    }
+  }
+}
+
+function apiaryPresence() {
+  const w=PLACES.borovoe.W;
+  if (!w) return 0;
+  const [a,z]=PLACES.borovoe.ground[0].ellipse;
+  return smst(1-Math.hypot((R.x-w.ox-a)/220,(R.y-w.oy-z)/150));
+}
+
+// One small voice bank for the whole yard, plus a single close pass.
+let beeAudio=null, beeTick=0;
+function createBeeAudio(A) {
+  const bus=A.createGain(), sources=[];
+  bus.connect(SND.master);
+  const harmonics=[0,1,.62,.38,.28,.16,.13,.09,.04];
+  const wave=A.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics));
+  function layer(pitches) {
+    const gain=A.createGain(), pan=A.createStereoPanner ? A.createStereoPanner() : null;
+    gain.gain.value=0;
+    if (pan) { gain.connect(pan); pan.connect(bus) } else gain.connect(bus);
+    let voice;
+    for (const hz of pitches) {
+      voice=A.createOscillator(); voice.setPeriodicWave(wave);
+      voice.frequency.value=hz;
+      const wobble=A.createOscillator(), depth=A.createGain();
+      wobble.frequency.value=.9+Math.random()*5;
+      depth.gain.value=38+Math.random()*58;
+      wobble.connect(depth); depth.connect(voice.detune);
+      voice.connect(gain); voice.start(); wobble.start();
+      sources.push(voice,wobble);
+    }
+    return {gain:gain.gain,pan:pan?.pan,pitch:voice.frequency};
+  }
+  return {bus,sources,hive:layer([183,196,209,221,233]),pass:layer([250]),idle:0};
+}
+
+function updateApiaryAudio(dt) {
+  const w=PLACES.borovoe.W, A=SND.ctx;
+  const live=w && SND.on && A && SND.ready && !paused && !document.hidden;
+  if (!live && !beeAudio) return;
+  beeTick+=dt;
+  if (beeTick<.05 && live) return;
+  const step=beeTick; beeTick=0;
+  let volume=0, side=0, nearest=32, fly=null;
+  if (live) {
+    const x=R.x-w.ox, y=R.y-w.oy-5;
+    for (const h of apiaryHives) {
+      const dx=h.x-x, d=Math.hypot(dx,h.y-5-y);
+      const weight=smst(1-d/125)**2;
+      volume+=weight; side+=weight*clamp(dx/60,-.85,.85);
+    }
+    for (const b of apiaryBees) {
+      if (!b.moving && b.goal!=='air') continue;
+      const d=Math.hypot(b.x-x,b.y-y);
+      if (d<nearest) { nearest=d; fly=b }
+    }
+  }
+  const activity=smst((LT.day-.44)/.28)*smst(1-WX.rain/.32);
+  const hum=.017*(1-Math.exp(-volume)) * activity;
+  const pass=.044*smst(1-nearest/32);
+  if (!beeAudio && !(hum+pass)) return;
+  const m=beeAudio ||= createBeeAudio(A), now=A.currentTime;
+  m.hive.gain.setTargetAtTime(hum,now,live ? .23 : .04);
+  m.pass.gain.setTargetAtTime(pass,now,.065);
+  if (volume) m.hive.pan?.setTargetAtTime(side/volume,now,.17);
+  if (fly) {
+    m.pass.pan?.setTargetAtTime(clamp((w.ox+fly.x-R.x)/20,-.9,.9),now,.08);
+    m.pass.pitch.setTargetAtTime(209+fly.speed+27*Math.sin(Math.PI*fly.u),now,.09);
+  }
+  m.idle=hum+pass ? 0 : m.idle+step;
+  if (m.idle>2) {
+    for (const source of m.sources) source.stop();
+    m.bus.disconnect(); beeAudio=null;
+  }
+}
+
+function muteApiaryMaster() {
+  const gain=SND.master.gain;
+  gain.setTargetAtTime(0,SND.ctx.currentTime,.1);
+  gain._last=0;
+}
 
 const PL = PLACES.borovoe;
 // (the place the ride starts in: its frame is the one these give; every place has its own, P.W.toW and P.W.toL)
@@ -9843,7 +9983,7 @@ function sndCamp(dt) { if (!SX.ready) { sndExtraInit(); return } const live = !p
   // now and then: crows by day, a dog far off in the village toward evening and at night
   SX.T.crows -= step; if (SX.T.crows <= 0) { SX.T.crows = 35 + Math.random() * 70; if (LT.day > .5 && WX.rain < .3) { const h = SX.hits.crows; for (let k = 0; k < 1 + (Math.random() * 3 | 0); k++) { const o = h[Math.floor(Math.random() * h.length)] || 0; shot(SX.buf.crows, o, 1.1, .2 + Math.random() * .12, { rate: cents(40), pan: rp(.8), lp: 5000, wet: .25, at: k * (.6 + Math.random() * .8), fade: .05 }) } } }
   SX.T.dog -= step; if (SX.T.dog <= 0) { const eve = LT.day < .6; SX.T.dog = eve ? 30 + Math.random() * 60 : 90 + Math.random() * 120; if (Math.random() < (eve ? .8 : .35)) { const h = SX.hits.dog; for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) { const o = h[Math.floor(Math.random() * h.length)] || 0; shot(SX.buf.dog, o, .6, .07 + Math.random() * .04, { rate: cents(30), pan: .55 + rp(.15), lp: 1800, wet: .5, at: k * (.45 + Math.random() * .5), fade: .04 }) } } } }
-function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); if (!SND.on || !SND.ctx || !SND.ready) return; const T0 = nowA(), live = !paused && !document.hidden, sp = live && !R.foot ? R.v / 30 : 0;
+function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); updateApiaryAudio(dt); if (!SND.on || !SND.ctx || !SND.ready) return; const T0 = nowA(), live = !paused && !document.hidden, sp = live && !R.foot ? Math.abs(R.v) / 30 : 0;
   SND.pt = (SND.pt || 0) + dt; const doP = SND.pt >= .1; if (doP) SND.pt = 0;
   const sp_ = (p, v, tc) => { if (p._last !== undefined && Math.abs(v - p._last) < .0015 + .02 * Math.abs(v)) return; if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(T0); else p.cancelScheduledValues(T0); p.setTargetAtTime(v, T0, tc); p._last = v };
   const lvl = (L, v, tc = 1.5) => { if (!doP) return; const p = L.g.gain; if (v > .002 && !L.on) { L.g.connect(SND.master); if (L.w) L.g.connect(L.w); L.on = true; L.quiet = 0 }
@@ -9853,11 +9993,12 @@ function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); if (!S
   const r = WX.rain, fog = WX.fog, Wd = WIND.s, g = gustNow(), wl = windAt(R.x, R.y) / Math.max(.05, Wd), sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) };
   set(SND.fogLP.frequency, Math.max(3500, 14000 - 6000 * fog - 3000 * night), 3);
   const gl = clamp(.55 + .45 * g * Math.min(1.6, wl), 0, 1.4);
-  lvl(SND.windT, (.075 + .5 * Math.pow(Wd, .8) * gl) * (1 - .45 * r) * (1 - .4 * fog), 1.6); set(SND.windT.f[0].frequency, 2200 + 8000 * Wd * (.4 + .6 * g), 2);
+  const clearingMix = apiaryPresence();
+  lvl(SND.windT, (1 - .28 * clearingMix) * (.075 + .5 * Math.pow(Wd, .8) * gl) * (1 - .45 * r) * (1 - .4 * fog), 1.6); set(SND.windT.f[0].frequency, 2200 + 8000 * Wd * (.4 + .6 * g), 2);
   lvl(SND.windL, .55 * sm((Wd - .35) / .55) * (.45 + .55 * g) * (1 - .4 * r), 2);
   const h = SH, bt = smst((h - 5.2) / 1) * smst((20 - h) / 1.5) * (1 + .5 * bump(h, 5.8, 6.4, 8, 9.5)) * (1 - .2 * bump(h, 16.5, 17.5, 19, 20));
   const act = bt * SE.birds * clamp(1 - r * 3.2, 0, 1) * (1 - fog * .6) * (1 - WX.cloud * .3) * (r < .05 && WET > .2 ? 1.25 : 1) * (.55 + .45 * vn(T0 * .012, 3.3, 77)) * (1 - .35 * sm((Wd - .5) / .4));
-  lvl(SND.birds, .33 * act, 3); if (doP && SND.birds.on) { const a = .5 + .45 * Math.sin(T0 * .031 + SND.birds.ph); sp_(SND.birds.parts[0].gain, .25 + .75 * a, 4); sp_(SND.birds.parts[1].gain, 1 - .75 * a, 4) }
+  lvl(SND.birds, (1 - .35 * clearingMix) * .33 * act, 3); if (doP && SND.birds.on) { const a = .5 + .45 * Math.sin(T0 * .031 + SND.birds.ph); sp_(SND.birds.parts[0].gain, .25 + .75 * a, 4); sp_(SND.birds.parts[1].gain, 1 - .75 * a, 4) }
   lvl(SND.rainLv, .5 * sm(r / .25) * (1 - .3 * sm((r - .6) / .35)), 2.5); lvl(SND.rainLt, .48 * sm((r - .12) / .45), 2.5); lvl(SND.rainHv, .39 * sm((r - .45) / .5), 2.5);
   // the spring: a quiet trickle that swells as you ride up to it
   let sprD = 1e9; for (const W of PLW) for (const S of W.P.sounds || []) if (S.k === 'spring' || S.k === 'weir') { const [x, y] = W.toW(S.x, S.y); sprD = Math.min(sprD, Math.hypot(R.x - x, R.y - y) / (S.k === 'weir' ? 3.2 : 1)) } const prox = clamp(1 - sprD / 110, 0, 1); let fl = 0; for (const B of BROOKS) { const bb = B.L.bb; if (R.x < bb[0] - 200 || R.x > bb[2] + 200 || R.y < bb[1] - 200 || R.y > bb[3] + 200) continue; const d = segD(B.L.line, R.x, R.y) - B.L.w, big = B.L.mat === 'river' ? 2.2 : 1; fl = Math.max(fl, clamp(1 - d / (90 * big), 0, 1) * big) }
@@ -9891,7 +10032,7 @@ bW.onclick = () => { const prev = WX.mode; WX.mode = ORDER[(ORDER.indexOf(WX.mod
 bT.onclick = () => { const i = (DAYMODES.findIndex(m => m[0] === DAY.mode) + 1) % DAYMODES.length; DAY.mode = DAYMODES[i][0]; bT.innerHTML = 'Время: <b>' + DAYMODES[i][1] + '</b>' };
 const WORDER = ['auto', 0, 1, 2, 3, 4]; bWd.onclick = () => { WIND.mode = WORDER[(WORDER.indexOf(WIND.mode) + 1) % WORDER.length]; bWd.innerHTML = 'Ветер: <b>' + (WIND.mode === 'auto' ? 'авто' : WINDS[WIND.mode][0]) + '</b>'; if (WIND.mode === 'auto') WIND.timer = Math.min(WIND.timer, .3) };
 bSnd.onclick = () => { try { if (!SND.ctx) { bSnd.innerHTML = 'Звук: <b>загрузка…</b>'; soundInit().then(() => { bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' }).catch(() => { SND.on = false; try { SND.ctx.close() } catch (_) { } SND.ctx = null; bSnd.innerHTML = 'Звук: <b>недоступен</b>'; bSnd.title = location.protocol === 'file:' ? 'Браузер не даёт читать звуки из файла на диске: откройте через веб-сервер' : 'Не удалось загрузить звуки' }) }
-  SND.on = !SND.on; if (SND.on) SND.ctx.resume(); else if (SND.ready) SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .1); if (SND.ready) bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' } catch (e) { bSnd.innerHTML = 'Звук: <b>недоступен</b>' } };
+  SND.on = !SND.on; if (SND.on) SND.ctx.resume(); else if (SND.ready) muteApiaryMaster(); if (SND.ready) bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' } catch (e) { bSnd.innerHTML = 'Звук: <b>недоступен</b>' } };
 // ---- the touch stick: appears where the thumb lands (not on the buttons), follows the thumb, gone when it lifts ----
 const elStick = $('stick'), elKnob = $('knob');
 cvs.addEventListener('pointerdown', e => { if (DEV.on && e.pointerType === 'mouse') { devPick(e); return } if (e.pointerType === 'mouse') return; STICK.on = true; STICK.id = e.pointerId; STICK.x0 = e.clientX; STICK.y0 = e.clientY; STICK.dx = STICK.dy = 0; cvs.setPointerCapture(e.pointerId);
@@ -10135,6 +10276,7 @@ function frame(now) {
     PUD = clamp(PUD + (WX.rain > .1 ? gm * WX.rain * .035 : -gm * .0045 * (1 - .5 * WX.cloud) * (.4 + .6 * LT.day)), 0, 1);
     if (WX.rain > .08) { const cap = Math.min(1, .12 + WX.rain * .92); if (WET < cap) WET = Math.min(cap, WET + gm * WX.rain * .045); else WET = Math.max(cap, WET - gm * .006) } else WET = Math.max(0, WET - gm * .011 * (1 - .55 * WX.cloud) * (1 - .5 * WX.fog) * (.3 + .7 * LT.day));
     ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) { if (!BIKE || Math.hypot(BIKE.x - R.x, BIKE.y - R.y) > 18 || wantDir(true)) { R.mountReq = false; AUTOW = null; R.mwT = 0 } else mountTry(dt) } if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(dt); stepStand(dt); stepRider(dt) } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
+  if (!paused && !document.hidden) stepApiary(dt);
   sndUpdate(dt); ft('звук'); rWarm(); heroWarm(paused ? (INTRO.on ? 2 : 8) : 2.5); if (!INTRO.on) dmWarm(); ft('велосипедист'); buildSome(paused ? (INTRO.on ? 3 : 8) : 4); ft('фоновая сборка');
   if (INTRO.on) { resetFrameTiming(); requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
   scrT(); ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, W, H);
@@ -10145,7 +10287,7 @@ function frame(now) {
   else sampleFrameTiming(now, BGBUSY);
   drawMap(); hudT -= dt; if (hudT <= 0) { hudT = .25; placeHud(); heroActHud(); elClock.textContent = clockText() + ' · ' + partOfDay(DAY.h) + slopeText(); elWx.textContent = STATES[WX.mode === 'auto' ? WX.cur : WX.mode].n; const wt = windText(); if (wt !== elWind._t) { elWind.innerHTML = wt; elWind._t = wt } hintUpdate(); devPanel() }
   requestAnimationFrame(frame) }
-document.addEventListener('visibilitychange', () => { last = performance.now(); resetFrameTiming() });
+document.addEventListener('visibilitychange', () => { last = performance.now(); resetFrameTiming(); if (document.hidden && SND.ready) muteApiaryMaster() });
 window.__SB = { SQ, SPND, get RWORK() { return RWORK }, riderLocal, HENS, DOGS, dogSpr, henSpr, RSETS, rPick, heroSprite, SPR_ST, STAND, stKey, get BIKE() { return BIKE }, walkHole, JOLT, get RLIFT() { return RLIFT }, DAMR, mapwD, MAPW, CHUNKS, groundColor,  get t() { return t }, set t(v) { t = v }, get paused() { return paused }, set paused(v) { paused = v }, NPC_SPR, VIS, standAt, objsIn, get BTEST() { return BTEST }, set BTEST(v) { BTEST = v }, TRK, stepTracks, WIRES, bWireNear, bReset: () => { for (const B of BIRDS) bFree(B); BIRDS.length = 0; BFL.length = 0; BFIRST = false }, get MOTHS() { return MOTHS }, foxSpots, isFox, mothSpots, bVoice, BIRDS, BSKY, BFL, BDBG, BKIND, bMake, BOCC, bsprite, bSpawnGroup, bctx, bKindAt, bFlee, bGo, bPlan, bPerches, bNodeNear, skySpawn, SND, WS, terrH, SLOPE, deckLift, cowSpr, COWS, GULLS, GPERCH, gullCall, get leaves() { return leaves }, layerD, layersNear, bayDist, PLW, WLAY: () => LAYERS.filter(L => ["river","lake","bog","bridge","brook","pond"].includes(L.mat) && L.id && !L.id.startsWith("brook")).map(L => [L.id, L.mat, Math.round((L.bb[0]+L.bb[2])/2), Math.round((L.bb[1]+L.bb[3])/2)]), FORKS: TRAIL.forks, matAt, trailX: y => { ensureTrail(y); const w = TRLY - y; const R = rawRoads(w); return R[0].x + TRLX }, LAYERS, REGIONS, get BGDBG() { return { twj: TWJ.size, need: LIB_NEED.length, bq: BQ.length, fbq: FBQ.length, rs: [...RSETS.values()].filter(a => a.n === RIDER_N).length } }, PMAX, OCC, BRUSH, SOFT, PC, get GHOSTN() { return GHOSTN }, TW, TLIB, TLIB_ST, MOSSN, npcSprite, camperLook, SX, NPCS, SITS, get PUD() { return PUD }, set PUD(v) { PUD = v }, PUDS, LIGHTS, lightLevel, litCv, FIRES, get SHSET() { return SHSET }, RWORK, riderLocal, RW, RH, R, CAM, OBJS, OBJ, RSETS, DAY, WX, WIND, LT, PL, get vis() { return visCount }, rReady, toggleDev, DEV, stepRider, STAND, SPR_ST, KEYS, STICK, INTRO, INTRO_CARDS, introCard, introBuild, get HERO() { return HERO }, HEROES, personModel, t3sprite, t3rot, t3scale, t3shift, t3join, NPC_K, heroSprite, HSPR, setHero, blocked, matAt, toW, toL, WORLD_ROADS, WORLD_LINES, TRAIL, LONGLOG, WHY, FT, get TRLY() { return TRLY }, WORLD_SIGNS, LAYER, placeOf, regionsAbout, forestAt, standAt };
 // the sketch kit (karta-tropy/sketch) draws its scenes from the game's own generators: with window.__SKETCH set it gets
 // them as window.G and the ride is not started

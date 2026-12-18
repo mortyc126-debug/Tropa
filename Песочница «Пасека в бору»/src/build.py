@@ -28,8 +28,19 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.borovoe;", local("apiary.js") + "\nconst PL = PLACES.borovoe;")
+rep("const PL = PLACES.borovoe;", local("apiary.js") + "\n" + local("bees.js") + "\nconst PL = PLACES.borovoe;")
 rep("function drawLife() { worldT();", "function drawLife() { worldT(); drawApiaryBees();")
+
+rep("  sndUpdate(dt);", "  if (!paused && !document.hidden) stepApiary(dt);\n  sndUpdate(dt);")
+rep("sndCamp(dt); if (!SND.on", "sndCamp(dt); updateApiaryAudio(dt); if (!SND.on")
+# Leave space in the mix near the hives. The forest keeps its original levels.
+rep("lvl(SND.windT, (.075", "const clearingMix = apiaryPresence();\n  lvl(SND.windT, (1 - .28 * clearingMix) * (.075")
+rep("lvl(SND.birds, .33 * act", "lvl(SND.birds, (1 - .35 * clearingMix) * .33 * act")
+rep("live && !R.foot ? R.v / 30", "live && !R.foot ? Math.abs(R.v) / 30")
+
+# Reset the cached gain target when muting outside the normal audio tick.
+rep("SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .1);", "muteApiaryMaster();")
+rep("last = performance.now(); resetFrameTiming() });", "last = performance.now(); resetFrameTiming(); if (document.hidden && SND.ready) muteApiaryMaster() });")
 
 rep("DAY.h = 10.2; { const w = wxNow();", "DAY.h = 10.2; WX.mode = 'clear'; { const w = {...wxNow(), ...STATES.clear, name:'clear'};")
 rep('Погода: <b>авто</b>', 'Погода: <b>Ясно</b>')

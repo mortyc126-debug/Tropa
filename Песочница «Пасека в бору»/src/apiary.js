@@ -139,21 +139,6 @@ const apiaryHives = Array.from({length:12},(_,i)=>({
   id:'hive-'+(i+1),p:'hive',seed:123+i,paint:hivePaint[(i+(i>=6?2:0))%6],
   x:396+(i%6)*33+(i>=6?7:0), y:(i<6?362:459)+[0,2,-1,1,-2,0][i%6]
 }));
-function drawApiaryBees() {
-  const place=PLACES.borovoe.W;
-  if (!place || LT.day<.5 || WX.rain>.15) return;
-  for (const hive of apiaryHives) {
-    const x=place.ox+hive.x, y=place.oy+hive.y;
-    if (x<CAM.x-22 || x>CAM.x+W+22 || y<CAM.y-18 || y>CAM.y+H+30) continue;
-    for(let i=0;i<3;i++){
-      const a=t*(1.8+i*.31)+hive.seed*7+i*2, r=6+5*Math.sin(a*.53);
-      const px=Math.round(x+Math.cos(a)*r), py=Math.round(y-5+Math.sin(a*1.7)*r*.62);
-      ctx.fillStyle='#553319'; ctx.fillRect(px,py,2,1);
-      ctx.fillStyle='#ffd05a'; ctx.fillRect(px,py,1,1);
-      if(Math.sin(a*9)>0){ctx.fillStyle='#ffefd2';ctx.fillRect(px+1,py-1,1,1)}
-    }
-  }
-}
 
 PLACES.borovoe={
   id:'borovoe',name:'Пасека в бору',mapAt:[828,891],mapAnchor:[510,402],
