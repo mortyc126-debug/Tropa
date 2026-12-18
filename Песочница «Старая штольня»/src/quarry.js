@@ -54,19 +54,7 @@ PF.scree=({seed})=>{
     const n=2+Math.floor(rng()**3*9);
     mineStone(s,rng,x,y-Math.floor(n*.6),n,Math.ceil(n*.76),rng()<.1);
   }
-  return {s,ax:33,ay:27,solids:[]};
-};
-
-PF.cutStone=({seed})=>{
-  const rng=mulberry(seed), s=new Spr(58,36);
-  for(const [x,y,w] of [[9,2,25],[27,11,27],[2,17,21]]){
-    s.rect(x,y+5,x+w,y+15,[119,110,97]);
-    for(let j=0;j<6;j++)s.line(x+j,y+5-j,x+w+j,y+5-j,[187,172,146]);
-    for(let j=0;j<5;j++)s.line(x+w+j,y+5-j,x+w+j,y+15-j,[83,78,73]);
-    for(let i=0;i<45;i++)s.mul(x+Math.floor(rng()*w),y+Math.floor(rng()*15),.79);
-    for(let j=3;j<w;j+=5)s.line(x+j,y+5,x+j,y+7,[82,74,63]);
-  }
-  s.outline();return {s,ax:29,ay:32,solids:[[-24,-15,23,0]]};
+  return {s,ax:33,ay:27,flat:true,solids:[]};
 };
 
 // The lake layer's spatial index ends before the 150 px height blend.

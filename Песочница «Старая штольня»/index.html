@@ -1219,7 +1219,12 @@ function createCanvasRenderer({ ctx, objLift, treeTypes, falloff, clamp }) {
     if (!entry || entry.x !== x || entry.y !== y || entry.mw !== o.mw || entry.type !== o.type) {
       const rx = treeTypes.has(o.type) ? clamp(o.mw * .12, 4, 9) : clamp(o.mw * .28, 2.5, 8);
       const path = new Path2D();
-      path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, Math.PI * 2);
+      if(o.sp?.boxBase){
+        const {l,r,depth}=o.sp.boxBase, back=depth*o.sp.boxBase.shear;
+        path.moveTo(x+l-1,y+1); path.lineTo(x+r+1,y+1);
+        path.lineTo(x+r+1+back,y-depth-1); path.lineTo(x+l-1+back,y-depth-1);
+        path.closePath();
+      }else path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, Math.PI * 2);
       entry = { x, y, mw: o.mw, type: o.type, path };
       contactPaths.set(o, entry);
     }
@@ -8299,7 +8304,7 @@ PF.derrick=()=>{
   s.line(86,73,83,71,iron,2);s.line(83,71,83,68,metal,2);
   s.line(85,71,87,71,bright);
   s.outline(.58,.75);
-  return {s,ax:27,ay:94,solids:[[-22,-10,23,0]]};
+  return {s,ax:27,ay:94,solids:[[-24,-10,24,0]]};
 };
 
 // Small work sites are traversable. Keep every detail at the rider's scale.
@@ -8309,22 +8314,12 @@ PF.workKit=({kit,seed})=>{
   function stick(x,y,a,b){
     s.line(x,y+1,a,b+1,iron,2);s.line(x,y,a,b,oak,2);s.line(x,y,a,b,lit);
   }
-  function box(x,y){
-    s.rect(x,y,x+15,y+10,iron);s.rect(x+1,y+1,x+14,y+3,[83,50,31]);
-    for(let j=4;j<=8;j+=3){
-      s.rect(x,y+j,x+14,y+j+2,oak);s.line(x,y+j,x+14,y+j,lit);
-    }
-    for(const i of [1,12]){
-      s.rect(x+i,y+4,x+i+1,y+9,iron);s.set(x+i,y+5,edge);
-    }
-    s.line(x+2,y+3,x+4,y-4,steel,2);s.line(x+8,y+3,x+12,y-3,lit,2);
-  }
   for(let i=0;i<26;i++){
     const x=3+Math.floor(rng()*50),y=14+Math.floor(rng()*11);
     s.line(x,y,x+1,y,rng()<.5?rust:iron);
   }
   if(kit==='pick'){
-    box(3,9);stick(23,23,36,9);
+    stick(23,23,36,9);
     s.line(30,7,37,9,iron,2);s.line(37,9,40,16,iron,2);
     s.line(30,6,37,8,steel);s.line(37,8,41,15,steel);s.set(36,9,edge);
     s.rect(46,15,52,21,steel);s.line(46,15,52,15,edge);
@@ -8334,7 +8329,6 @@ PF.workKit=({kit,seed})=>{
       s.ell(14,21-i*3,10,4,iron);s.ell(14,20-i*3,9,3,lit);s.ell(14,20-i*3,7,2,oak);
     }
     s.ell(14,14,6,1,iron);s.line(23,19,30,23,lit);s.line(30,23,37,20,oak);
-    box(37,6);
     for(let i=0;i<8;i++)s.rect(28+i*2,12+i%2,29+i*2,13+i%2,i%2?steel:iron);
   }else if(kit==='hammer'){
     stick(6,23,21,12);s.line(18,9,23,15,iron,5);s.line(19,9,24,15,steel,3);
@@ -8349,8 +8343,63 @@ PF.workKit=({kit,seed})=>{
     s.rect(36,14,46,19,rust);s.rect(37,13,44,14,lit);
     s.line(35,15,35,18,iron,2);s.line(44,14,44,19,iron,2);
   }
-  return {s,ax:29,ay:25,solids:[]};
+  return {s,ax:29,ay:25,flat:true,solids:[]};
 };
+
+PF.toolChest=()=>{
+    const s=new Spr(20,18),x=2,y=5,iron=[56,48,41], steel=[134,133,117],
+      edge=[197,181,145],oak=[155,98,51],lit=[206,148,83];
+    s.rect(x,y,x+15,y+10,iron);s.rect(x+1,y+1,x+14,y+3,[83,50,31]);
+    for(let j=4;j<=8;j+=3){
+      s.rect(x,y+j,x+14,y+j+2,oak);s.line(x,y+j,x+14,y+j,lit);
+    }
+    for(const i of [1,12]){
+      s.rect(x+i,y+4,x+i+1,y+9,iron);s.set(x+i,y+5,edge);
+    }
+    s.line(x+2,y+3,x+4,y-4,steel,2);s.line(x+8,y+3,x+12,y-3,lit,2);
+    s.outline(.58,.75);
+    return {s,ax:10,ay:15,solids:[[-8,-5,7,0]],boxBase:{l:-8,r:7,depth:5,height:7,shear:0}};
+};
+
+// One anchor per stone. Use the same dimensions for the model, collider
+// and projected shadows, in the engine's east/north/height coordinates.
+PF.cutStone=({seed,width,depth,height})=>{
+  const l=-width/2,r=width/2, rng=mulberry(seed);
+  const [sprite]=t3sprite(()=>{
+    const m=T3(), tone=145+Math.floor(rng()*27);
+    m.seed=seed;
+    t3box(m,l,0,0,r,depth,height,[tone+9,tone,tone-20]);
+    const chisel=[90,79,67];
+    for(let x=l+3;x<r-1;x+=4){
+      const size=.6+rng()*1.7;
+      t3line(m,[x,0,height-size],[x,0,height],chisel);
+      t3line(m,[x,0,height],[x,size,height],[127,113,89]);
+    }
+    for(let i=0;i<width;i++){
+      const x=l+1+rng()*(width-2), z=1+rng()*(height-2);
+      t3line(m,[x,0,z],[x+.6,0,z],i%3?[122,110,93]:[173,159,130]);
+    }
+    return m;
+  },[0]);
+  return {...sprite,solids:[t3w([l,-depth,r,0])],boxBase:{l,r,depth,height,shear:T3S}};
+};
+
+// Sweep the base along the sun vector. The rear face starts at -depth,
+// not at the front edge like a vertical billboard.
+function boxShadow(o,v){
+  const {l,r,depth,height,shear}=o.sp.boxBase,[sx,sy]=SUNV[v];
+  const dx=Math.floor(l+Math.min(0,sx*height))-2,dy=-depth-2;
+  const cv=document.createElement('canvas');
+  cv.width=Math.ceil(r+shear*depth+Math.max(0,sx*height))-dx+3;
+  cv.height=Math.ceil(sy*height)-dy+3;
+  const g=cv.getContext('2d');
+  for(let n=0;n<=depth;n++){
+    for(let z=0;z<=height;z++){
+      g.fillRect(Math.round(l+shear*n+sx*z)-dx,Math.round(sy*z)-n-dy,r-l+1,1);
+    }
+  }
+  return {cv,dx,dy};
+}
 
 // Same height field for light on the gravel and the bicycle's slope forces.
 // Leave the lake datum alone. Long ramps rise from the cut to the wooded rim.
@@ -8408,19 +8457,7 @@ PF.scree=({seed})=>{
     const n=2+Math.floor(rng()**3*9);
     mineStone(s,rng,x,y-Math.floor(n*.6),n,Math.ceil(n*.76),rng()<.1);
   }
-  return {s,ax:33,ay:27,solids:[]};
-};
-
-PF.cutStone=({seed})=>{
-  const rng=mulberry(seed), s=new Spr(58,36);
-  for(const [x,y,w] of [[9,2,25],[27,11,27],[2,17,21]]){
-    s.rect(x,y+5,x+w,y+15,[119,110,97]);
-    for(let j=0;j<6;j++)s.line(x+j,y+5-j,x+w+j,y+5-j,[187,172,146]);
-    for(let j=0;j<5;j++)s.line(x+w+j,y+5-j,x+w+j,y+15-j,[83,78,73]);
-    for(let i=0;i<45;i++)s.mul(x+Math.floor(rng()*w),y+Math.floor(rng()*15),.79);
-    for(let j=3;j<w;j+=5)s.line(x+j,y+5,x+j,y+7,[82,74,63]);
-  }
-  s.outline();return {s,ax:29,ay:32,solids:[[-24,-15,23,0]]};
+  return {s,ax:33,ay:27,flat:true,solids:[]};
 };
 
 // The lake layer's spatial index ends before the 150 px height blend.
@@ -8542,7 +8579,7 @@ PF.sleepers=()=>{
     }
     for(const a of [x+6,x+23])s.rect(a,y+1,a+1,y+2,[60,42,33]);
   }
-  s.outline();return {s,ax:20,ay:21,solids:[[-15,-10,15,0]]};
+  s.outline();return {s,ax:20,ay:21,solids:[[-17,-14,17,0]],boxBase:{l:-17,r:17,depth:14,height:7,shear:0}};
 };
 
 PF.tub=()=>{
@@ -8560,7 +8597,7 @@ PF.tub=()=>{
     for(const x of [3+d,10,16-d])s.set(x,5+j,iron);
   }
   s.line(1,4,18,4,iron);s.line(2,5,16,5,[202,115,55]);
-  s.outline();return {s,ax:10,ay:14,solids:[[-8,-7,8,1]]};
+  s.outline();return {s,ax:10,ay:14,solids:[[-9,-7,9,1]]};
 };
 
 // Pre-render the sleepers and rails below tracks, puddles and riders.
@@ -8618,14 +8655,21 @@ PLACES.shahty={
     ...[[295,363],[365,379],[404,380],[543,389],[620,384],[625,478],[643,509],[527,482],[302,419],[412,511],
       [478,542],[560,612],[454,652],[477,674],[565,693],[630,624],[750,633],[839,555],[829,529],
       [884,444],[985,431],[1034,454],[1165,509],[1136,600],[1080,668],[845,662],[1013,750],[711,711],[355,316],
-      [629,291],[1187,683],[1175,412],[831,380],[885,359],[689,518],[281,464],[496,736],[735,444]]
+      [629,291],[1187,683],[1175,412],[831,380],[885,359],[689,518],[281,464],[467,753],[735,444]]
       .map(([x,y],i)=>({id:'chip-'+i,p:'scree',x,y,underRide:true,seed:890+i})),
-    ...[[438,691],[496,716],[615,702],[1103,469],[742,554]].map(([x,y],i)=>({id:'block-'+i,p:'cutStone',x,y,seed:674+i})),
-    ...[['pick',572,400],['scrap',397,407],['rope',990,457],['scrap',880,463],['hammer',492,682],['pick',613,680],['scrap',1079,521],['rope',606,460]]
+    // Two work benches, a delivery row and two isolated offcuts.
+    ...[[420,690,22,12,10],[447,692,18,11,9],
+        [490,715,24,12,10],[523,736,15,12,9],[489,738,12,9,6],
+        [602,705,25,11,10],[627,704,12,14,8],
+        [1083,463,17,10,7],[738,554,21,13,9]]
+      .map(([x,y,width,depth,height],i)=>({id:'block-'+i,p:'cutStone',x,y,width,depth,height,seed:674+i})),
+    ...[['pick',572,400],['scrap',397,407],['rope',990,457],['scrap',880,463],['hammer',497,692],['pick',611,683],['scrap',1079,521],['rope',606,460]]
       .map(([kit,x,y],i)=>({id:'tools-'+i,p:'workKit',x,y,kit,seed:324+i,underRide:true})),
+    ...[[554,394],[1006,448],[593,677],[622,451]]
+      .map(([x,y],i)=>({id:'chest-'+i,p:'toolChest',x,y})),
     {id:'crane',p:'derrick',x:933,y:452},
     {id:'tub',p:'tub',x:588,y:431},
-    {id:'timber',p:'sleepers',x:448,y:376},
+    {id:'timber',p:'sleepers',x:438,y:384},
     {id:'oil',p:'barrels',x:1033,y:511,seed:7},
     {id:'fork',p:'signpost2',left:'ШТОЛЬНЯ',right:'КАРЬЕР',x:678,y:463},
     {id:'back',p:'signpost2',left:'УСТУП',right:'ПАСЕКА 3',x:819,y:248},
@@ -8633,7 +8677,7 @@ PLACES.shahty={
     ...[[315,278],[356,262],[440,221],[482,231],[604,239],[648,211],[685,290],[275,392],[282,507],[357,586],
       [673,556],[689,582],[768,470],[797,444],[824,348],[887,282],[930,276],[1045,308],[1080,339],[1145,365],
       [734,738],[717,757],[809,780],[879,743],[1020,770],[1159,726],[1200,687],[1241,640],[676,217],
-      [511,551],[406,545],[356,525],[352,622],[310,670],[456,737],[295,481],[313,510],[505,222],[649,562]]
+      [511,551],[406,545],[356,525],[352,622],[310,670],[350,745],[295,481],[313,510],[505,222],[649,562]]
       .map(([x,y],i)=>({id:'pine-'+i,t:i%5===0?'birch':i%4===0?'spruce':'pine',x,y,sz:.82+(i%4)*.11,seed:931+i}))
   ],
   scatter:[{id:'floor',in:'clearing',n:510,seed:462,clear:8,avoid:[[316,300,695,487],[807,370,1203,682],[405,554,664,736]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],
@@ -9603,6 +9647,10 @@ function shWhole(set, cx0, cy0) { if (set.length < 1) return set; const t0 = per
   const lost = set.reduce((s, e) => s + (good.includes(e) ? 0 : e[1]), 0); return good.map(([v, a], i) => [v, a + (i ? 0 : lost)]) }
 // Use the same projected canvas for culling and invalidation. Round outwards for fractional anchors.
 function shadowBounds(o, v) {
+  if (o.sp?.boxBase) {
+    const {cv,dx,dy}=objShadow(o,v), left=Math.round(o.x)+dx, top=Math.round(o.y)+dy;
+    return {left,top,right:left+cv.width,bottom:top+cv.height};
+  }
   const [sx, sy] = SUNV[v], { off, cw, ch } = shadowSize(o.mw, o.mh, o.ay, sx, sy);
   const x = Math.round(o.x) - o.ax - off, y = Math.round(o.y) - 1;
   return { left: Math.floor(x), top: y, right: Math.ceil(x + cw), bottom: y + ch }
@@ -9627,7 +9675,7 @@ function shadowDirty(o) {
       }
   }
 }
-function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = castShadowV(o.mask, o.mw, o.mh, o.ax, o.ay, SUNV[v][0], SUNV[v][1]); o.csv[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } return o.csv[v] }
+function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = o.sp?.boxBase ? boxShadow(o,v) : castShadowV(o.mask, o.mw, o.mh, o.ax, o.ay, SUNV[v][0], SUNV[v][1]); o.csv[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } return o.csv[v] }
 
 // ================= particles: falling leaves, rain, splashes =================
 let leaves = [], drops = [], splashes = [], leafAcc = 0;

@@ -58,7 +58,7 @@ PF.derrick=()=>{
   s.line(86,73,83,71,iron,2);s.line(83,71,83,68,metal,2);
   s.line(85,71,87,71,bright);
   s.outline(.58,.75);
-  return {s,ax:27,ay:94,solids:[[-22,-10,23,0]]};
+  return {s,ax:27,ay:94,solids:[[-24,-10,24,0]]};
 };
 
 // Small work sites are traversable. Keep every detail at the rider's scale.
@@ -68,22 +68,12 @@ PF.workKit=({kit,seed})=>{
   function stick(x,y,a,b){
     s.line(x,y+1,a,b+1,iron,2);s.line(x,y,a,b,oak,2);s.line(x,y,a,b,lit);
   }
-  function box(x,y){
-    s.rect(x,y,x+15,y+10,iron);s.rect(x+1,y+1,x+14,y+3,[83,50,31]);
-    for(let j=4;j<=8;j+=3){
-      s.rect(x,y+j,x+14,y+j+2,oak);s.line(x,y+j,x+14,y+j,lit);
-    }
-    for(const i of [1,12]){
-      s.rect(x+i,y+4,x+i+1,y+9,iron);s.set(x+i,y+5,edge);
-    }
-    s.line(x+2,y+3,x+4,y-4,steel,2);s.line(x+8,y+3,x+12,y-3,lit,2);
-  }
   for(let i=0;i<26;i++){
     const x=3+Math.floor(rng()*50),y=14+Math.floor(rng()*11);
     s.line(x,y,x+1,y,rng()<.5?rust:iron);
   }
   if(kit==='pick'){
-    box(3,9);stick(23,23,36,9);
+    stick(23,23,36,9);
     s.line(30,7,37,9,iron,2);s.line(37,9,40,16,iron,2);
     s.line(30,6,37,8,steel);s.line(37,8,41,15,steel);s.set(36,9,edge);
     s.rect(46,15,52,21,steel);s.line(46,15,52,15,edge);
@@ -93,7 +83,6 @@ PF.workKit=({kit,seed})=>{
       s.ell(14,21-i*3,10,4,iron);s.ell(14,20-i*3,9,3,lit);s.ell(14,20-i*3,7,2,oak);
     }
     s.ell(14,14,6,1,iron);s.line(23,19,30,23,lit);s.line(30,23,37,20,oak);
-    box(37,6);
     for(let i=0;i<8;i++)s.rect(28+i*2,12+i%2,29+i*2,13+i%2,i%2?steel:iron);
   }else if(kit==='hammer'){
     stick(6,23,21,12);s.line(18,9,23,15,iron,5);s.line(19,9,24,15,steel,3);
@@ -108,5 +97,20 @@ PF.workKit=({kit,seed})=>{
     s.rect(36,14,46,19,rust);s.rect(37,13,44,14,lit);
     s.line(35,15,35,18,iron,2);s.line(44,14,44,19,iron,2);
   }
-  return {s,ax:29,ay:25,solids:[]};
+  return {s,ax:29,ay:25,flat:true,solids:[]};
+};
+
+PF.toolChest=()=>{
+    const s=new Spr(20,18),x=2,y=5,iron=[56,48,41], steel=[134,133,117],
+      edge=[197,181,145],oak=[155,98,51],lit=[206,148,83];
+    s.rect(x,y,x+15,y+10,iron);s.rect(x+1,y+1,x+14,y+3,[83,50,31]);
+    for(let j=4;j<=8;j+=3){
+      s.rect(x,y+j,x+14,y+j+2,oak);s.line(x,y+j,x+14,y+j,lit);
+    }
+    for(const i of [1,12]){
+      s.rect(x+i,y+4,x+i+1,y+9,iron);s.set(x+i,y+5,edge);
+    }
+    s.line(x+2,y+3,x+4,y-4,steel,2);s.line(x+8,y+3,x+12,y-3,lit,2);
+    s.outline(.58,.75);
+    return {s,ax:10,ay:15,solids:[[-8,-5,7,0]],boxBase:{l:-8,r:7,depth:5,height:7,shear:0}};
 };
