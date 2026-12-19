@@ -28,7 +28,12 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\n" + local("oak.js") + "\n" + local("squirrels.js") + "\n" + local("bath.js") + "\nconst PL = PLACES.koltso;")
+rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\n" + local("oak.js") + "\n" + local("fur.js") + "\n" + local("squirrels.js") + "\n" + local("bath.js") + "\nconst PL = PLACES.koltso;")
+# Reuse the forest worker for an already-grown skeleton. Keep the two
+# bearing limbs rigid in both the worker and the foreground renderer.
+rep("const T = scaleTree(TREE_KINDS[j.k]", "const T = j.summit || scaleTree(TREE_KINDS[j.k]")
+rep("const dx = bend * H * .045", "const dx = (T.fixedBase ? clamp((z-88)/42,0,1) : 1) * bend * H * .045", 2)
+rep("if (m.poses) {\n    if (!E.cv", "if (E.summit) return finishOakWind(E, m.frames);\n  if (m.poses) {\n    if (!E.cv")
 # The spiral is sampled analytically. Avoid multiplying segment count by eight.
 rep("o.line = wanderLine(o.line,", "if (L.id !== 'spiral') o.line = wanderLine(o.line,")
 rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y)")

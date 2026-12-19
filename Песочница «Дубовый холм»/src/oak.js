@@ -25,12 +25,40 @@ function summitOak(){
  for(const [x,z] of [[-93,109],[-109,101],[145,117],[85,131],[-55,129],[72,133]]){
   for(let i=0;i<34;i++)tree.LV.push({p:[x+(r()-.5)*18,r()*7,z+(r()-.5)*13],n:6});
  }
+ // Fill the upper silhouette with younger forks, retaining gaps between sprays.
+ function fork(a,angle,len,radius,depth){
+  const b=[a[0]+Math.cos(angle)*len,a[1]+(r()-.5)*8,a[2]+Math.sin(angle)*len];
+  tree.S.push({a,b,r0:radius,r1:radius*.68,kind:depth?'branch':'twig',id:tree.S.length});
+  if(depth){
+   for(const side of [-1,1])fork(b,angle+side*(.35+r()*.48),len*.74,radius*.61,depth-1);
+  }else{
+   for(let j=0;j<20;j++){
+    const u=r()*TAU,d=Math.sqrt(r())*10;
+    tree.LV.push({p:[b[0]+Math.cos(u)*d,b[1]+r()*5,b[2]+Math.sin(u)*d*.84],n:6});
+   }
+  }
+ }
+ for(const [x,z,a,l] of [[85,131,1.3,18],[72,133,2.1,19],[-55,129,1.35,22],
+  [-93,109,1.6,17],[121,108,1.15,14],[-43,107,2.5,15]]){
+  fork([x,0,z],a,l,2.2,2);
+ }
  tree.tone=.14;
- return renderTree(tree);
+ // The old oak has a much deeper crown than a sapling. Keep soft skylight
+ // in the bark furrows and let the sun reach the lower sprays.
+ tree.bark=[[65,48,35],[90,66,46],[117,89,61],[149,118,82]];
+ tree.shK=.26;
+ tree.fixedBase=true;
+ return tree;
 }
 
 PF.ancientOak=()=>{
- const model=summitOak(),{s,ax:X,ay:Y}=model,r=mulberry(171);
+ const tree=summitOak(),rest=renderTree(tree),pad=Math.ceil(tree.H*.13)+2;
+ const X=rest.ax+pad,Y=rest.ay,s=new Spr(rest.s.w+2*pad,rest.s.h+2),r=mulberry(171);
+ for(let y=0;y<rest.s.h;y++){
+  const i=y*rest.s.w*4;
+  s.d.set(rest.s.d.subarray(i,i+rest.s.w*4),(y*s.w+pad)*4);
+ }
+ const model={s,ax:X,ay:Y,tree,leafPts:rest.leafPts.map(([x,y])=>[x+pad,y])};
  const wood=[[42,30,24],[66,44,28],[98,64,39],[138,93,56],[186,140,83],[211,178,116]];
  const line=(x,y,u,v,c)=>s.line(X+x,Y+y,X+u,Y+v,wood[c]);
  const oval=(x,y,w,h,c)=>s.ell(X+x,Y+y,w,h,wood[c]);
@@ -69,3 +97,34 @@ PF.ancientOak=()=>{
  line(85,-95,80,-99,2);line(102,-96,107,-100,3);
  return {...model,solids:[[-15,-10,15,8],[-20,-4,20,4],[-61,-5,-35,2]]};
 };
+
+// Copy the decorated foot and nest into every pose. All upper branches and
+// leaves are projected from the bent 3D skeleton, including their lighting.
+function finishOakWind(job,frames){
+ const o=job.summit,{w,h,ay,ax}=job,rest=o.sp.s.d;
+ o.fcv=frames.map(pixels=>{
+  const base=(ay-89)*w*4;
+  pixels.set(rest.subarray(base),base);
+  for(let y=ay-103;y<ay-89;y++){
+   const first=(y*w+ax+79)*4;
+   pixels.set(rest.subarray(first,first+30*4),first);
+  }
+  return new Spr(w,h,pixels).canvas();
+ });
+ o.sp.tree=null;
+ o.windJob=null;
+}
+function oakWind(o){
+ if(o.fcv||o.windJob?.fasked)return;
+ const summit=o.sp.tree,box={ax:o.ax,ay:o.ay,w:o.mw,h:o.mh};
+ const job=o.windJob={...box,summit:o,seed:summit.seed,nk:{k:'oak'},cv:o.cv,fasked:true};
+ if(twSend(job,{summit,box,bends:LIB_B}))return;
+ // Browsers without workers can build one pose per idle callback.
+ const frames=[];
+ function next(){
+  frames.push(renderTree(summit,LIB_B[frames.length],box).s.d);
+  if(frames.length===LIB_B.length)finishOakWind(job,frames);
+  else (window.requestIdleCallback||window.setTimeout)(next);
+ }
+ requestAnimationFrame(next);
+}
