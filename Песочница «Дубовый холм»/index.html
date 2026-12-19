@@ -2643,7 +2643,7 @@ const SKINS = [[226, 178, 144], [214, 164, 128], [234, 190, 160], [196, 146, 110
 function personModel(L, pose = {}) { const M = personBody(L, pose); for (const f of M.faces) f.clean = true; return M }
 function personBody(L, pose) { const M = T3(), H = L.h || 17.6, bd = L.build || 1, f = L.sex === 'f', skin = SKINS[L.skin || 0], top = L.top || [60, 110, 80], legs = L.legs || [60, 64, 76], boots = L.boots || [52, 44, 40];
   const head = H / 4.5, legH = H * .42, shZ = H - head * 1.05 - .3, hipZ = legH + .2, shW = (f ? 2.25 : 2.7) * bd, hipW = (f ? 2.15 : 1.95) * bd, dep = (f ? 1.25 : 1.35) * bd, hz = H - head * .55;
-  const run = pose.run != null, walk = run ? pose.run : pose.walk, sw = walk == null ? 0 : Math.sin(walk * TAU), cw = walk == null ? 0 : Math.cos(walk * TAU), bob = walk == null ? 0 : run ? .08 + sw * sw * .56 : Math.abs(cw) * .6, sway = pose.sway || 0, look = pose.look || 0, sit = pose.sit;
+  const run = pose.run != null, walk = run ? pose.run : pose.walk, sw = walk == null ? 0 : Math.sin(walk * TAU), cw = walk == null ? 0 : Math.cos(walk * TAU), bob = pose.rise ?? (walk == null ? 0 : run ? .08 + sw * sw * .56 : Math.abs(cw) * .6), sway = pose.sway || 0, look = pose.look || 0, sit = pose.sit;
   const lift = z => z + bob, sx = sway * .35, SA = run ? 1.45 : 1, LN = pose.lean ?? (run ? 1.45 : 0); // (SA: the stride; LN: how far the shoulders lean forward)
   const det = !!L.det, fine = !!pose.fine, SG = fine ? { seg: 9 } : {}, KN = {};
   if (pose.chair) { // sitting on a chair (seat height pose.seat), the hands on a desk before them (at pose.desk), typing (pose.type: the hands' frame), or in the lap
@@ -2684,7 +2684,7 @@ function personBody(L, pose) { const M = T3(), H = L.h || 17.6, bd = L.build || 
   for (const s of [-1, 1]) { const carrying = (L.carry === 'bucket' || L.carry === 'mug') && s > 0, ph = -s * sw * (carrying ? .3 : 1), sh = [s * (shW - .15), 1 - LN, lift(shZ) - .5], hp = pose[s > 0 ? 'handR' : 'handL'], hx = hp && handAt(hp, s, { sh, c: hc, r: head * .5, H, shW, dep });
     // (running: the upper arm swings from the shoulder, the forearm held forward and up, the hand loosely closed by the chest)
     let el = run ? [s * (shW + .1), 1 - LN - ph * 2.46 + 1.02, lift(shZ) - H * .168 + .66 * Math.max(0,-ph)] : [s * (shW + .05), 1 - ph * .9 + (carrying ? -.4 : 0), lift(shZ) - H * .17], hd = run ? [s * (shW + .06), el[1] - 2.76, el[2] + .48 + ph * 1.46] : [s * (shW + .1 + (carrying ? .25 : 0)), 1 - ph * 1.8 - (carrying ? .8 : .2), lift(shZ) - H * .33 + (carrying ? 1.2 : 0) + Math.max(0, ph) * .5];
-    if (hx) { hd = hx[0]; el = hx[1] }
+    if (pose.arms) [hd, el] = pose.arms[s]; else if (hx) { hd = hx[0]; el = hx[1] }
     const sleeve = L.topKind === 'vest' ? (L.shirt || [180, 60, 50]) : top; t3limb(M, sh, el, .7 * bd, .6, sleeve, SG); if (det) heroCuff(M, L, el, hd, sleeve, SG); else t3limb(M, el, hd, .6, .5, sleeve); t3ball(M, hd, .6, .6, .65, skin, { seg: 6 });
     { const hold = pose[s > 0 ? 'holdR' : 'holdL']; if (hold) handHold(M, hold, hd, s, pose.lit, hp === 'ear') }
     if (carrying && L.carry === 'bucket') { t3cyl(M, hd[0], hd[1] - .4, 1.5, hd[2] - 4, hd[2] - 1.2, L.carryCol || [150, 156, 160], { topCol: [70, 110, 140] }); t3line(M, [hd[0] - 1.3, hd[1] - .4, hd[2] - 1.2], hd, [90, 90, 94]); t3line(M, [hd[0] + 1.3, hd[1] - .4, hd[2] - 1.2], hd, [90, 90, 94]) }
@@ -2838,8 +2838,47 @@ function heroPick(first) { const P = $('heroPick'); if (!P.dataset.made) { P.dat
   P.first = first; P.wasPaused = first ? false : paused; paused = true; P.hidden = false }
 const HDIRS = 16, HSPR = new Map(), HERO_RUN = 22; // (HERO_RUN: px per running cycle of two steps; walking: 12.8)
 // one picture of the hero: kind walk | run (eight frames a cycle), idle (two: the weight on one foot or the other), look (two: to the left, to the right)
+// Simulation uses eight phase units per stride for footprints and sounds.
+// Sample Roma's run twice as often without changing that clock.
+function heroFrames(kind) {
+  if (kind === 'run' && HERO.id === 'roma') return 2 * NPC_WALKN;
+  return kind === 'run' || kind === 'walk' ? NPC_WALKN : 2;
+}
+
+// One shoe relative to the hip, starting at mid-stance. During support
+// the shoe moves backwards at ground speed in model coordinates.
+function romaStride(phase) {
+  const pitch = HERO_RUN / (NPC_K * 16);
+  const keys = [[0,0],[pitch,0],[2*pitch,0],[3.32,.42],
+    [4.1,1.35],[4.12,2.4],[3.35,2.95],[2.12,2.7],
+    [.55,2.24],[-1.28,1.8],[-2.85,1.42],[-3.73,.95],
+    [-3.88,.5],[-3*pitch,.08],[-2*pitch,0],[-pitch,0]];
+  const pose = {run:phase, lean:1.04, legs:{}, arms:{}};
+  const angle = TAU * phase;
+  pose.rise = -.34 + .46 * Math.sin(angle)**2;
+  const h = HERO.look.h, hip = h*.42 + .2 + pose.rise;
+  for (const side of [-1,1]) {
+    const i = (Math.round(phase*16) + (side>0 ? 8 : 0)) % 16;
+    const [back,up] = keys[i], x = side*1.12, drop = hip - .6 - up;
+    // Solve the two equal leg segments in the sagittal plane.
+    const d = Math.hypot(back,drop);
+    const bend = Math.sqrt(Math.max(0,(h*.214)**2 - d*d/4))/d;
+    pose.legs[side] = {
+      k:[x,1+back*.5-drop*bend,hip-drop*.5-back*bend],
+      f:[x,1+back,.6+up]
+    };
+    // Counter-swing from the shoulder. Keep the hands below the chest.
+    const swing = side*Math.sin(angle+.18);
+    const upper = .34 + .66*swing, fore = -.25 - .18*swing;
+    const el = [side*2.88,1-pose.lean+3.1*Math.sin(upper),
+      h-h/4.5*1.05-.8+pose.rise-3.1*Math.cos(upper)];
+    pose.arms[side] = [[side*2.48,el[1]-2.7*Math.cos(fore),el[2]+2.7*Math.sin(fore)],el];
+  }
+  return pose;
+}
+
 function heroSprite(kind, d, f) { const key = HERO.id + kind + d + '/' + f; let r = HSPR.get(key); if (r) return r;
-  const pose = kind === 'walk' ? { walk: f / NPC_WALKN } : kind === 'run' ? { run: f / NPC_WALKN } : kind === 'look' ? { look: f ? 1 : -1 } : { sway: f ? 1 : -1 };
+  const pose = kind === 'walk' ? { walk: f / NPC_WALKN } : kind === 'run' ? (HERO.id === 'roma' ? romaStride(f / heroFrames(kind)) : { run: f / NPC_WALKN }) : kind === 'look' ? { look: f ? 1 : -1 } : { sway: f ? 1 : -1 };
   const sp = t3sprite(() => { const M = personModel(HERO.look, pose); t3rot(M, d * 360 / HDIRS); t3scale(M, NPC_K); return M }, [0])[0], cv = sp.s.canvas(), m = new Uint8Array(sp.s.w * sp.s.h);
   for (let i = 0; i < m.length; i++) m[i] = sp.s.d[i * 4 + 3] ? 1 : 0; r = { cv, ax: sp.ax, ay: sp.ay, w: sp.s.w, h: sp.s.h, mask: m, sh: [] }; HSPR.set(key, r); return r }
 // the pictures made ahead, a few a frame when there is time: the present direction first, then the ones beside it, outward
@@ -2848,7 +2887,7 @@ let warmHeroGeneration = -1;
 function heroWarm(ms) {
   if (!R.foot || warmHeroGeneration === HGEN) return;
   const t0 = performance.now(), d0 = R.hd16 || 0, kinds = ['walk', 'run', 'idle', 'look'];
-  for (let k = 0; k <= HDIRS / 2; k++) for (const d of k ? [(d0 + k) % HDIRS, (d0 - k + HDIRS) % HDIRS] : [d0]) for (const kind of kinds) for (let f = 0; f < (kind === 'walk' || kind === 'run' ? NPC_WALKN : 2); f++) {
+  for (let k = 0; k <= HDIRS / 2; k++) for (const d of k ? [(d0 + k) % HDIRS, (d0 - k + HDIRS) % HDIRS] : [d0]) for (const kind of kinds) for (let f = 0; f < (heroFrames(kind)); f++) {
     if (HSPR.has(HERO.id + kind + d + '/' + f)) continue; heroSprite(kind, d, f); if (performance.now() - t0 > ms) return }
   warmHeroGeneration = HGEN;
 }
@@ -9329,7 +9368,7 @@ function stepFoot(dt) { slopeStep(dt); R.surf = matAt(R.x, R.y); R.walk = false;
   if (R.v > .4 && travelled > .001) { const g0 = Math.floor(R.gp), g1 = Math.floor(R.gp += travelled / cyc * NPC_WALKN); for (let g = g0 + 1; g <= g1; g++) if (g % 4 === 2) { R.stepN = (R.stepN || 0) + 1; footPrint(g % 8 === 2 ? 1 : -1) } R.gk = running ? 'run' : 'walk'; R.settle = Math.floor(R.gp) % 4 !== 0; R.it = .8 + Math.random() }
   else if (R.settle) { const g0 = Math.floor(R.gp); R.gp += dt / .07; if (Math.floor(R.gp) > g0 && Math.floor(R.gp) % 4 === 0) { R.gp = Math.floor(R.gp); R.settle = false; R.stepN = (R.stepN || 0) + 1 } }
   else { R.gk = R.ia === 'look' ? 'look' : 'idle'; R.it -= dt; if (R.it <= 0) { if (R.ia === 'look' || Math.random() < .6) { R.ia = 'idle'; R.ib = R.ib ? 0 : 1; R.it = 1.8 + Math.random() * 2.8 } else { R.ia = 'look'; R.ib = Math.random() < .5 ? 0 : 1; R.it = .9 + Math.random() * 1.4 } } }
-  R.gf = Math.floor(R.gp) % NPC_WALKN }
+  const frames = heroFrames(R.gk); R.gf = Math.floor(R.gp * frames / NPC_WALKN) % frames }
 // ---- getting off the bike and on again: the rider's own model does it, frame by frame from the foot-down pose the standing rider is already in
 // (the same kind of frames, made the same way by the workers): up off the saddle, the leg over the back, down beside it, the bike let down on its
 // stand. The bike left standing is that same model, alone; and getting on is the same frames played back. Only once he stands clear of the

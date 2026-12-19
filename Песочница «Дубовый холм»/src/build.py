@@ -53,6 +53,14 @@ rep("1 - ph * 3.2 + Math.max(0, -ph) * 1.2 + sg * .6, bob + .6 + sg * 1.8 + Math
 rep("1 - LN - ph * 1.7 + .5, lift(shZ) - H * .16", "1 - LN - ph * 2.46 + 1.02, lift(shZ) - H * .168 + .66 * Math.max(0,-ph)")
 rep("s * (shW - .25), el[1] - 1.9 - ph * .5, el[2] + 1.1 + Math.max(0, ph) * .6",
     "s * (shW + .06), el[1] - 2.76, el[2] + .48 + ph * 1.46")
+# Renderer-only overrides. Dasha keeps the original eight frames.
+rep("function heroSprite(kind, d, f) {", local("roma.js") + "\nfunction heroSprite(kind, d, f) {")
+rep("kind === 'run' ? { run: f / NPC_WALKN }", "kind === 'run' ? (HERO.id === 'roma' ? romaStride(f / heroFrames(kind)) : { run: f / NPC_WALKN })")
+rep("kind === 'walk' || kind === 'run' ? NPC_WALKN : 2", "heroFrames(kind)")
+rep("R.gf = Math.floor(R.gp) % NPC_WALKN", "const frames = heroFrames(R.gk); R.gf = Math.floor(R.gp * frames / NPC_WALKN) % frames")
+rep("bob = walk == null ? 0", "bob = pose.rise ?? (walk == null ? 0")
+rep("Math.abs(cw) * .6, sway", "Math.abs(cw) * .6), sway")
+rep("if (hx) { hd = hx[0]; el = hx[1] }", "if (pose.arms) [hd, el] = pose.arms[s]; else if (hx) { hd = hx[0]; el = hx[1] }")
 rep("partOfDay(DAY.h) + slopeText()", "partOfDay(DAY.h) + slopeText() + hillReadout()")
 rep("live && !R.foot ? R.v / 30", "live && !R.foot ? Math.abs(R.v) / 30")
 
