@@ -1,6 +1,6 @@
 // Plan coordinates relative to the oak. Height is independent of depth, so
 // the landing shadow stays on the grass throughout the leap.
-const den={oak:null,kits:[{wait:1},{wait:2.4}],state:'home',delay:3.6,
+const den={oak:null,kits:[{wait:1,lift:0,blink:2.8},{wait:2.1,lift:0,blink:4.7}],state:'home',delay:3.6,
  x:-5,y:5,z:44,dir:-1,pitch:Math.PI/2,phase:0,carrying:false,delivered:0,
  elapsed:0,turn:1,hop:0,route:[],index:0};
 const nutFrames=new Map();
@@ -81,11 +81,11 @@ function oakGround(target,alarm){
  // A shallow arc between patches. Keep the straight, checked line as fallback.
  const bow=bRand(-.16,.16);
  run.bx=-dy*bow;run.by=dx*bow;
- let a=D.x,b=D.y;
- for(let i=1;i<=12;i++){
-  const u=i/12,k=4*u*(1-u),p=D.x+dx*u+k*run.bx,q=D.y+dy*u+k*run.by;
-  if(!oakClear(a,b,p,q)){run.bx=run.by=0;break}
-  a=p;b=q;
+ // Test the actual arc. Straight chords can miss a grazing collision.
+ const samples=Math.ceil(L*2.5);
+ for(let i=1;i<=samples;i++){
+  const u=i/samples,k=4*u*(1-u),p=D.x+dx*u+k*run.bx,q=D.y+dy*u+k*run.by;
+  if(blocked(D.oak.x+p,D.oak.y+q,1.3)){run.bx=run.by=0;break}
  }
  D.run=run;D.rate=0;D.phase=0;
  oakTurn('run',dir,.48*dy/Math.max(1,L),alarm);
@@ -137,14 +137,22 @@ function stepSquirrels(dt){
  const near=Math.hypot(R.x-O.x,R.y-O.y);
  if(near>460)return;
  const quiet=near>46&&LT.day>.36&&WX.rain<.6;
- for(const kit of D.kits){
-  if(!quiet){kit.peek=false;kit.wait=kit===D.kits[0]?2:3.7;kit.lift=0;continue}
+ // Leave the opening clear when the adult crosses the threshold.
+ const occupied=(D.state==='descend'||D.state==='ascend'||D.state==='reverse')&&D.progress<.23;
+ for(const [i,kit] of D.kits.entries()){
+  if(!quiet){kit.peek=false;kit.wait=i?3.7:2;kit.lift=0;continue}
   kit.wait-=dt;
   if(kit.wait<=0){
    kit.peek=!kit.peek;
-   kit.wait=kit.peek?bRand(1.7,4):bRand(4,11);
+   kit.wait=kit.peek?bRand(2.4,4.6):bRand(3.5,8);
+   kit.glance=bRand(.55,1.35);
   }
-  kit.lift=clamp((kit.lift||0)+(kit.peek?dt:-dt)*4,0,1);
+  kit.blink-=dt;
+  if(kit.blink<-.1)kit.blink=bRand(2,5);
+  if(kit.peek)kit.glance-=dt;
+  if(kit.peek&&kit.glance<=0){kit.look=!kit.look;kit.glance=bRand(.8,2.2)}
+  const target=kit.peek?(occupied?0:1):0;
+  kit.lift+=clamp(target-kit.lift,-dt*(occupied?8:4),dt*(i?1.7:2.1));
  }
  D.delay-=dt;
  if(D.state==='home'){

@@ -87,16 +87,49 @@ function drawSquirrelTurn(D){
  ctx.fillStyle='#3c2119';ctx.fillRect(-1,-2,1,1);ctx.fillRect(1,-2,1,1);
  ctx.fillStyle=D.carrying?'#ae632a':'#ffe1a3';ctx.fillRect(0,-1,1,2);
 }
+// The farther kit looks out in profile from the right wall. The other
+// rises behind the sill. Only its toes can cross the cut edge.
+const kitFur={d:'#59291b',r:'#99421d',f:'#c46227',h:'#eb9540',
+ c:'#ffda96',b:'#d38f4c',e:'#201519',n:'#371e16'};
+const kitFaces=[
+ ['f...r','fhhrd','feheb','.cnc.','dfcfr','rrbfd','drbrd'],
+ ['f..r','hhfr','efed','cnc.','rbrd','drrd'],
+ ['...r','.hfr','.efd','ncbf','.rbd','..rd','.rdd','.dd.'],
+ ['.f.r','.hfr','efed','cnc.','.rbd','..rd','.rdd','.dd.']
+];
 function drawKits(){
  const D=den;
- for(let i=0;i<2;i++){
-  const k=D.kits[i];if(!k.lift)continue;
-  const x=D.oak.x-7+i*4,y=D.oak.y-34-Math.round(k.lift*(i?8:4));
-  const rect=(a,b,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x+a,y+b,w,h)};
-  const look=Math.sin(t*2+i*4)>.4?1:0;
-  rect(-1,-1,2,2,'#b8531f');rect(-1,-2,1,1,'#e48636');
-  rect(0,-2,1,1,'#9b421e');rect(-1+look,0,1,1,'#ffe0a2');
-  if(k.wait%2>.12)rect(-1+look,-1,1,1,'#261914');
-  if(k.lift>.85)rect(-1,1,2,1,'#d87b32');
+ ctx.save();
+ ctx.translate(D.oak.x-13,D.oak.y-49);
+ for(let i=1;i>=0;i--){
+  const k=D.kits[i];
+  if(k.lift<=0)continue;
+  const u=smst(k.lift),look=!!k.look&&k.lift>.85;
+  const face=kitFaces[i*2+Number(look)];
+  const x=i?11-Math.round(2*u):5;
+  const y=i?14-Math.round(8*u):16-Math.round(6*u);
+  // Hide fur behind the lip, including the shadow cast on the inner wall.
+  for(let pass=0;pass<2;pass++){
+   for(let j=0;j<face.length;j++)for(let a=0;a<face[j].length;a++){
+    const p=face[j][a];
+    if(p==='.')continue;
+    const px=x+a+(1-pass),py=y+j+(1-pass),wall=oakCavity[py]?.[px];
+    if(!wall||!'0123'.includes(wall))continue;
+    if(!pass){ctx.fillStyle='rgba(12,7,9,.63)';ctx.fillRect(px,py,1,1);continue}
+    ctx.fillStyle=kitFur[p==='e'&&k.blink<0?'r':p];
+    ctx.fillRect(px,py,1,1);
+    const shade=(1-u)*.74+(i?.13:.02)+(wall==='0'?0:.06)+(j>3?.21:0);
+    ctx.fillStyle='rgba(24,12,10,'+Math.min(.94,shade)+')';
+    ctx.fillRect(px,py,1,1);
+   }
+  }
+  if(!i&&u>.88){
+   for(const toe of [5,8]){
+    ctx.fillStyle='#552e1a';ctx.fillRect(toe,17,2,1);
+    ctx.fillStyle='#c57635';ctx.fillRect(toe,16,2,1);
+    ctx.fillStyle='#e2a35a';ctx.fillRect(toe,16,1,1);
+   }
+  }
  }
+ ctx.restore();
 }

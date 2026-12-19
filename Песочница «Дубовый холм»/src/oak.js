@@ -1,3 +1,45 @@
+// The same cut edge masks the kits and defines the recessed bark. Light
+// catches the lower and right inner walls, leaving the overhang in shade.
+const oakCavity=[
+ '.........d.......',
+ '.......rdc.......',
+ '......rccddd.....',
+ '.....rcbbaaac....',
+ '....rcba0000ac...',
+ '...hrba000000bc..',
+ '...rca00000012c..',
+ '..src000000012bd.',
+ '..rba0000000123c.',
+ '..rba0000000123c.',
+ '..hca0000001123c.',
+ '..rba0000000123c.',
+ '..rcb0000001123d.',
+ '..src100001122rd.',
+ '...rc211112233c..',
+ '...hr3223323hrd..',
+ '....hrrhsshrdc...',
+ '.....rcbbcrdd....',
+ '.....drhhhrc.....',
+ '......bdcrd......',
+ '.......d.d.......'
+];
+const hollowColors={
+ d:[57,38,27],c:[77,49,32],r:[121,78,43],h:[158,107,61],s:[192,142,81],
+ b:[45,29,23],a:[31,21,18],0:[16,12,14],1:[42,25,20],2:[73,45,29],3:[109,70,42]
+};
+function carveHollow(s,x,y){
+ oakCavity.forEach((row,j)=>{
+  for(let i=0;i<row.length;i++){
+   const col=hollowColors[row[i]];
+   if(col)s.set(x+i,y+j,col);
+  }
+ });
+ // Splintered grain and dry grasses lining the floor of the hollow.
+ for(const [a,b,u,v,tone] of [[2,9,1,6,'d'],[1,6,3,3,'r'],[14,10,15,14,'d'],
+   [6,18,4,21,'d'],[5,14,8,15,'r'],[8,15,11,13,'c'],[9,15,12,14,'h'],[6,15,5,13,'c']])
+  s.line(x+a,y+b,x+u,y+v,hollowColors[tone]);
+}
+
 // The same broadleaf skeleton, materials and light field as the surrounding grove.
 // Two load-bearing limbs are trained to fixed anchors before rasterisation.
 function summitOak(){
@@ -62,9 +104,7 @@ PF.ancientOak=()=>{
  const wood=[[42,30,24],[66,44,28],[98,64,39],[138,93,56],[186,140,83],[211,178,116]];
  const line=(x,y,u,v,c)=>s.line(X+x,Y+y,X+u,Y+v,wood[c]);
  const oval=(x,y,w,h,c)=>s.ell(X+x,Y+y,w,h,wood[c]);
- oval(-5,-39,7,10,2);oval(-5,-40,6,9,1);
- s.ell(X-5,Y-39,5,8,[28,20,17]);
- for(let i=0;i<7;i++)line(-11+i,-34+i%3,-10+i,-32+i%2,2+i%2);
+ carveHollow(s,X-13,Y-49);
 
  // Four continuous runs of rope, each looped over the limb and knotted below the plank.
  for(const side of [-1,1]){

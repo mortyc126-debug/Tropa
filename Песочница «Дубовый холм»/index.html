@@ -8454,6 +8454,48 @@ PLACES.koltso={
  exits:[{id:'east',x:1200,y:500,to:'Старая штольня',km:2.2},{id:'west',x:0,y:151,to:'Брошенная деревня',km:2.2},{id:'south',x:570,y:1060,to:'Метеостанция',km:3.1}]
 };
 
+// The same cut edge masks the kits and defines the recessed bark. Light
+// catches the lower and right inner walls, leaving the overhang in shade.
+const oakCavity=[
+ '.........d.......',
+ '.......rdc.......',
+ '......rccddd.....',
+ '.....rcbbaaac....',
+ '....rcba0000ac...',
+ '...hrba000000bc..',
+ '...rca00000012c..',
+ '..src000000012bd.',
+ '..rba0000000123c.',
+ '..rba0000000123c.',
+ '..hca0000001123c.',
+ '..rba0000000123c.',
+ '..rcb0000001123d.',
+ '..src100001122rd.',
+ '...rc211112233c..',
+ '...hr3223323hrd..',
+ '....hrrhsshrdc...',
+ '.....rcbbcrdd....',
+ '.....drhhhrc.....',
+ '......bdcrd......',
+ '.......d.d.......'
+];
+const hollowColors={
+ d:[57,38,27],c:[77,49,32],r:[121,78,43],h:[158,107,61],s:[192,142,81],
+ b:[45,29,23],a:[31,21,18],0:[16,12,14],1:[42,25,20],2:[73,45,29],3:[109,70,42]
+};
+function carveHollow(s,x,y){
+ oakCavity.forEach((row,j)=>{
+  for(let i=0;i<row.length;i++){
+   const col=hollowColors[row[i]];
+   if(col)s.set(x+i,y+j,col);
+  }
+ });
+ // Splintered grain and dry grasses lining the floor of the hollow.
+ for(const [a,b,u,v,tone] of [[2,9,1,6,'d'],[1,6,3,3,'r'],[14,10,15,14,'d'],
+   [6,18,4,21,'d'],[5,14,8,15,'r'],[8,15,11,13,'c'],[9,15,12,14,'h'],[6,15,5,13,'c']])
+  s.line(x+a,y+b,x+u,y+v,hollowColors[tone]);
+}
+
 // The same broadleaf skeleton, materials and light field as the surrounding grove.
 // Two load-bearing limbs are trained to fixed anchors before rasterisation.
 function summitOak(){
@@ -8518,9 +8560,7 @@ PF.ancientOak=()=>{
  const wood=[[42,30,24],[66,44,28],[98,64,39],[138,93,56],[186,140,83],[211,178,116]];
  const line=(x,y,u,v,c)=>s.line(X+x,Y+y,X+u,Y+v,wood[c]);
  const oval=(x,y,w,h,c)=>s.ell(X+x,Y+y,w,h,wood[c]);
- oval(-5,-39,7,10,2);oval(-5,-40,6,9,1);
- s.ell(X-5,Y-39,5,8,[28,20,17]);
- for(let i=0;i<7;i++)line(-11+i,-34+i%3,-10+i,-32+i%2,2+i%2);
+ carveHollow(s,X-13,Y-49);
 
  // Four continuous runs of rope, each looped over the limb and knotted below the plank.
  for(const side of [-1,1]){
@@ -8674,23 +8714,56 @@ function drawSquirrelTurn(D){
  ctx.fillStyle='#3c2119';ctx.fillRect(-1,-2,1,1);ctx.fillRect(1,-2,1,1);
  ctx.fillStyle=D.carrying?'#ae632a':'#ffe1a3';ctx.fillRect(0,-1,1,2);
 }
+// The farther kit looks out in profile from the right wall. The other
+// rises behind the sill. Only its toes can cross the cut edge.
+const kitFur={d:'#59291b',r:'#99421d',f:'#c46227',h:'#eb9540',
+ c:'#ffda96',b:'#d38f4c',e:'#201519',n:'#371e16'};
+const kitFaces=[
+ ['f...r','fhhrd','feheb','.cnc.','dfcfr','rrbfd','drbrd'],
+ ['f..r','hhfr','efed','cnc.','rbrd','drrd'],
+ ['...r','.hfr','.efd','ncbf','.rbd','..rd','.rdd','.dd.'],
+ ['.f.r','.hfr','efed','cnc.','.rbd','..rd','.rdd','.dd.']
+];
 function drawKits(){
  const D=den;
- for(let i=0;i<2;i++){
-  const k=D.kits[i];if(!k.lift)continue;
-  const x=D.oak.x-7+i*4,y=D.oak.y-34-Math.round(k.lift*(i?8:4));
-  const rect=(a,b,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x+a,y+b,w,h)};
-  const look=Math.sin(t*2+i*4)>.4?1:0;
-  rect(-1,-1,2,2,'#b8531f');rect(-1,-2,1,1,'#e48636');
-  rect(0,-2,1,1,'#9b421e');rect(-1+look,0,1,1,'#ffe0a2');
-  if(k.wait%2>.12)rect(-1+look,-1,1,1,'#261914');
-  if(k.lift>.85)rect(-1,1,2,1,'#d87b32');
+ ctx.save();
+ ctx.translate(D.oak.x-13,D.oak.y-49);
+ for(let i=1;i>=0;i--){
+  const k=D.kits[i];
+  if(k.lift<=0)continue;
+  const u=smst(k.lift),look=!!k.look&&k.lift>.85;
+  const face=kitFaces[i*2+Number(look)];
+  const x=i?11-Math.round(2*u):5;
+  const y=i?14-Math.round(8*u):16-Math.round(6*u);
+  // Hide fur behind the lip, including the shadow cast on the inner wall.
+  for(let pass=0;pass<2;pass++){
+   for(let j=0;j<face.length;j++)for(let a=0;a<face[j].length;a++){
+    const p=face[j][a];
+    if(p==='.')continue;
+    const px=x+a+(1-pass),py=y+j+(1-pass),wall=oakCavity[py]?.[px];
+    if(!wall||!'0123'.includes(wall))continue;
+    if(!pass){ctx.fillStyle='rgba(12,7,9,.63)';ctx.fillRect(px,py,1,1);continue}
+    ctx.fillStyle=kitFur[p==='e'&&k.blink<0?'r':p];
+    ctx.fillRect(px,py,1,1);
+    const shade=(1-u)*.74+(i?.13:.02)+(wall==='0'?0:.06)+(j>3?.21:0);
+    ctx.fillStyle='rgba(24,12,10,'+Math.min(.94,shade)+')';
+    ctx.fillRect(px,py,1,1);
+   }
+  }
+  if(!i&&u>.88){
+   for(const toe of [5,8]){
+    ctx.fillStyle='#552e1a';ctx.fillRect(toe,17,2,1);
+    ctx.fillStyle='#c57635';ctx.fillRect(toe,16,2,1);
+    ctx.fillStyle='#e2a35a';ctx.fillRect(toe,16,1,1);
+   }
+  }
  }
+ ctx.restore();
 }
 
 // Plan coordinates relative to the oak. Height is independent of depth, so
 // the landing shadow stays on the grass throughout the leap.
-const den={oak:null,kits:[{wait:1},{wait:2.4}],state:'home',delay:3.6,
+const den={oak:null,kits:[{wait:1,lift:0,blink:2.8},{wait:2.1,lift:0,blink:4.7}],state:'home',delay:3.6,
  x:-5,y:5,z:44,dir:-1,pitch:Math.PI/2,phase:0,carrying:false,delivered:0,
  elapsed:0,turn:1,hop:0,route:[],index:0};
 const nutFrames=new Map();
@@ -8771,11 +8844,11 @@ function oakGround(target,alarm){
  // A shallow arc between patches. Keep the straight, checked line as fallback.
  const bow=bRand(-.16,.16);
  run.bx=-dy*bow;run.by=dx*bow;
- let a=D.x,b=D.y;
- for(let i=1;i<=12;i++){
-  const u=i/12,k=4*u*(1-u),p=D.x+dx*u+k*run.bx,q=D.y+dy*u+k*run.by;
-  if(!oakClear(a,b,p,q)){run.bx=run.by=0;break}
-  a=p;b=q;
+ // Test the actual arc. Straight chords can miss a grazing collision.
+ const samples=Math.ceil(L*2.5);
+ for(let i=1;i<=samples;i++){
+  const u=i/samples,k=4*u*(1-u),p=D.x+dx*u+k*run.bx,q=D.y+dy*u+k*run.by;
+  if(blocked(D.oak.x+p,D.oak.y+q,1.3)){run.bx=run.by=0;break}
  }
  D.run=run;D.rate=0;D.phase=0;
  oakTurn('run',dir,.48*dy/Math.max(1,L),alarm);
@@ -8827,14 +8900,22 @@ function stepSquirrels(dt){
  const near=Math.hypot(R.x-O.x,R.y-O.y);
  if(near>460)return;
  const quiet=near>46&&LT.day>.36&&WX.rain<.6;
- for(const kit of D.kits){
-  if(!quiet){kit.peek=false;kit.wait=kit===D.kits[0]?2:3.7;kit.lift=0;continue}
+ // Leave the opening clear when the adult crosses the threshold.
+ const occupied=(D.state==='descend'||D.state==='ascend'||D.state==='reverse')&&D.progress<.23;
+ for(const [i,kit] of D.kits.entries()){
+  if(!quiet){kit.peek=false;kit.wait=i?3.7:2;kit.lift=0;continue}
   kit.wait-=dt;
   if(kit.wait<=0){
    kit.peek=!kit.peek;
-   kit.wait=kit.peek?bRand(1.7,4):bRand(4,11);
+   kit.wait=kit.peek?bRand(2.4,4.6):bRand(3.5,8);
+   kit.glance=bRand(.55,1.35);
   }
-  kit.lift=clamp((kit.lift||0)+(kit.peek?dt:-dt)*4,0,1);
+  kit.blink-=dt;
+  if(kit.blink<-.1)kit.blink=bRand(2,5);
+  if(kit.peek)kit.glance-=dt;
+  if(kit.peek&&kit.glance<=0){kit.look=!kit.look;kit.glance=bRand(.8,2.2)}
+  const target=kit.peek?(occupied?0:1):0;
+  kit.lift+=clamp(target-kit.lift,-dt*(occupied?8:4),dt*(i?1.7:2.1));
  }
  D.delay-=dt;
  if(D.state==='home'){

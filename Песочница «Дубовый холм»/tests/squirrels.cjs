@@ -24,6 +24,11 @@ for(const fps of [25,60,120]){
   for(let i=0;i<fps*seconds;i++){tick();if(test())return}
   assert.fail('timeout in '+d.state);
  }
+ // The front kit must clear the lip as the adult comes out.
+ d.delay=3.25;
+ until(()=>d.kits.every(k=>k.lift>.9),3.2);
+ until(()=>d.state==='descend'&&d.elapsed>.16,2);
+ assert(d.kits.every(k=>k.lift===0));
  for(const state of ['descend','jumpDown','turn','run','search','jumpUp','ascend']){
   until(()=>d.state===state&&d.elapsed>.07,45);
   R.x=0;R.y=22;tick();
@@ -34,4 +39,30 @@ for(const fps of [25,60,120]){
  const before=d.delivered;
  until(()=>d.delivered>before,45);
  console.log(fps+' fps OK');
+}
+
+// Exercise the first peek (before a kit has ever turned), both profiles,
+// clipping behind the rim and full retreat.
+{
+ const kits=[{lift:0,blink:2},{lift:0,blink:3}],pixels=[];
+ const ctx={save(){},restore(){},translate(){},fillRect(x,y,w,h){
+  for(let i=0;i<w;i++)pixels.push([x+i,y]);
+ }};
+ const read=name=>fs.readFileSync(__dirname+'/../src/'+name+'.js','utf8');
+ const {drawKits,oakCavity}=vm.runInNewContext(
+  read('oak')+'\n'+read('fur')+'\n;({drawKits,oakCavity})',
+  {PF:{},ctx,smst:x=>x*x*(3-2*x),den:{kits,oak:{x:13,y:49}}});
+ for(const look of [undefined,true,false]){
+  for(let i=0;i<=10;i++){
+   for(const k of kits)Object.assign(k,{lift:i/10,look});
+   pixels.length=0;drawKits();
+   if(!i)assert.equal(pixels.length,0);
+   if(i===10)assert(pixels.length>40);
+   for(const [x,y] of pixels){
+    const toe=y>=16&&y<=17&&[5,6,8,9].includes(x);
+    assert(toe||'0123'.includes(oakCavity[y][x]),'fur outside opening');
+   }
+  }
+ }
+ console.log('Hollow and kits OK');
 }
