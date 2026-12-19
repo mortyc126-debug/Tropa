@@ -1,67 +1,71 @@
-// Each limb is a tapered bundle of bark ridges, following the same knots.
+// The same broadleaf skeleton, materials and light field as the surrounding grove.
+// Two load-bearing limbs are trained to fixed anchors before rasterisation.
+function summitOak(){
+ const tree=growBroad(3178,{h:206,leaves:.93,lone:false},{
+  ...BROAD.oak,stems:[1,1],r0:[10,1],lean:.28,trunk:[.68,.04],
+  crown:[.52,.04],limbs:[7,2],depth:2,reach:.24,stubs:.12
+ });
+ tree.hollow=null;
+ const stem=tree.S.filter(g=>g.kind==='trunk');
+ function limb(start,...knots){
+  let a=start;
+  for(const [x,z,r] of knots){
+   const b=[x,0,z];
+   tree.S.push({a,b,r0:r*1.24,r1:r,kind:'limb',id:tree.S.length});
+   a=b;
+  }
+ }
+ limb(stem[9].b,[-21,66,8],[-36,76,6],[-59,78,5],[-73,81,4],[-87,96,2],[-93,109,1]);
+ limb([-73,0,81],[-89,83,2],[-104,92,1],[-109,101,.5]);
+ limb([-36,0,76],[-45,88,3],[-43,107,2],[-55,129,1]);
+ limb(stem[10].b,[23,73,9],[39,83,7],[64,78,6],[91,89,5],[106,90,3],[121,108,2],[145,117,.7]);
+ limb([91,0,89],[82,103,3],[88,117,1.8],[85,131,.7]);
+ limb([39,0,83],[57,98,4],[55,119,2],[72,133,1]);
+ const r=mulberry(308);
+ for(const [x,z] of [[-93,109],[-109,101],[145,117],[85,131],[-55,129],[72,133]]){
+  for(let i=0;i<34;i++)tree.LV.push({p:[x+(r()-.5)*18,r()*7,z+(r()-.5)*13],n:6});
+ }
+ tree.tone=.14;
+ return renderTree(tree);
+}
+
 PF.ancientOak=()=>{
- const s=new Spr(324,310),r=mulberry(3178),X=159,Y=289;
- const wood=[[47,35,29],[63,46,36],[79,56,41],[95,68,48],[117,84,53],[140,105,66]];
- function limb(...points){
-  const n=Math.ceil(points[0][2]*3);
-  for(let i=0;i<=n;i++){
-   const f=i/n*2-1;
-   let prev,shade=0;
-   for(let j=1;j<points.length;j++){
-    const [x,y,a]=points[j-1],[u,v,b]=points[j],len=Math.hypot(u-x,v-y);
-    for(let k=0;k<=len;k+=.85){
-     const t=k/len,h=a+(b-a)*t,off=f*h+Math.sin((y+k)*.28+i*.38)*h*.055;
-     const px=X+x+(u-x)*t+(v-y)*off/len,py=Y+y+(v-y)*t-(u-x)*off/len;
-     if(!prev||r()<.095)shade=Math.floor(r()*3)-1;
-     const c=wood[clamp(Math.round(2.4+1.5*f+shade+Math.sin(i*1.72)*.75),0,5)];
-     if(prev)s.line(...prev,px,py,c,2);
-     prev=[px,py];
-    }
-   }
+ const model=summitOak(),{s,ax:X,ay:Y}=model,r=mulberry(171);
+ const wood=[[42,30,24],[66,44,28],[98,64,39],[138,93,56],[186,140,83],[211,178,116]];
+ const line=(x,y,u,v,c)=>s.line(X+x,Y+y,X+u,Y+v,wood[c]);
+ const oval=(x,y,w,h,c)=>s.ell(X+x,Y+y,w,h,wood[c]);
+ oval(-5,-39,7,10,2);oval(-5,-40,6,9,1);
+ s.ell(X-5,Y-39,5,8,[28,20,17]);
+ for(let i=0;i<7;i++)line(-11+i,-34+i%3,-10+i,-32+i%2,2+i%2);
+
+ // Four continuous runs of rope, each looped over the limb and knotted below the plank.
+ for(const side of [-1,1]){
+  const x=-48+side*9, top=side<0?-82:-80;
+  for(const d of [-1,1]){
+   const u=x+d*2;
+   line(u,top,u,-9,1);line(u-1,top,u-1,-9,4);
+   for(let j=top+3;j<-12;j+=5)line(u-1,j,u,j-1,3);
+   for(let i=0;i<3;i++)line(u-1,top+i*2,u+1,top+i*2-1,5);
+   oval(u,-8,1.5,1.5,1);line(u-1,-9,u+1,-8,4);
   }
  }
- limb([1,-31,17],[-12,-81,14],[-7,-109,12],[-20,-143,10],[6,-199,6],[3,-254,1]);
- limb([-9,-92,10],[-40,-124,9],[-77,-134,6],[-91,-171,4],[-126,-196,1]);
- limb([-20,-144,9],[26,-164,8],[66,-201,4],[119,-217,1]);
- limb([-6,-44,11],[-28,-68,8],[-59,-79,5],[-86,-79,3],[-116,-104,1]);
- limb([-63,-79,4],[-68,-103,2],[-92,-120,1]);
- limb([-7,-55,13],[25,-84,10],[65,-79,7],[98,-91,5],[125,-89,3],[149,-108,1]);
- limb([31,-83,7],[58,-111,5],[57,-137,3],[99,-169,1]);
- limb([99,-90,4],[119,-116,3],[145,-126,1]);
- limb([0,-3,19],[-6,-26,15],[0,-48,14],[-10,-75,10],[-9,-100,4]);
- for(const d of [-1,1]){
-  limb([d*6,-23,10],[d*14,-6,7],[d*23,0,4],[d*34,3,1]);
-  limb([d*4,-21,6],[d*6,1,6],[d*15,8,1]);
+ s.rect(X-61,Y-14,X-35,Y-9,wood[0]);
+ for(let i=0;i<2;i++){
+  const y=-14+i*3;
+  line(-60,y,-36,y,4);line(-60,y+1,-36,y+1,3);
+  line(-53+i*6,y+1,-48+i*6,y+1,2);
+  for(const x of [-59,-55,-41,-37])oval(x,y,1,1,1);
  }
- s.ell(X-5,Y-39,6,10,wood[3]);s.ell(X-5,Y-39,5,8,wood[1]);s.ell(X-5,Y-40,4,7,[37,29,25]);
- for(let i=0;i<120;i++){
-  const x=X+Math.floor(r()*56)-28,y=Y-Math.floor(r()*16);
-  if(s.has(x,y))s.ell(x,y,1,1,r()<.5?[77,78,35]:[102,101,43]);
+ // Interwoven sticks around a grass-lined cup in the right fork.
+ oval(94,-96,11,5,0);oval(94,-98,10,4,3);oval(94,-98,8,3,1);
+ for(const [x,y] of [[90,-98],[95,-99],[99,-97]]){
+  s.ell(X+x,Y+y,2,2.7,[152,171,140]);s.ell(X+x-1,Y+y-1,1,1.6,[222,218,178]);
+  s.set(X+x+1,Y+y,[101,95,67]);
  }
- // High, open autumn crown with hanging sprays of leaves.
- for(const [x,y,size] of [[0,-229,74],[-76,-208,61],[76,-206,62],[-70,-164,37],[98,-163,39],[-109,-111,17],[135,-127,14],[56,-137,22]]){
-  for(let j=0;j<size*1.3;j++){
-   const a=r()*Math.PI*2,d=Math.sqrt(r())*size,u=X+x+Math.cos(a)*d,v=Y+y+Math.sin(a)*d*.64,w=3+r()*size*.19;
-   const shade=clamp(1+(Y+y-v)/size,.65,1.3);
-   for(let i=0;i<w*6;i++){
-    const f=shade*(.65+r()*.45+i/w*.052);
-    s.ell(u+(r()-.5)*w*2,v+(r()-.5)*w*1.4-i*.035,1+r()*2,1+r(),[149*f,86*f,30*f]);
-   }
-  }
+ for(let i=0;i<53;i++){
+  const x=r()*18-9,y=-96+Math.floor(r()*5)-Math.abs(x)*.25;
+  line(91+x,y,97+x,y+(i%2?2:-2),1+i%4);
  }
- for(const x of [X-56,X-40]){
-  s.line(x,Y-80,x,Y-10,[154,121,75]);s.line(x+1,Y-78,x+1,Y-10,wood[1]);
-  for(let i=0;i<3;i++)s.line(x-1,Y-78+i*2,x+2,Y-79+i*2,[180,141,88]);
- }
- s.rect(X-58,Y-12,X-38,Y-8,wood[1]);s.rect(X-58,Y-12,X-38,Y-11,wood[5]);
- s.line(X-55,Y-10,X-42,Y-10,wood[3]);
- const nx=X+91,ny=Y-95;
- s.ell(nx,ny,9,4,wood[0]);
- for(const i of [-3,1,4])s.ell(nx+i,ny-2,1.6,2.1,[188,202,166]);
- for(let i=0;i<33;i++){
-  const a=Math.floor(r()*13)-8,b=Math.floor(r()*4);
-  s.line(nx+a,ny+b,nx+a+5,ny+b+(i%2?2:-2),wood[1+i%5]);
- }
- s.outline(.58,.8);
- return {s,ax:X,ay:Y,solids:[[-16,-10,15,4],[-22,-4,22,2],[-58,-4,-38,1]]};
+ line(85,-95,80,-99,2);line(102,-96,107,-100,3);
+ return {...model,solids:[[-15,-10,15,8],[-20,-4,20,4],[-61,-5,-35,2]]};
 };

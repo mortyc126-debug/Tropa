@@ -28,13 +28,15 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\n" + local("oak.js") + "\n" + local("bath.js") + "\nconst PL = PLACES.koltso;")
+rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\n" + local("oak.js") + "\n" + local("squirrels.js") + "\n" + local("bath.js") + "\nconst PL = PLACES.koltso;")
 # The spiral is sampled analytically. Avoid multiplying segment count by eight.
 rep("o.line = wanderLine(o.line,", "if (L.id !== 'spiral') o.line = wanderLine(o.line,")
 rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y)")
 rep("function terrH(x, y, full = true) {", "function terrH(x, y, full = true) { const hill=hillHeight(x,y); if(hill!==null)return hill;")
 rep("return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);", "return hillHit(x, y, rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);")
-rep("stepBirds(dt); stepTracks(dt)", "stepBath(dt); stepBirds(dt); stepTracks(dt)")
+rep("stepBirds(dt); stepTracks(dt)", "stepSquirrels(dt); stepBath(dt); stepBirds(dt); stepTracks(dt)")
+rep("list.push([rkey, null]);", "list.push([rkey, null]); queueSquirrels(list);")
+rep("if (o && o.bird) { drawBird(o.bird);", "if (o?.oakLife) { o.oakLife(); continue } if (o && o.bird) { drawBird(o.bird);")
 rep("treeBird && r < .32", "treeBird && !B.node?.hill && r < .32")
 rep("objsIn(cx0 - 60, cy0 - 20, cx0 + W + 60, cy0 + H + 110)", "objsIn(cx0 - 165, cy0 - 20, cx0 + W + 165, cy0 + H + 310)")
 

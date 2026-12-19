@@ -8365,9 +8365,6 @@ PF.rotunda=()=>{
     t3line(m,ring(i,22,11),ring(i+1,22,11),sun);
    }
   }
-  for(const z of [8,13,16])t3box(m,-12,28,z,12,31,z+1.6,oak);
-  t3box(m,-12,23,8,12,29,9,sun);
-  for(const x of [-10,10])post(x,29,4,1,13,dark);
   for(const x of [-18,18]){
    t3box(m,x-3,1,1,x+3,6,6,dark);
    for(let i=0;i<7;i++)post(x-3+i,3,6,.55,2+i%3,i%2?[153,44,28]:[196,103,34]);
@@ -8440,11 +8437,9 @@ PLACES.koltso={
   {id:"oak",p:"ancientOak",x:553,y:510},
   {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
-  {id:'rest',p:'bench',x:546,y:546},
   {id:'bath',p:'birdbath',x:652,y:562},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
-  {id:'ridge',p:'bench',x:314,y:577},
   ...grove,...markers.filter(o=>Math.hypot(o.x-505,o.y-510)>17),...stones
  ],
  scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,678,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
@@ -8459,73 +8454,228 @@ PLACES.koltso={
  exits:[{id:'east',x:1200,y:500,to:'Старая штольня',km:2.2},{id:'west',x:0,y:151,to:'Брошенная деревня',km:2.2},{id:'south',x:570,y:1060,to:'Метеостанция',km:3.1}]
 };
 
-// Each limb is a tapered bundle of bark ridges, following the same knots.
+// The same broadleaf skeleton, materials and light field as the surrounding grove.
+// Two load-bearing limbs are trained to fixed anchors before rasterisation.
+function summitOak(){
+ const tree=growBroad(3178,{h:206,leaves:.93,lone:false},{
+  ...BROAD.oak,stems:[1,1],r0:[10,1],lean:.28,trunk:[.68,.04],
+  crown:[.52,.04],limbs:[7,2],depth:2,reach:.24,stubs:.12
+ });
+ tree.hollow=null;
+ const stem=tree.S.filter(g=>g.kind==='trunk');
+ function limb(start,...knots){
+  let a=start;
+  for(const [x,z,r] of knots){
+   const b=[x,0,z];
+   tree.S.push({a,b,r0:r*1.24,r1:r,kind:'limb',id:tree.S.length});
+   a=b;
+  }
+ }
+ limb(stem[9].b,[-21,66,8],[-36,76,6],[-59,78,5],[-73,81,4],[-87,96,2],[-93,109,1]);
+ limb([-73,0,81],[-89,83,2],[-104,92,1],[-109,101,.5]);
+ limb([-36,0,76],[-45,88,3],[-43,107,2],[-55,129,1]);
+ limb(stem[10].b,[23,73,9],[39,83,7],[64,78,6],[91,89,5],[106,90,3],[121,108,2],[145,117,.7]);
+ limb([91,0,89],[82,103,3],[88,117,1.8],[85,131,.7]);
+ limb([39,0,83],[57,98,4],[55,119,2],[72,133,1]);
+ const r=mulberry(308);
+ for(const [x,z] of [[-93,109],[-109,101],[145,117],[85,131],[-55,129],[72,133]]){
+  for(let i=0;i<34;i++)tree.LV.push({p:[x+(r()-.5)*18,r()*7,z+(r()-.5)*13],n:6});
+ }
+ tree.tone=.14;
+ return renderTree(tree);
+}
+
 PF.ancientOak=()=>{
- const s=new Spr(324,310),r=mulberry(3178),X=159,Y=289;
- const wood=[[47,35,29],[63,46,36],[79,56,41],[95,68,48],[117,84,53],[140,105,66]];
- function limb(...points){
-  const n=Math.ceil(points[0][2]*3);
-  for(let i=0;i<=n;i++){
-   const f=i/n*2-1;
-   let prev,shade=0;
-   for(let j=1;j<points.length;j++){
-    const [x,y,a]=points[j-1],[u,v,b]=points[j],len=Math.hypot(u-x,v-y);
-    for(let k=0;k<=len;k+=.85){
-     const t=k/len,h=a+(b-a)*t,off=f*h+Math.sin((y+k)*.28+i*.38)*h*.055;
-     const px=X+x+(u-x)*t+(v-y)*off/len,py=Y+y+(v-y)*t-(u-x)*off/len;
-     if(!prev||r()<.095)shade=Math.floor(r()*3)-1;
-     const c=wood[clamp(Math.round(2.4+1.5*f+shade+Math.sin(i*1.72)*.75),0,5)];
-     if(prev)s.line(...prev,px,py,c,2);
-     prev=[px,py];
-    }
-   }
+ const model=summitOak(),{s,ax:X,ay:Y}=model,r=mulberry(171);
+ const wood=[[42,30,24],[66,44,28],[98,64,39],[138,93,56],[186,140,83],[211,178,116]];
+ const line=(x,y,u,v,c)=>s.line(X+x,Y+y,X+u,Y+v,wood[c]);
+ const oval=(x,y,w,h,c)=>s.ell(X+x,Y+y,w,h,wood[c]);
+ oval(-5,-39,7,10,2);oval(-5,-40,6,9,1);
+ s.ell(X-5,Y-39,5,8,[28,20,17]);
+ for(let i=0;i<7;i++)line(-11+i,-34+i%3,-10+i,-32+i%2,2+i%2);
+
+ // Four continuous runs of rope, each looped over the limb and knotted below the plank.
+ for(const side of [-1,1]){
+  const x=-48+side*9, top=side<0?-82:-80;
+  for(const d of [-1,1]){
+   const u=x+d*2;
+   line(u,top,u,-9,1);line(u-1,top,u-1,-9,4);
+   for(let j=top+3;j<-12;j+=5)line(u-1,j,u,j-1,3);
+   for(let i=0;i<3;i++)line(u-1,top+i*2,u+1,top+i*2-1,5);
+   oval(u,-8,1.5,1.5,1);line(u-1,-9,u+1,-8,4);
   }
  }
- limb([1,-31,17],[-12,-81,14],[-7,-109,12],[-20,-143,10],[6,-199,6],[3,-254,1]);
- limb([-9,-92,10],[-40,-124,9],[-77,-134,6],[-91,-171,4],[-126,-196,1]);
- limb([-20,-144,9],[26,-164,8],[66,-201,4],[119,-217,1]);
- limb([-6,-44,11],[-28,-68,8],[-59,-79,5],[-86,-79,3],[-116,-104,1]);
- limb([-63,-79,4],[-68,-103,2],[-92,-120,1]);
- limb([-7,-55,13],[25,-84,10],[65,-79,7],[98,-91,5],[125,-89,3],[149,-108,1]);
- limb([31,-83,7],[58,-111,5],[57,-137,3],[99,-169,1]);
- limb([99,-90,4],[119,-116,3],[145,-126,1]);
- limb([0,-3,19],[-6,-26,15],[0,-48,14],[-10,-75,10],[-9,-100,4]);
- for(const d of [-1,1]){
-  limb([d*6,-23,10],[d*14,-6,7],[d*23,0,4],[d*34,3,1]);
-  limb([d*4,-21,6],[d*6,1,6],[d*15,8,1]);
+ s.rect(X-61,Y-14,X-35,Y-9,wood[0]);
+ for(let i=0;i<2;i++){
+  const y=-14+i*3;
+  line(-60,y,-36,y,4);line(-60,y+1,-36,y+1,3);
+  line(-53+i*6,y+1,-48+i*6,y+1,2);
+  for(const x of [-59,-55,-41,-37])oval(x,y,1,1,1);
  }
- s.ell(X-5,Y-39,6,10,wood[3]);s.ell(X-5,Y-39,5,8,wood[1]);s.ell(X-5,Y-40,4,7,[37,29,25]);
- for(let i=0;i<120;i++){
-  const x=X+Math.floor(r()*56)-28,y=Y-Math.floor(r()*16);
-  if(s.has(x,y))s.ell(x,y,1,1,r()<.5?[77,78,35]:[102,101,43]);
+ // Interwoven sticks around a grass-lined cup in the right fork.
+ oval(94,-96,11,5,0);oval(94,-98,10,4,3);oval(94,-98,8,3,1);
+ for(const [x,y] of [[90,-98],[95,-99],[99,-97]]){
+  s.ell(X+x,Y+y,2,2.7,[152,171,140]);s.ell(X+x-1,Y+y-1,1,1.6,[222,218,178]);
+  s.set(X+x+1,Y+y,[101,95,67]);
  }
- // High, open autumn crown with hanging sprays of leaves.
- for(const [x,y,size] of [[0,-229,74],[-76,-208,61],[76,-206,62],[-70,-164,37],[98,-163,39],[-109,-111,17],[135,-127,14],[56,-137,22]]){
-  for(let j=0;j<size*1.3;j++){
-   const a=r()*Math.PI*2,d=Math.sqrt(r())*size,u=X+x+Math.cos(a)*d,v=Y+y+Math.sin(a)*d*.64,w=3+r()*size*.19;
-   const shade=clamp(1+(Y+y-v)/size,.65,1.3);
-   for(let i=0;i<w*6;i++){
-    const f=shade*(.65+r()*.45+i/w*.052);
-    s.ell(u+(r()-.5)*w*2,v+(r()-.5)*w*1.4-i*.035,1+r()*2,1+r(),[149*f,86*f,30*f]);
-   }
-  }
+ for(let i=0;i<53;i++){
+  const x=r()*18-9,y=-96+Math.floor(r()*5)-Math.abs(x)*.25;
+  line(91+x,y,97+x,y+(i%2?2:-2),1+i%4);
  }
- for(const x of [X-56,X-40]){
-  s.line(x,Y-80,x,Y-10,[154,121,75]);s.line(x+1,Y-78,x+1,Y-10,wood[1]);
-  for(let i=0;i<3;i++)s.line(x-1,Y-78+i*2,x+2,Y-79+i*2,[180,141,88]);
- }
- s.rect(X-58,Y-12,X-38,Y-8,wood[1]);s.rect(X-58,Y-12,X-38,Y-11,wood[5]);
- s.line(X-55,Y-10,X-42,Y-10,wood[3]);
- const nx=X+91,ny=Y-95;
- s.ell(nx,ny,9,4,wood[0]);
- for(const i of [-3,1,4])s.ell(nx+i,ny-2,1.6,2.1,[188,202,166]);
- for(let i=0;i<33;i++){
-  const a=Math.floor(r()*13)-8,b=Math.floor(r()*4);
-  s.line(nx+a,ny+b,nx+a+5,ny+b+(i%2?2:-2),wood[1+i%5]);
- }
- s.outline(.58,.8);
- return {s,ax:X,ay:Y,solids:[[-16,-10,15,4],[-22,-4,22,2],[-58,-4,-38,1]]};
+ line(85,-95,80,-99,2);line(102,-96,107,-100,3);
+ return {...model,solids:[[-15,-10,15,8],[-20,-4,20,4],[-61,-5,-35,2]]};
 };
+
+// Local coordinates are relative to the foot of the oak. The path back
+// retraces checked ground segments and the same footholds in reverse.
+const den={oak:null,kits:[{wait:1},{wait:2.4}],state:'home',delay:3.6,
+ x:-5,y:-39,dir:-1,phase:0,carrying:false,delivered:0,route:[],index:0};
+const nutFrames=new Map();
+function oakTrip(){
+ const D=den,O=D.oak;
+ const path=[[-5,-39],[-11,-32],[-14,-23],[-9,-13],[-12,0],[-13,14]];
+ let [x,y]=path[path.length-1];
+ for(let k=0;k<24&&path.length<9;k++){
+  const u=Math.round(bRand(-78,9)),v=Math.round(bRand(16,65)),dist=Math.hypot(u-x,v-y);
+  if(dist<14||dist>55||Math.hypot(O.x+u-R.x,O.y+v-R.y)<25)continue;
+  let clear=true;
+  const n=Math.ceil(dist/2);
+  for(let i=1;i<=n;i++){
+   const hit=blocked(O.x+x+(u-x)*i/n,O.y+y+(v-y)*i/n,1.3);
+   if(hit){clear=false;break}
+  }
+  if(clear){path.push([u,v]);x=u;y=v}
+ }
+ if(path.length<7)return;
+ D.route=path;D.index=1;D.state='out';D.delay=0;D.phase=0;
+}
+function stepSquirrels(dt){
+ const D=den;
+ if(!D.oak?.ready)D.oak=OBJS.find(o=>o.p==='ancientOak');
+ const O=D.oak;
+ if(!O?.ready)return;
+ if(!O.leafPts)Object.assign(O,{leafPts:O.sp.leafPts,pix:O.sp.s.d,lsp:'oak',canopy:122});
+ const near=Math.hypot(R.x-O.x,R.y-O.y);
+ if(near>460)return;
+ const quiet=near>46&&LT.day>.36&&WX.rain<.6;
+ for(const kit of D.kits){
+  if(!quiet){kit.peek=false;kit.wait=kit===D.kits[0]?2:3.7;kit.lift=0;continue}
+  kit.wait-=dt;
+  if(kit.wait<=0){
+   kit.peek=!kit.peek;
+   kit.wait=kit.peek?bRand(1.7,4):bRand(4,11);
+  }
+  kit.lift=clamp((kit.lift||0)+(kit.peek?dt:-dt)*4,0,1);
+ }
+ D.delay-=dt;
+ if(D.state==='home'){
+  if(quiet&&D.delay<=0)oakTrip();
+  return;
+ }
+ const alarm=Math.hypot(O.x+D.x-R.x,O.y+Math.max(0,D.y)-R.y)<23||!quiet;
+ if(alarm&&D.state!=='back'){
+  if(D.state==='out')D.index--;
+  D.state='back';D.delay=0;
+ }
+ if(D.state==='search'){
+  // Toss ordinary oak leaves. The same leaves settle and react to wheels and wind.
+  if(D.delay>.42&&leaves.length<240&&Math.random()<dt*2.7){
+   const x=O.x+D.x+5*D.dir,y=O.y+D.y;
+   leaves.push({x,y,gy:y,state:2,tt:0,vx:-D.dir*bRand(9,18),vy2:bRand(-5,5),
+    hop:0,life:bRand(12,21),k:lkPick('oak',Math.random).id,rot:Math.floor(Math.random()*8),age:.2});
+  }
+  if(D.delay>0)return;
+  if(D.index===D.route.length-1){
+   D.carrying=true;D.state='back';D.index--;D.delay=.48;
+  }else{D.index++;D.state='out'}
+  return;
+ }
+ if(D.delay>0&&!alarm)return;
+ const [x,y]=D.route[D.index],dx=x-D.x,dy=y-D.y,d=Math.hypot(dx,dy);
+ const climb=D.y<11;
+ const step=dt*(alarm?61:climb?26:D.carrying?37:33);
+ D.phase+=step/(climb?7:10);
+ if(Math.abs(dx)>.35)D.dir=Math.sign(dx);
+ if(d>step){D.x+=step*dx/d;D.y+=step*dy/d;return}
+ D.x=x;D.y=y;
+ if(D.state==='back'){
+  if(D.index===0){
+   if(D.carrying)D.delivered++;
+   D.carrying=false;D.state='home';D.delay=bRand(4,8);
+  }else D.index--;
+ }else if(D.index>=6){
+  D.state='search';D.delay=bRand(1.5,3.4);
+ }else{
+  if(D.index===2||D.index===5)D.delay=bRand(.24,.62);
+  D.index++;
+ }
+}
+
+// A tufted profile with an articulated tail, pale belly and grasping forepaws.
+function squirrelFrame(pose,frame,nut){
+ const key=pose+frame+Number(nut);
+ if(nutFrames.has(key))return nutFrames.get(key);
+ const s=new Spr(27,25),ink=[51,29,20],red=[174,74,26],back=[125,47,19],
+  sun=[222,117,43],bib=[246,195,120],tip=[247,222,171];
+ const e=(x,y,w,h,c)=>s.ell(13+x,13+y,w,h,c);
+ const dot=(x,y,c)=>s.set(13+x,13+y,c);
+ const run=pose==='bound',dig=pose==='dig',high=pose==='watch';
+ const spring=run&&frame%2, dip=dig&&frame%2;
+ const h=high?-5:dip?1:dig?0:-2, nose=high?2:5;
+ const tail=run?-4+frame%3:-8+frame%2;
+ for(let i=0;i<8;i++){
+  const a=i/7,x=-2-6*Math.sin(a*2.15),y=1+tail*a;
+  e(x,y,1+a,1+a,back);e(x,y-.8,1+a,1,red);
+  dot(x-1,y-1,sun);
+ }
+ e(-7,tail,1.5,1.1,sun);dot(-6,tail-1,bib);
+ e(0,0,spring?4:3,2,red);e(-2,0,2,2,back);e(-2,-1,1.6,1.4,sun);
+ e(1,h/2,2,high?3:1.6,red);e(2,h/2+1,1,1.6,bib);
+ e(-2-(spring?2:0),2,1.5,.9,back);e(3+(spring?2:0),high?0:2,1,.8,red);
+ e(nose-1,h-2,1,1.4,back);dot(nose-1,h-4,ink);
+ e(nose,h,2,2,sun);e(nose+1,h+1,1.3,1,bib);
+ dot(nose+1,h-1,ink);dot(nose+3,h,ink);
+ if(nut){e(nose+2,h+2,1.5,1.5,[126,75,29]);e(nose+2,h+1,1.5,.6,ink);dot(nose+2,h+2,tip)}
+ s.outline(.46,.64);
+ const cv=s.canvas();nutFrames.set(key,cv);return cv;
+}
+function drawKits(){
+ const D=den;
+ for(let i=0;i<2;i++){
+  const k=D.kits[i];
+  if(!k.lift)continue;
+  const x=D.oak.x-7+i*4,y=D.oak.y-34-Math.round(k.lift*(i?8:4));
+  const rect=(a,b,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x+a,y+b,w,h)};
+  rect(-2,-2,4,4,'#a94b1d');rect(-2,-4,1,3,'#c16426');rect(1,-4,1,3,'#c16426');
+  rect(-1,-2,2,2,'#ee9445');rect(-1,0,2,1,'#ffdea2');
+  if(k.wait%2>.12){rect(-2,-1,1,1,'#201712');rect(1,-1,1,1,'#201712')}
+  rect(-1,1,1,1,'#37221a');
+ }
+}
+function drawForager(){
+ const D=den,climb=D.y<9,search=D.state==='search',stop=D.delay>0;
+ const x=Math.round(D.oak.x+D.x),y=Math.round(D.oak.y+D.y);
+ const frame=Math.floor((stop?t*9:D.phase*4))%4;
+ const pose=stop&&!climb?(search&&D.delay>.42?'dig':'watch'):'bound';
+ const hop=climb||stop?0:Math.round(Math.abs(Math.sin(D.phase*Math.PI))*2);
+ if(!climb){
+  ctx.fillStyle='rgba(29,20,10,.35)';ctx.beginPath();ctx.ellipse(x,y,5,1.5,0,0,TAU);ctx.fill();
+ }
+ if(pose==='dig'&&D.index===D.route.length-1){
+  ctx.fillStyle='#653d1c';ctx.fillRect(x+D.dir*7,y-1,3,2);
+  ctx.fillStyle='#d99543';ctx.fillRect(x+D.dir*7+1,y-1,1,1);
+ }
+ ctx.save();ctx.translate(x,y-3-hop);
+ if(climb)ctx.rotate(D.state==='back'?-Math.PI/2:Math.PI/2);
+ else ctx.scale(D.dir,1);
+ ctx.drawImage(squirrelFrame(pose,frame,D.carrying),-13,-13);ctx.restore();
+}
+function queueSquirrels(list){
+ const D=den,O=D.oak;
+ if(!O?.ready||Math.abs(O.x-CAM.x-W/2)>W/2+110||Math.abs(O.y-CAM.y-H/2)>H/2+110)return;
+ list.push([O.y+.1,{oakLife:drawKits}]);
+ if(D.state!=='home')list.push([O.y+Math.max(.2,D.y),{oakLife:drawForager}]);
+}
 
 // Fixed footprint and rim. Only the surface changes as the basin fills.
 let bathWater=.42, bathStage=2, bathObject;
@@ -8573,7 +8723,7 @@ function stepBath(dt){
   if(!b||!BIRDS.includes(b)){
    if(!calm||d<44)continue;
    const rim={x:o.x+side*13,y:o.y+1,z:16,key:'rim'+side,hill:true};
-   v.branch={x:o.x-19+side*14,y:o.y-52,z:80+side*7,hill:true,key:'bough'+side};
+   v.branch={x:o.x-8+side*14,y:o.y-51,z:side<0?86:95,hill:true,key:'bough'+side};
    v.rim=rim;
    v.bird=b=bMake(v.kind,rim.x,rim.y,rim.z);
    b.st='perch';b.node=rim;b.f=-side;BOCC.add(rim.key);
@@ -9728,7 +9878,7 @@ function drawWorld() {
   drawLeaves(true);
   // everything standing, back to front, the rider among them; flat things (decks) first
   const rkey = riderKey(), list = VIS.map(o => [vegetationDepth(o, R, rkey, SOFT[o.t], RLIFT, ROXS, ROYS, RW, RH), o]);
-  list.push([rkey, null]);
+  list.push([rkey, null]); queueSquirrels(list);
   for (const o of FIGOBJ) o._figs = null; FIGOBJ.length = 0; const HF = R.foot ? heroNow() : null, RF = { fy: R.y, w: HF ? HF.w : RW, h: HF ? HF.h : RH, img: null }; for (const o of OCC) { (o._figs || (o._figs = [], FIGOBJ.push(o), o._figs)).push(RF) }
   for (const C of COWS) if (C.x > cx0 - 30 && C.x < cx0 + W + 30 && C.y > cy0 - 10 && C.y < cy0 + H + 40) list.push([C.y, { cow: C }]);
   for (const C of HENS) if (C.x > cx0 - 20 && C.x < cx0 + W + 20 && C.y > cy0 - 10 && C.y < cy0 + H + 30) list.push([C.y, { hen: C }]);
@@ -9743,7 +9893,7 @@ function drawWorld() {
     if (o && o.wire) { drawWire(o.wire); continue }
     if (o && o.cow) { drawCow(o.cow); continue } if (o && o.hen) { drawHen(o.hen); continue } if (o && o.dog) { drawDog(o.dog); continue }
     if (o && o.gull) { drawGull(o.gull); continue }
-    if (o && o.bird) { drawBird(o.bird); continue }
+    if (o?.oakLife) { o.oakLife(); continue } if (o && o.bird) { drawBird(o.bird); continue }
     if (o && o.bsh) { drawBirdShadow(o.bsh); continue }
     if (o && o.leaf) { drawLeafK(o.leaf, Math.round(o.leaf.x), Math.round(o.leaf.y - (o.leaf.hop || 0))); continue }
     if (o && o.npc) { const P = o.npc, S = npcSpr(P); ctx.fillStyle = 'rgba(10,14,8,.22)'; const pl = deckLift(P.x, P.y); ctx.beginPath(); ctx.ellipse(P.x + .5, P.y + .5 - pl, 3.9, 1.7, 0, 0, TAU); ctx.fill(); ctx.drawImage(S.cv, Math.round(P.x) - S.ax, Math.round(P.y - pl) - S.ay); continue }
@@ -10435,7 +10585,7 @@ function drawRings() { for (const q of RINGS) { const u = q.t / q.life;
     for (let i = 0; i < n; i++) { const ang = i / n * TAU; ctx.fillRect(Math.round(q.x + Math.cos(ang) * rad), Math.round(q.y + Math.sin(ang) * rad * .5), 1, 1) }
     if (q.k && q.t < .1) { ctx.fillStyle = 'rgba(236,244,246,.85)'; ctx.fillRect(Math.round(q.x), Math.round(q.y) - (q.t < .05 ? 1 : 2), 1, 1) } } } // (the splash thrown up in the middle)
 
-function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepBath(dt); stepBirds(dt); stepTracks(dt) }
+function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepSquirrels(dt); stepBath(dt); stepBirds(dt); stepTracks(dt) }
 // over the lit picture: the moths (in the lamplight they shine), the foxfire's specks; the birds over everything
 function drawLife() { worldT(); drawFoxDots(); drawGuardGlow(); drawMoths();
   drawBirdsHigh(); }

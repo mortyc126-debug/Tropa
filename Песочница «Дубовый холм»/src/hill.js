@@ -75,9 +75,6 @@ PF.rotunda=()=>{
     t3line(m,ring(i,22,11),ring(i+1,22,11),sun);
    }
   }
-  for(const z of [8,13,16])t3box(m,-12,28,z,12,31,z+1.6,oak);
-  t3box(m,-12,23,8,12,29,9,sun);
-  for(const x of [-10,10])post(x,29,4,1,13,dark);
   for(const x of [-18,18]){
    t3box(m,x-3,1,1,x+3,6,6,dark);
    for(let i=0;i<7;i++)post(x-3+i,3,6,.55,2+i%3,i%2?[153,44,28]:[196,103,34]);
@@ -150,11 +147,9 @@ PLACES.koltso={
   {id:"oak",p:"ancientOak",x:553,y:510},
   {id:'rotunda',p:'rotunda',x:595,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
-  {id:'rest',p:'bench',x:546,y:546},
   {id:'bath',p:'birdbath',x:652,y:562},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
-  {id:'ridge',p:'bench',x:314,y:577},
   ...grove,...markers.filter(o=>Math.hypot(o.x-505,o.y-510)>17),...stones
  ],
  scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,678,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],

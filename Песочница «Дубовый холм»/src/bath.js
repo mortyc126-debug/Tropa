@@ -44,7 +44,7 @@ function stepBath(dt){
   if(!b||!BIRDS.includes(b)){
    if(!calm||d<44)continue;
    const rim={x:o.x+side*13,y:o.y+1,z:16,key:'rim'+side,hill:true};
-   v.branch={x:o.x-19+side*14,y:o.y-52,z:80+side*7,hill:true,key:'bough'+side};
+   v.branch={x:o.x-8+side*14,y:o.y-51,z:side<0?86:95,hill:true,key:'bough'+side};
    v.rim=rim;
    v.bird=b=bMake(v.kind,rim.x,rim.y,rim.z);
    b.st='perch';b.node=rim;b.f=-side;BOCC.add(rim.key);
