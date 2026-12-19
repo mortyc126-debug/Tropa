@@ -65,7 +65,27 @@ function squirrelFrame(pose,frame,nut){
   if(sit)line(2,-2,ax,-3,'paw');
  }
  s.outline(.55,.78);
- const cv=s.canvas();nutFrames.set(key,cv);return cv;
+ // Sample the painted 36 px frame once at 40% scale. Preserve a clear
+ // eye and muzzle, which are smaller than a world pixel at this size.
+ const cv=document.createElement('canvas');cv.width=cv.height=15;
+ const g=cv.getContext('2d');
+ g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+ g.drawImage(s.canvas(),-.2,-.2,14.4,14.4);
+ const hx=7+Math.round(.4*x),hy=7+Math.round(.4*y);
+ g.fillStyle='#ffdc96';g.fillRect(hx,hy,1,1);
+ g.fillStyle='#2e1d18';g.fillRect(hx,hy-1,1,1);
+ if(nut){
+  g.fillStyle='#693917';g.fillRect(hx+1,hy,1,2);
+  g.fillStyle='#d99944';g.fillRect(hx+1,hy+1,1,1);
+ }
+ nutFrames.set(key,cv);return cv;
+}
+function drawSquirrelTurn(D){
+ const side=-D.oldDir;
+ ctx.fillStyle='#8c431e';ctx.fillRect(side-1,-4,2,5);
+ ctx.fillStyle='#cd702f';ctx.fillRect(-1,-2,3,3);
+ ctx.fillStyle='#3c2119';ctx.fillRect(-1,-2,1,1);ctx.fillRect(1,-2,1,1);
+ ctx.fillStyle=D.carrying?'#ae632a':'#ffe1a3';ctx.fillRect(0,-1,1,2);
 }
 function drawKits(){
  const D=den;
@@ -74,10 +94,9 @@ function drawKits(){
   const x=D.oak.x-7+i*4,y=D.oak.y-34-Math.round(k.lift*(i?8:4));
   const rect=(a,b,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x+a,y+b,w,h)};
   const look=Math.sin(t*2+i*4)>.4?1:0;
-  rect(-2,-2,4,4,'#a94b1d');rect(-2,-4,1,3,'#c16426');rect(1,-4,1,3,'#c16426');
-  rect(-1,-2,2,2,'#ee9445');rect(-1,0,2,1,'#ffdea2');
-  if(k.wait%2>.12){rect(-2+look,-1,1,1,'#201712');rect(1,-1,1,1,'#201712')}
-  rect(-1+look,0,1,1,'#37221a');
-  if(k.lift>.85)rect(-2,2,2,1,'#de944d');
+  rect(-1,-1,2,2,'#b8531f');rect(-1,-2,1,1,'#e48636');
+  rect(0,-2,1,1,'#9b421e');rect(-1+look,0,1,1,'#ffe0a2');
+  if(k.wait%2>.12)rect(-1+look,-1,1,1,'#261914');
+  if(k.lift>.85)rect(-1,1,2,1,'#d87b32');
  }
 }
