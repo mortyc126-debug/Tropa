@@ -1,7 +1,7 @@
 // Exercise the actual motion code without rendering the forest.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync(__dirname+'/../src/squirrels.js','utf8');
+const source=['fur','squirrels'].map(name=>fs.readFileSync(__dirname+'/../src/'+name+'.js','utf8')).join('\n');
 for(const fps of [25,60,120]){
  let seed=501;
  const math=Object.create(Math);
@@ -52,7 +52,7 @@ for(const fps of [25,60,120]){
  const {drawKits,oakCavity,kitFaces}=vm.runInNewContext(
   read('oak')+'\n'+read('fur')+'\n;({drawKits,oakCavity,kitFaces})',
   {PF:{},ctx,smst:x=>x*x*(3-2*x),den:{kits,oak:{x:13,y:49}}});
- // Neither profile can exceed the width of the adult's 3px head.
+ // Keep the v10 kit sizes independent of the adult scale.
  for(const [index,face] of kitFaces.entries()){
   const width=index<2?3:2;
   assert(face.every(row=>row.length===width));

@@ -5,6 +5,8 @@ const fur={
  red:[196,91,32],light:[228,132,53],gold:[245,171,84],
  cream:[255,225,164],buff:[218,158,99],paw:[94,43,23]
 };
+// Render the original artwork at twice the v10 size, keeping the kits independent.
+const motherScale=2, motherAnchor=7*motherScale;
 function squirrelFrame(pose,frame,nut){
  const key=pose+frame+Number(nut);
  if(nutFrames.has(key))return nutFrames.get(key);
@@ -65,19 +67,14 @@ function squirrelFrame(pose,frame,nut){
   if(sit)line(2,-2,ax,-3,'paw');
  }
  s.outline(.55,.78);
- // Sample the painted 36 px frame once at 40% scale. Preserve a clear
- // eye and muzzle, which are smaller than a world pixel at this size.
- const cv=document.createElement('canvas');cv.width=cv.height=15;
- const g=cv.getContext('2d');
+ const cv=document.createElement('canvas');cv.width=cv.height=15*motherScale;
+ const g=cv.getContext('2d'),scale=.4*motherScale,offset=motherAnchor-18*scale;
  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
- g.drawImage(s.canvas(),-.2,-.2,14.4,14.4);
- const hx=7+Math.round(.4*x),hy=7+Math.round(.4*y);
- g.fillStyle='#ffdc96';g.fillRect(hx,hy,1,1);
- g.fillStyle='#2e1d18';g.fillRect(hx,hy-1,1,1);
- if(nut){
-  g.fillStyle='#693917';g.fillRect(hx+1,hy,1,2);
-  g.fillStyle='#d99944';g.fillRect(hx+1,hy+1,1,1);
- }
+ g.drawImage(s.canvas(),offset,offset,36*scale,36*scale);
+ // Keep the eye and cheek crisp. The acorn now fits at the painted resolution.
+ const hx=motherAnchor+Math.round(scale*(x+1)),hy=motherAnchor+Math.round(scale*(y-1));
+ g.fillStyle='#ffdc96';g.fillRect(hx,hy+1,1,1);
+ g.fillStyle=sit&&frame===6?'#a5431a':'#2e1d18';g.fillRect(hx,hy,1,1);
  nutFrames.set(key,cv);return cv;
 }
 function drawSquirrelTurn(D){
@@ -89,7 +86,6 @@ function drawSquirrelTurn(D){
 }
 // The farther kit looks out in profile from the right wall. The other
 // rises behind the sill. Only its toes can cross the cut edge.
-// The adult head occupies about three world pixels after downsampling.
 // A shaded third column softens the front kit's silhouette. The one in
 // the recess shows a two-pixel profile. Rows below the chin are shoulders.
 const kitFur={d:'#532d1d',r:'#97461f',f:'#c7682b',h:'#e88e3d',

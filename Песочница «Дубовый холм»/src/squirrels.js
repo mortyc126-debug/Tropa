@@ -206,7 +206,7 @@ function stepSquirrels(dt){
   if(D.returning){oakReturn(true);break}
   // Toss ordinary oak leaves. The same leaves settle and react to wheels and wind.
   if(D.delay>D.sniff&&leaves.length<240&&Math.random()<dt*2.7){
-   const x=O.x+D.x+2*D.dir,y=O.y+D.y;
+   const x=O.x+D.x+2*motherScale*D.dir,y=O.y+D.y;
    leaves.push({x,y,gy:y,state:2,tt:0,vx:-D.dir*bRand(5,11),vy2:bRand(-5,5),
     hop:0,life:bRand(12,21),k:lkPick('oak',Math.random).id,rot:Math.floor(Math.random()*8),age:.2});
   }
@@ -229,18 +229,18 @@ function drawForager(){
  const x=Math.round(D.oak.x+D.x),y=Math.round(D.oak.y+D.y);
  if(D.z<11){
   ctx.fillStyle='rgba(29,20,10,.34)';ctx.beginPath();
-  ctx.ellipse(x,y,2.4-D.z*.1,.85,0,0,TAU);ctx.fill();
+  ctx.ellipse(x,y,(2.4-D.z*.1)*motherScale,.85*motherScale,0,0,TAU);ctx.fill();
  }
  if(pose==='dig'&&D.index===D.route.length-1){
-  ctx.fillStyle='#653d1c';ctx.fillRect(x+D.dir*3,y-1,2,1);
+  ctx.fillStyle='#653d1c';ctx.fillRect(x+D.dir*3*motherScale,y-2,2,2);
  }
  ctx.save();
- ctx.translate(x,Math.round(y-1-D.z-D.hop));
- if(D.turn<.45)drawSquirrelTurn(D);
+ ctx.translate(x,Math.round(y-motherScale-D.z-D.hop));
+ if(D.turn<.45){ctx.scale(motherScale,motherScale);drawSquirrelTurn(D)}
  else{
   ctx.scale(D.dir*(.56+.44*D.turn),low?.79:1);
   ctx.rotate(D.pitch);
-  ctx.drawImage(squirrelFrame(pose,frame,D.carrying),-7,-7);
+  ctx.drawImage(squirrelFrame(pose,frame,D.carrying),-motherAnchor,-motherAnchor);
  }
  ctx.restore();
 }
