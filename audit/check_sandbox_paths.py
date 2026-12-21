@@ -1,4 +1,4 @@
-"""Regression checks for the summit, the abandoned village and their approach trails."""
+"""Regression checks for the hill, village, weather station and approach trails."""
 from pathlib import Path
 import shutil
 import sys
@@ -6,7 +6,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня"}
+SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция"}
 URL = "http://localhost/index.html"
 
 CHECK = """scene => {
@@ -34,12 +34,15 @@ CHECK = """scene => {
         for (let dy = -25; dy <= 23; dy++)
             if (blocked(oak.x + 40, oak.y + dy, 2.4)) throw Error('Gazebo passage ' + dy);
     } else {
-        for (const [type, count] of Object.entries({house:12, zChurch:1, zClub:1, zShop:1,
-                                                     zMemorial:1, zBath:4, zCellar:6, loo:8,
-                                                     zStore:4, zGreenhouse:5, zCar:3, zStop:1})) {
+        const weather = scene === 'weather';
+        const counts = weather
+            ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:2,wxGauge:1}
+            : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
+               zStore:4,zGreenhouse:5,zCar:3,zStop:1};
+        for (const [type, count] of Object.entries(counts)) {
             const group = OBJS.filter(o => o.p === type);
             if (group.length !== count) throw Error('Wrong count for ' + type);
-            for (const o of group) solid(o.id, 0, -8);
+            for (const o of group) solid(o.id, 0, weather ? 0 : -8);
         }
         // Exercise every yard, even outside the camera and its loaded buckets.
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
@@ -84,6 +87,23 @@ CHECK = """scene => {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
         }
+    }
+    if (scene === 'weather') {
+        for (let x = 380; x < 2070; x++) {
+            for (const a of [-Math.PI/2, Math.PI/2]) {
+                if (bikeBlocked(x+__SB.OX,1090+__SB.OY,a)) throw Error('Runway ' + x);
+            }
+        }
+        const {WIND,stepInstruments} = __SB, saved = WIND.s;
+        WIND.s = 1;
+        for (let i=0;i<60;i++) stepInstruments(1/60);
+        if (__SB.rotorSpeed < 1) throw Error('Stalled anemometer');
+        WIND.s = 0;
+        for (let i=0;i<180;i++) stepInstruments(1/60);
+        if (__SB.rotorSpeed > .02) throw Error('Rotor spinning without wind');
+        WIND.s = saved;
+    }
+    if (scene === 'village') {
         for (const o of OBJS.filter(o => o.p === 'zGate')) {
             for (let y = -12; y <= 8; y++) {
                 if (blocked(o.x, o.y + y, 2.4)) throw Error('Gate obstructed ' + o.id);
@@ -111,7 +131,7 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
-                const walk = ['steps', 'yard', 'chapel'].includes(key) ||
+                const walk = ['steps', 'yard', 'chapel', 'instruments'].includes(key) ||
                     key.startsWith('home-') || key.endsWith('door');
                 const hit = walk ? blocked(px, py, 2.4)
                     : bikeBlocked(px, py, angle) || bikeBlocked(px, py, angle + Math.PI);
@@ -126,8 +146,11 @@ def check(browser, scene):
     html = (ROOT / f'Песочница «{SCENES[scene]}»' / 'index.html').read_text(encoding="utf-8")
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
-    if scene == 'village':
-        html = html.replace("window.__SB = {", "window.__SB = {zStops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
+    if scene != 'hill':
+        prefix = 'wx' if scene == 'weather' else 'z'
+        extra = "stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
+        html = html.replace("window.__SB = {", "window.__SB = {" + extra +
+                            f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -138,17 +161,17 @@ def check(browser, scene):
     page.wait_for_function('window.sceneError || document.getElementById("loading").hidden', timeout=120000)
     assert not errors, errors
     page.evaluate(CHECK, scene)
-    if scene == 'village':
+    if scene != 'hill':
         page.keyboard.press('m')
-        page.locator('#zSurvey nav button').nth(1).click()
+        page.locator(f'#{prefix}Survey nav button').nth(1).click()
         assert page.evaluate("""() => {
             const {R, zStops, OX, OY} = __SB;
-            return !document.querySelector('#zSurvey').open &&
+            return !document.querySelector('dialog[open]') &&
                 R.x === OX + zStops[1][1] && R.y === OY + zStops[1][2];
         }""")
-        page.click('#zMapBtn')
+        page.click(f'#{prefix}MapBtn')
         page.keyboard.press('Escape')
-        page.wait_for_selector('#zSurvey', state='hidden')
+        page.wait_for_selector(f'#{prefix}Survey', state='hidden')
     assert not errors, errors
     page.close()
     print(SCENES[scene], 'OK', flush=True)
