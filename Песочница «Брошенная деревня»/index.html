@@ -2360,7 +2360,7 @@ PF.loo = ({seed=1}) => { const sp = t3sprite(() => { const M = T3(), W = 7, D = 
     if(seed%3===0)ZV.boarded(M,0,-1.4,6,6,true);
     if(seed%3===1)zVines(M,-6,-2,14,seed,1);
     zTangle(M,5,-2,7,seed,6);
-    return zAge(M,seed) }, [0]);
+    return ZV.raise(zAge(M,seed),1.38) }, [0]);
   return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-8, -14, 8, 0]].map(t3w) } };
 // ---- the district van, a UAZ «буханка»: the bread-loaf body (corners rounded in plan and along the roof), the cab with
 // its split windscreen, round headlamps and the slotted grille facing east; a row of side windows, the doors' seams and
@@ -5090,7 +5090,7 @@ PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], tri
       const gw = gate / 2, gh = Math.min(WALL - 3, 19); t3face(M, [[door - gw, -.4, 3], [door + gw, -.4, 3], [door + gw, -.4, gh], [door - gw, -.4, gh]], [36, 30, 26], null, { both: true, inside: true, zb: .3 });
       t3face(M, [[door - gw, 0, 3], [door + gw, 0, 3], [door + gw, 12, 3], [door - gw, 12, 3]], [66, 54, 42], null, { both: true, zb: .2 });
       for (const sx of [-1, 1]) t3face(M, [[door + sx * gw, -.5, 3], [door + sx * (gw + 4), -9, 3], [door + sx * (gw + 4), -9, gh], [door + sx * gw, -.5, gh]], FV.door, null, { both: true, zb: .5, tex: (x, n, z) => ((Math.round(n * 1.3) % 3) === 0) ? cmul(FV.door, .78) : FV.door }) }
-    else { t3face(M, [[door - 4.5, -.4, 3], [door + 4.5, -.4, 3], [door + 4.5, -.4, 22], [door - 4.5, -.4, 22]], FV.door, null, { both: true, zb: .3, tex: x => (((Math.floor(x + 5) % 3) + 3) % 3 === 0 ? cmul(FV.door, .82) : FV.door) });
+    else { t3face(M, [[door - 5.6, -.4, 3], [door + 5.6, -.4, 3], [door + 5.6, -.4, 22], [door - 5.6, -.4, 22]], FV.door, null, { both: true, zb: .3, tex: x => (((Math.floor(x + 5) % 3) + 3) % 3 === 0 ? cmul(FV.door, .82) : FV.door) });
       t3box(M, door + 2.4, -1, 12, door + 3.4, -.4, 13, [200, 190, 150], { clean: true }) }
     // a mill's loft door up under the eaves, its beam out over it with the pulley, the rope down and a sack hanging on it; small upper windows
     if (loft) { const lx = loft.x || 0, z0 = WALL - 15, z1 = WALL - 3, DK = [52, 40, 30];
@@ -5138,7 +5138,7 @@ PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], tri
       t3box(M, mx - .8, -1.5, WALL - 2.8, mx + .8, -.2, WALL - 1.2, [236, 232, 220], { clean: true }) }
     if(form)zHouseDetails(M,form,HW,D,WALL,RIDGE,col,trim,roofCol,seed,wins);
     zTangle(M,door<0?HW-10:-HW+10,-6,18,seed,7);
-    return zAge(M,seed) };
+    return ZV.raise(zAge(M,seed),1.43) };
   const sp = t3sprite(build, [0]), ax = sp[0].ax, ay = sp[0].ay;
   const P = (x, n, z) => t3p([x, n, z]);
   const L = [], WINS = []; wins.forEach((cx, i) => { const q = P(cx, 0, winZ0 + winH / 2); L.push({ x: q[0], y: q[1], r: 12, c: '255,206,128', a: .6, k: 'window', win: i }); L.push({ x: q[0], y: 2, r: 26, sy: .5, c: '255,196,120', a: .32, k: 'window', win: i });
@@ -5156,7 +5156,7 @@ PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], tri
   if (deco.includes('bucket')) solids.push([door - pw - 12.2, 2.8, door - pw - 3.8, 7.2]);
   if (deco.includes('kennel')) solids.push([door + pw + 9, 4, door + pw + 21, 12.5]);
   if (deco.includes('laundry')) solids.push([-HW - 37.2, -D * .3 - 1.4, -HW - 4.8, -D * .3 + 1.4]); // (the posts and the washing between them, hung at the height of a rider's head)
-  return { s: sp[0].s, ax, ay, night: null, lights: [], wins: [], drip: [[e0[0], e0[1], e1[0], e1[1], eave]], smoke: [], attach: P(meter ?? HW - 2, 0, WALL - 1.4), solids: solids.map(t3w) } };
+  return { s: sp[0].s, ax, ay, night: null, lights: [], wins: [], drip: [[e0[0], e0[1]-.43*eave, e1[0], e1[1]-.43*eave, 1.43*eave]], smoke: [], attach: P(meter ?? HW - 2, 0, WALL - 1.4), solids: solids.map(t3w) } };
 
 // ---- the watermill: a tall old mill, its gable end to the yard, on a fieldstone foundation stepping out into the river; logs below, silvered
 // boards above, the gable boarded with carved bargeboards and a carved towel-board under the peak, the loft door in it with the hoist beam out over
@@ -8371,9 +8371,27 @@ const ZV = (() => {
  }});
  const sheet=(col,seed)=>({tex:fvTin(col,seed)});
  const slab=(m,x,n,w,d,z,h,c,tex)=>t3box(m,x-w/2,n,z,x+w/2,n+d,z+h,c,tex);
- function model(m,foot,signs=[]){
+ // The old set used 17–20 units for a doorway. Standing poses now
+ // measure about 25. Raise walls before projecting to retain the plan,
+ // the depth buffer and the steps. Transform normals by inverse transpose.
+ function raise(m,k){
+  if(k===1)return m;
+  const seen=new Set(),lift=p=>{if(!seen.has(p)){seen.add(p);p[2]*=k}};
+  for(const f of m.faces){
+   f.pts.forEach(lift);
+   f.c=[f.c[0],f.c[1],f.c[2]*k];
+   f.nr=v3n([f.nr[0],f.nr[1],f.nr[2]/k]);
+   const tex=f.tex;
+   if(tex)f.tex=(x,n,z,...rest)=>tex(x,n,z/k,...rest);
+  }
+  for(const l of m.lines){lift(l.a);lift(l.b)}
+  for(const [p] of m.dots)lift(p);
+  return m;
+ }
+ function model(m,foot,signs=[],height=1){
+  raise(m,height);
   const sp=t3sprite(()=>m,[0]);
-  for(const [text,x,n,z,c] of signs)t3text(sp,text,[x,n,z],c);
+  for(const [text,x,n,z,c] of signs)t3text(sp,text,[x,n,z*height],c);
   return {...sp[0],solids:foot.map(t3w)};
  }
  function roof(m,x,n,w,d,h,rise,c,seed,hip=0){
@@ -8484,7 +8502,7 @@ const ZV = (() => {
   cupola(m,27,31,105,19,patina);
   // West belfry with a surviving bell, timber louvers and a small spire.
   nave(-70,1,34,36,74,113);
-  arch(m,-70,0,6,14,24,white,true);door(m,-70,-1.1,5,12,17);
+  arch(m,-70,0,6,14,24,white,true);door(m,-70,-1.1,5,13,19);
   arch(m,-70,0,42,7,17,white);
   for(const x of [-83,-57])for(const n of [4,34])slab(m,x,n-3,6,6,74,23,white,wall(lime,27));
   t3limb(m,[-82,10,93],[-58,10,93],1.8,1.8,timber);
@@ -8495,13 +8513,13 @@ const ZV = (() => {
   cupola(m,-70,19,137,8,copper);
   steps(m,-70,27,0,4);
   // South porch beneath a small triangular pediment.
-  slab(m,27,-9,26,10,0,26,lime,wall(lime,61));door(m,27,-9,5,14,18);
+  slab(m,27,-9,26,10,0,26,lime,wall(lime,61));door(m,27,-9,5,15,19);
   roof(m,27,-13,32,16,26,7,patina,19);
   steps(m,27,31,-9,4);
   zVines(m,-83,-2,39,71,1);zVines(m,51,-2.5,35,102,-1);
   zAbandon(m,'church');
   return model(m,[[-87,-37,-53,0],[-54,-51,-6,-11],[-7,-62,61,0],[60,-54,87,-13],
-    [-83,0,-57,11],[12,0,42,19]]);
+    [-83,0,-57,11],[12,0,42,19]],[],1.38);
  };
 
 
@@ -8562,7 +8580,7 @@ const ZV = (() => {
   zVines(m,-80,-3.3,46,61,1);zVines(m,74,-3.4,28,916,-1);
   zAbandon(m,'club');
   return model(m,[[-82,-82,82,0],[-41,0,41,14],[-36,14,36,27]],
-    [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]]);
+    [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]],1.29);
  };
  PF.zMemorial=()=>{
   const m=T3(),granite=[95,85,78],gran=(x,n,z)=>cmul(granite,.78+h2(Math.round(x+n),Math.round(z),19)*.42);
@@ -8623,9 +8641,9 @@ const ZV = (() => {
   for(const x of [37,47])slab(m,x,-11,1.7,2,4,6,timber);
   zVines(m,48,-12,28,41,-1);
   zAbandon(m,'shop');
-  return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]]);
+  return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]],1.37);
  };
- return {model,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};
+ return {model,raise,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};
 })();
 
 // Additions share a depth buffer with the house. The shed, raised attic
@@ -8682,7 +8700,7 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
    t3limb(m,[x,-2,1.4+i*2.5],[x,1,1.4+i*2.5],1.2,1.2,c,{capCol:pine});
   }
   roof(m,0,-3,w*2+6,d+6,21,10,wide?[112,68,46]:[79,75,65],seed);
-  door(m,7,0,2,9,16);steps(m,7,15,0,2);
+  door(m,7,0,2,11,17);steps(m,7,15,0,2);
   pane(m,-9,0,10,7,5,pine,seed,2);
   t3cyl(m,-9,d*.55,2.1,26,40,iron);t3cyl(m,-9,d*.55,3,40,41,stone);
   const x=-w-6;
@@ -8692,7 +8710,7 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
   for(let i=0;i<6;i++)t3limb(m,[w-3,-2,17],[w-4+i*.7,-2,11+i%2],.4,1,[101,93,51]);
   if(seed%2)zVines(m,-w+1,-2.5,16,seed,1);
   zTangle(m,0,-4,16,seed,5);
-  return model(zAge(m,seed),[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]]);
+  return model(zAge(m,seed),[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]],[],1.45);
  };
  PF.zCellar=({seed})=>{
   const m=T3(),rnd=mulberry(seed),soil=[107,88,60];
@@ -8871,7 +8889,7 @@ PF.zHedge=({len,seed})=>{
   for(const z of [4,27,29,h-3])slab(m,0,-1.7,w+3,d+3,z,1.6,z===27?timber:t);
   for(const x of [-hw+1,hw-1])slab(m,x,-1.2,3,2,4,h-4,t);
   for(let x=-hw;x<hw;x+=3.8)slab(m,x,-2,1.35,2,h-5,3,t);
-  door(m,entry,0,5,11,19,[90,73,53]);steps(m,entry,22,-4,4);
+  door(m,entry,0,5,12,19,[90,73,53]);steps(m,entry,22,-4,4);
   slab(m,entry,-5,21,5,0,5,stone);
   for(const side of [-1,1])t3limb(m,[entry+side*9,-11,0],[entry+side*9,-10,23],.97,1.23,timber);
   for(const n of [d*.28,d*.67])for(const z of [8,34]){
@@ -8913,7 +8931,7 @@ PF.zHedge=({len,seed})=>{
    foot.push([bay-13,0,bay+13,8]);
   }
   zTangle(m,hw-14,-5,25,seed,7);
-  return model(zAge(m,seed),foot);
+  return model(zAge(m,seed),foot,[],1.43);
  }
  function cabin(o){
   const {w,d,h,trim:t,col:c,roofCol:r,form,door:entry,seed}=o;
@@ -8925,7 +8943,7 @@ PF.zHedge=({len,seed})=>{
   for(const s of [-1,1])for(let i=3;i<h-1;i+=2.8)
    t3limb(m,[s*(hw-1),-2,i],[s*(hw-1),1,i],1.45,1.45,timber,{capCol:i%3<1?pine:c});
   for(const x of o.wins)dressed(m,x,0,8,8,10,t,seed+x,burnt||x===o.wins[0]&&!lace);
-  door(m,entry,0,2.7,9,17,timber);steps(m,entry,16,0,2);
+  door(m,entry,0,2.7,11,18,timber);steps(m,entry,16,0,2);
   const rise=lace?26:lean?15:19;
   gable(m,0,0,w,d,h,rise,c,t,r,seed);
   if(lace){
@@ -8950,7 +8968,7 @@ PF.zHedge=({len,seed})=>{
   }
   if(!burnt)stack(m,-hw*.39,d*.5,h+rise*.66,seed);
   zTangle(m,entry<0?hw-7:-hw+7,-5,16,seed,9);
-  return model(zAge(m,seed),foot);
+  return model(zAge(m,seed),foot,[],1.49);
  }
  PF.house=o=>{
   if(['merchant','tower'].includes(o.form))return high(o);
@@ -9032,7 +9050,8 @@ PF.zHedge=({len,seed})=>{
   t3line(m,[-6,-.6,3],[-1,-.6,2],rust);
   zTangle(m,-4,-1.7,10,seed,5);
   for(let i=0;i<7;i++)m.dots.push([[-4+Math.sin(i),-.8,2+i*.8],i%2?grass:[135,107,39]]);
-  return model(flip?t3flipX(m):m,[[-8.5,-1,8.5,1.3]]);
+  t3scale(m,1.28);
+  return model(flip?t3flipX(m):m,[[-11,-1.3,11,1.7]]);
  };
  PF.zCar=({seed,hood=false,flip=false,color})=>{
   const m=T3();
@@ -9062,7 +9081,10 @@ PF.zHedge=({len,seed})=>{
   }
   zTangle(m,-12,-2,18,seed,7);zTangle(m,16,-2,7,seed+7,6);
   zVines(m,-19,-1,9,seed,1);
-  return model(flip?t3flipX(m):m,[[-22,-16,22,1]]);
+  // Scale the actual vehicle, including wheels, hood and collision hull.
+  const scale=1.4;
+  t3scale(m,scale);
+  return model(flip?t3flipX(m):m,[[-22,-16,22,1].map(v=>v*scale)]);
  };
  PF.zScrap=({seed})=>{
   const m=T3();
@@ -9124,7 +9146,7 @@ PF.zHedge=({len,seed})=>{
   zTangle(m,-9,-3,22,seed,7);zVines(m,-19,-1,19,seed,1);
   const mirrored=use==='garden'||use==='repair';
   if(mirrored)t3flipX(m);
-  return model(zAge(m,seed),[[-21,-25,21,0],mirrored?[-19,0,-1,5]:[1,0,19,5]]);
+  return model(zAge(m,seed),[[-21,-25,21,0],mirrored?[-19,0,-1,5]:[1,0,19,5]],[],1.24);
  };
  PF.zTools=({seed,kind})=>{
   const m=T3();
@@ -9204,7 +9226,7 @@ PF.zHedge=({len,seed})=>{
   }
   zVines(m,w/2-5,-1,broken?10:17,seed,-1);
   zTangle(m,0,-2,w,seed,6);
-  return model(m,[[left,-d,w/2,0],[left+w/count,0,left+2*w/count,6]]);
+  return model(m,[[left,-d,w/2,0],[left+w/count,0,left+2*w/count,6]],[],1.25);
  };
  // Repeating welded diamonds and half circles from old municipal railings.
  PF.zRail=({len,seed,tint=2})=>{
@@ -9313,7 +9335,7 @@ PF.zHedge=({len,seed})=>{
   for(let i=0;i<5;i++)t3line(m,[-19,3,10+2*i],[-16+i%3,3,10+2*i],iron);
   zCrack(m,12,14,26,13,551);
   zVines(m,22,-2,18,seed,1);zTangle(m,-16,-2,16,seed,6);
-  return model(zAge(m,seed,true),[[-25,-18,25,1]],[['ЗАЛЕСЬЕ',0,-3,26.8,chalk]]);
+  return model(zAge(m,seed,true),[[-25,-18,25,1]],[['ЗАЛЕСЬЕ',0,-3,26.8,chalk]],1.27);
  };
  // Playground slide with steel rails, a missing rung and a landing.
  PF.zSlide=({seed})=>{
@@ -9375,7 +9397,7 @@ PF.zHedge=({len,seed})=>{
 function zDressVillage(objects,put,homes){
  const add=(p,x,y,o={})=>put('z'+p,x,y,{relic:true,...o});
  function tyres(x,y,tints,dy=0){
-  tints.forEach((tint,i)=>add('Tyre',x+i*13,y+i*dy,{tint,empty:tint===3}));
+  tints.forEach((tint,i)=>add('Tyre',x+i*15,y+i*dy,{tint,empty:tint===3}));
  }
  for(const o of objects){
   if(o.p==='oldcar'){
@@ -9386,16 +9408,16 @@ function zDressVillage(objects,put,homes){
   }
  }
  // The club's old beds, flaking municipal railings and repair pit.
- tyres(1056,867,[2,3,0],2);tyres(1186,871,[1,4,0],-2);
+ tyres(1056,867,[2,3,0],2);tyres(1181,877,[1,4,0],-2);
  tyres(1276,852,[3]);tyres(1363,853,[0]);
  add('Rail',1060,889,{len:54});add('Rail',1160,889,{len:52});
  add('Rail',1292,891,{len:55,tint:4});
- add('Scrap',968,842);
+ add('Scrap',963,841);
  add('Cycle',1019,865);
- add('Tools',986,845,{kind:'spade'});
+ add('Tools',984,845,{kind:'spade'});
  add('Pump',1394,829);
  // Parish garden and the bent side gate.
- tyres(758,476,[3,4]);tyres(976,477,[4,3,2]);
+ tyres(765,476,[3,4]);tyres(976,477,[4,3,2]);
  add('Gate',832,499,{side:-1,tint:4});
  add('Barrow',868,476,{flip:true});
  add('Tools',886,470,{kind:'spade'});
@@ -9403,13 +9425,13 @@ function zDressVillage(objects,put,homes){
  // The shopkeeper's dismantled pantry and the remains of a garage.
  add('Store',1608,829);
  add('Tools',1580,840,{kind:'wood'});
- add('Scrap',1834,827);
+ add('Scrap',1843,836);
  add('Cycle',1785,872,{flip:true});
  tyres(1672,866,[1,2],2);
  add('Rail',1662,883,{len:42,tint:4});
  add('Tools',1624,833,{kind:'spade'});
  add('Car',2016,1044,{color:[128,133,109],hood:true});
- add('Scrap',2051,1054);add('Store',2090,1017,{use:'repair'});
+ add('Scrap',2063,1058);add('Store',2090,1017,{use:'repair'});
  // The old street: the well, the blue cottage and its former kitchen garden.
  add('Pump',458,852);
  add('Cycle',395,889);
@@ -9432,7 +9454,7 @@ function zDressVillage(objects,put,homes){
  add('Greenhouse',1215,1118,{w:48,d:27,broken:true});
  add('Barrow',1156,1202);add('Tools',1146,1211,{kind:'rake'});
  add('Wash',1252,1501);add('Tools',1356,1516,{kind:'wood'});
- add('Pump',1528,1339);add('Tools',1709,1048,{kind:'wood'});
+ add('Pump',1540,1334);add('Tools',1709,1048,{kind:'wood'});
  add('Greenhouse',1589,1163,{w:52});
  add('Barrow',1616,1184,{flip:true});add('Tools',1593,1182,{kind:'rake'});
  add('Store',1754,1189,{use:'garden'});
@@ -9585,7 +9607,7 @@ const cottages=[
  {id:'blue-house',p:'house',x:484,y:348,w:84,d:56,h:32,form:'carved',wall:'board',col:[83,111,113],trim:[195,178,135],
   roof:'tin',roofCol:[119,65,41],chimX:-26,door:0,wins:[-26,26],shut:[57,89,82],shutBad:[1,0,0,0],
   deco:['barrel'],decay:.84,seed:118},
- {id:'east-ruin',p:'house',x:698,y:409,w:86,d:43,h:22,wall:'log',col:[98,77,60],trim:[123,107,79],
+ {id:'east-ruin',p:'house',x:698,y:409,w:86,d:43,h:25,wall:'log',col:[98,77,60],trim:[123,107,79],
   roof:'shingle',roofCol:[91,78,56],collapse:[11,44],chim:'none',porch:false,door:-22,wins:[0,24],
   shut:[100,56,40],shutBad:[2,1,1,2],fallen:1,decay:1.1,seed:15}
 ];
@@ -9594,7 +9616,7 @@ const cottages=[
 for(const o of [...orchards,...palings,...cottages]){o.x+=30;o.y+=445}
 function zalesLookUp(x,y,h){
  const frame=(u,v)=>smst(clamp(1-Math.hypot((x-u)/280,(y-v)/165),0,1));
- return Math.min(h*.195,77)*frame(912,521)+Math.min(h*.12,44)*frame(1170,902);
+ return Math.min(h*.26,105)*frame(912,521)+Math.min(h*.16,61)*frame(1170,902);
 }
 const zStops=[
  ['Площадь',1170,912],['Храм',925,522],['У колодца',529,912],['Магазин',1742,922],
@@ -9617,7 +9639,7 @@ PLACES.zales=(()=>{
   [915,920],[1050,908],[1170,912],[1360,915],[1510,919],[1742,922],[1900,911],[2140,937],[2450,1056]]);
  lane('north',10,[[1452,917],[1440,758],[1480,568],[1453,375],[1380,193],[1430,-20]]);
  lane('south',10,[[1452,917],[1484,1064],[1432,1190],[1410,1408],[1490,1587],[1472,1840]]);
- lane('birch',12,[[610,597],[740,553],[900,540],[1095,557],[1266,572],[1480,568],[1662,574],[1835,630],[1900,759],[1900,911]]);
+ lane('birch',12,[[610,597],[740,553],[900,540],[1095,557],[1266,572],[1480,568],[1662,574],[1835,630],[1926,759],[1921,829],[1900,911]]);
  lane('church-road',10,[[915,920],[905,790],[934,683],[900,540]]);
  lane('well-road',8,[[640,907],[613,850],[611,733],[610,597]],'path');
  lane('garden',12,[[650,1350],[863,1374],[1090,1360],[1250,1385],[1410,1408],[1655,1400],[1814,1368],[1950,1290]]);
@@ -9634,7 +9656,7 @@ PLACES.zales=(()=>{
  path('bath-way',7,[[650,1350],[532,1314],[477,1299],[482,1229],[467,1208]]);
  path('pond-way',6,[[1484,1064],[1599,1091],[1726,1072],[1886,1100]]);
  path('fields',6,[[1090,1360],[1114,1478],[1214,1550],[1367,1549],[1490,1587]]);
- path('corn',6,[[1510,919],[1557,798],[1665,748],[1812,725],[1900,759]]);
+ path('corn',6,[[1510,919],[1557,798],[1665,748],[1812,725],[1926,759]]);
  path('play',5,[[1126,910],[1132,971],[1144,1027],[1180,1072],[1240,1081]]);
  ellipse('playground','trodden',1217,1035,69,32);
  put('zChurch',900,445,{},'church');
@@ -9646,9 +9668,9 @@ PLACES.zales=(()=>{
  put('zNotice',1011,852);put('zNotice',1818,870);
  put('bench',1020,878);put('bench',1238,860);
  put('urn',1220,860);put('urn',1838,861);
- put('oldcar',978,875,{rods:false,color:[140,90,54]});
+ put('oldcar',966,882,{rods:false,color:[140,90,54]});
  put('cart',1602,858);put('crates',1664,844);put('barrels',1664,814,{n:2});
- put('oldcar',1851,800,{flip:true,rods:false,color:[86,112,103]});
+ put('oldcar',1852,800,{flip:true,rods:false,color:[86,112,103]});
  put('signpost2',1510,883,{left:'КЛУБ',right:'ХОЛМ'});
  put('signpost2',865,894,{left:'САД',right:'ЦЕНТР'});
  put('signpost2',1403,601,{left:'ХРАМ',right:'КОРДОН'});
@@ -9670,10 +9692,10 @@ PLACES.zales=(()=>{
   ['mansard',1248,488,98,61,57,'merchant',-28,[-7,14,34],[84,115,124],[117,64,43],['bucket']],
   ['schoolmaster',1642,491,76,51,29,'radio',20,[-27,-5],[142,103,71],[81,87,82],['bench']],
   ['post',2060,846,102,64,31,'porch',27,[-27,-7,8],[124,127,99],[117,65,41],['barrel']],
-  ['smoke',552,1265,52,43,23,'black',-14,[6],[96,76,61],[76,68,58],[]],
+  ['smoke',552,1265,57,43,24,'black',-14,[6],[96,76,61],[76,68,58],[]],
   ['lace',858,1284,79,63,29,'lace',0,[-26,26],[78,112,102],[101,73,55],['kennel']],
   ['gable',1220,1297,100,60,53,'tower',27,[-8,10],[131,82,60],[106,104,86],['bucket','logs']],
-  ['lean',1588,1317,46,41,23,'lean',10,[-10],[97,85,69],[82,75,60],['barrel']],
+  ['lean',1588,1317,52,41,24,'lean',10,[-10],[97,85,69],[82,75,60],['barrel']],
   ['red',1788,1274,92,58,31,'sealed',27,[-30,-12,6],[129,80,54],[90,85,71],['logs']],
   ['farmer',839,1113,66,54,24,'farm',-19,[2,19],[121,109,77],[114,66,48],['bucket']]
  ];
@@ -9705,7 +9727,7 @@ PLACES.zales=(()=>{
  put('haystack',991,1467);put('haystack',834,1545,{H:22,R:12});
  put('barrels',511,1201,{n:2});put('crates',2155,824);put('trough',1383,1502);
  put('logpile',1389,1483);put('henhouse',1537,486);put('cart',1114,450);
- for(const [x,y,len] of [[416,620,60],[741,1001,90],[861,1011,74],[801,1494,49],[971,1501,85],[1176,1146,127],[1630,1117,42],[1766,973,84],[1510,392,78],[2010,715,29]])fence(x,y,len,'x',true);
+ for(const [x,y,len] of [[416,620,60],[741,1001,90],[861,1011,59],[801,1494,49],[971,1501,85],[1176,1146,127],[1630,1117,42],[1766,973,84],[1510,392,78],[2010,715,29]])fence(x,y,len,'x',true);
  for(const [x,y,len] of [[370,765,42],[962,1510,78],[1025,1050,74],[1780,1049,58],[1419,1511,75],[1285,1228,64]])fence(x,y,len,'y');
  // Sagging overhead wires stop short of the square where a span has fallen.
  const line=[[251,886],[467,874],[691,877],[863,964],[1032,973],[1246,963],[1485,970],[1715,960],[1912,954],[2111,975]];
@@ -9718,9 +9740,9 @@ PLACES.zales=(()=>{
  const tree=(x,y,t='birch',sz=1)=>objects.push({id:'tree-'+treeIndex,x,y,t,sz,seed:2815+treeIndex++*7});
  for(const [x,y] of [[786,461],[781,403],[1014,466],[1026,392],[770,331],[1015,302],[776,591],[830,611],[978,599],
   [1094,438],[1092,475],[1065,513],[1297,649],[1003,779],[1410,788],[1406,848],[1260,785],[1571,826],[1605,795],
-  [1831,832],[1824,687],[1994,877],[450,813],[747,752],[279,772],[690,690],[683,666],[696,626],
+  [1870,851],[1824,687],[1978,821],[450,813],[747,752],[279,772],[690,690],[683,666],[696,626],
   [988,1320],[1004,1288],[1514,1362],[1489,1254],[1480,1191],[1904,1375],[1086,1124],[750,1272]])tree(x,y);
- for(const [x,y] of [[378,976],[766,819],[1256,743],[869,752],[405,1264],[1001,1106],[1729,786],[1148,1067],[1160,1117],[1768,1485],[2129,892]])tree(x,y,'bare');
+ for(const [x,y] of [[378,976],[805,799],[1256,743],[869,752],[405,1264],[1001,1106],[1685,740],[1148,1067],[1160,1117],[1768,1485],[2150,878]])tree(x,y,'bare');
  const groves=[[350,646],[755,707],[988,665],[1333,644],[1572,684],[1731,649],[1188,1044],[1314,1090],[2055,1052],[1687,1492],[759,1456],[535,517],[1901,688],[2023,1240],[591,1513],[1080,356],[1522,325],[1888,558],[948,1607],[933,989]];
  const random=mulberry(799);
  for(const [cx,cy] of groves)for(let i=0;i<11;i++){
@@ -9731,8 +9753,10 @@ PLACES.zales=(()=>{
  }
  const yards=[[1536,1183,1600,1228],[1145,996,1285,1074],[1905,835,1980,895],[1362,566,1442,625],[838,854,897,904],[1463,857,1546,903],[1098,1290,1186,1339],[509,833,595,889],[998,726,1411,917],[755,214,1052,514],[1642,763,1830,889]];
  for(const o of objects){
+  if(['woodshed','loo','henhouse','logpile','cart','haystack','crates','barrels','zPump'].includes(o.p))
+   yards.push([o.x-24,o.y-31,o.x+33,o.y+10]);
   if(o.p==='house')yards.push([o.x-o.w/2-13,o.y-o.d-14,o.x+o.w/2+32,o.y+26]);
-  if(o.relic&&['zGreenhouse','zStore','zCar'].includes(o.p))yards.push([o.x-33,o.y-43,o.x+44,o.y+15]);
+  if(o.relic&&['zGreenhouse','zStore','zCar'].includes(o.p))yards.push([o.x-39,o.y-43,o.x+49,o.y+15]);
   if(o.p==='zBath'||o.p==='zBeds'||o.p==='zCellar')yards.push([o.x-36,o.y-49,o.x+48,o.y+14]);
  }
  return {id:'zales',name:'Залесье',mapAt:[99,1050],mapAnchor:[1170,912],
@@ -10133,8 +10157,54 @@ function maskOf(s) { const m = new Uint8Array(s.w * s.h); for (let i = 0; i < m.
 const BK = 64, BUCK = new Map(); const bkey = lkey;
 // (a big thing is filed under every bucket its footprint covers, so a wall far from the thing's anchor is still found
 // by what is near the wall)
-function bucketSpan(o) { let bx0 = o.x, by0 = o.y, bx1 = o.x, by1 = o.y; if (o.kind === 'prefab') for (const [a, b, c, d] of PF_SOLIDS(o)) { bx0 = Math.min(bx0, a - 6); by0 = Math.min(by0, b - 6); bx1 = Math.max(bx1, c + 6); by1 = Math.max(by1, d + 6) } return [Math.floor(bx0 / BK), Math.floor(by0 / BK), Math.floor(bx1 / BK), Math.floor(by1 / BK)] }
-function bucketAdd(o) { const [i0, j0, i1, j1] = o.bsp = bucketSpan(o); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = bkey(i, j); let b = BUCK.get(k); if (!b) BUCK.set(k, b = []); b.push(o) } }
+function bucketSpan(o) { let bx0 = o.x, by0 = o.y, bx1 = o.x, by1 = o.y; if (o.kind === 'prefab') {
+    const {ax, ay, s} = pfBuild(o);
+    bx0 = Math.min(bx0, o.x - ax); by0 = Math.min(by0, o.y - ay);
+    bx1 = Math.max(bx1, o.x - ax + s.w); by1 = Math.max(by1, o.y - ay + s.h);
+  }
+  if (o.kind === 'prefab') for (const [a, b, c, d] of PF_SOLIDS(o)) { bx0 = Math.min(bx0, a - 6); by0 = Math.min(by0, b - 6); bx1 = Math.max(bx1, c + 6); by1 = Math.max(by1, d + 6) } return [Math.floor(bx0 / BK), Math.floor(by0 / BK), Math.floor(bx1 / BK), Math.floor(by1 / BK)] }
+// A spatial bucket is a visibility query, never a drawing priority.
+// Give equal-depth scenery a fixed order even when the camera crosses a cell.
+let scenerySerial = 0;
+function sceneOrder(a, b) {
+  return a[0] - b[0] || (a[1]?.paintIndex ?? Infinity) - (b[1]?.paintIndex ?? Infinity) || 0;
+}
+
+// A plant must not jump behind a fence, a car or another plant when the
+// rider touches it. Cut a hole only over the exact opaque pixels of the pose.
+// Clipping the plant also preserves any intervening wall covering the rider.
+const figureHoles = new WeakMap();
+function outsidePose(F, foot) {
+  let holes = figureHoles.get(F.img);
+  if (!holes) figureHoles.set(F.img, holes = []);
+  const limit = foot ? Math.min(F.h, Math.round(F.fy) - F.ry - 2) : F.h;
+  if (holes[limit]) return holes[limit];
+  const path = new Path2D(), mask = bFrameMask(F.img);
+  for (let y = 0; y < limit; y++) {
+    for (let x = 0; x < F.w;) {
+      const start = x;
+      while (x < F.w && mask[y * F.w + x]) x++;
+      if (x > start) path.rect(start, y, x - start, 1);
+      else x++;
+    }
+  }
+  return holes[limit] = path;
+}
+
+function clipPlant(o, rider, F, depth, cx, cy) {
+  if (!F.img || !(o.inB || SOFT[o.t] || o.params?.underRide) ||
+      vegetationDepth(o, rider, depth, SOFT[o.t], RLIFT, ROXS, ROYS, RW, RH) >= depth) return false;
+  const path = new Path2D();
+  path.rect(cx - F.rx - 2, cy - F.ry - 2, W + 4, H + 4);
+  path.addPath(outsidePose(F, rider.foot));
+  ctx.save();
+  ctx.translate(F.rx, F.ry);
+  ctx.clip(path, 'evenodd');
+  ctx.translate(-F.rx, -F.ry);
+  return true;
+}
+
+function bucketAdd(o) { o.paintIndex ??= ++scenerySerial; const [i0, j0, i1, j1] = o.bsp = bucketSpan(o); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = bkey(i, j); let b = BUCK.get(k); if (!b) BUCK.set(k, b = []); b.push(o) } }
 function bucketRemove(o) { if (!o.bsp) return; const [i0, j0, i1, j1] = o.bsp; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const b = BUCK.get(bkey(i, j)); if (!b) continue; const k = b.indexOf(o); if (k >= 0) b.splice(k, 1); if (!b.length) BUCK.delete(bkey(i, j)) } }
 for (const o of OBJS) bucketAdd(o);
 let OSTAMP = 0;
@@ -10920,7 +10990,7 @@ function drawWorld() {
   ctx.beginPath(); ctx.ellipse(R.x + .5, R.y + .5 - RLIFT, R.foot ? 3.6 : 4.8, R.foot ? 1.6 : 2.1, 0, 0, TAU); ctx.fill();
   drawLeaves(true);
   // everything standing, back to front, the rider among them; flat things (decks) first
-  const rkey = riderKey(), list = VIS.map(o => [vegetationDepth(o, R, rkey, SOFT[o.t], RLIFT, ROXS, ROYS, RW, RH), o]);
+  const rkey = riderKey(), list = VIS.map(o => [o.flat ? o.y - 1e4 : o.y, o]);
   list.push([rkey, null]);
   for (const o of FIGOBJ) o._figs = null; FIGOBJ.length = 0; const HF = R.foot ? heroNow() : null, RF = { fy: R.y, w: HF ? HF.w : RW, h: HF ? HF.h : RH, img: null }; for (const o of OCC) { (o._figs || (o._figs = [], FIGOBJ.push(o), o._figs)).push(RF) }
   for (const C of COWS) if (C.x > cx0 - 30 && C.x < cx0 + W + 30 && C.y > cy0 - 10 && C.y < cy0 + H + 40) list.push([C.y, { cow: C }]);
@@ -10931,7 +11001,7 @@ function drawWorld() {
   for (const P of NPCS.concat(SITS)) if (P.x > cx0 - 20 && P.x < cx0 + W + 20 && P.y > cy0 - 10 && P.y < cy0 + H + 40) { const S = npcSpr(P), occ = P._occ || (P._occ = []); list.push([figKey(P.y, Math.round(P.x) - S.ax, Math.round(P.y) - S.ay, S.cv.width, S.cv.height, occ), { npc: P }]); P._F = { fy: P.y, w: S.cv.width, h: S.cv.height, img: S.cv, rx: Math.round(P.x) - S.ax, ry: Math.round(P.y) - S.ay }; for (const o of occ) (o._figs || (o._figs = [], FIGOBJ.push(o), o._figs)).push(P._F) }
   // falling leaves in their turn too, by where they will come down, so one passing behind the rider is hidden by him
   for (const l of leaves) if (l.state === 0) list.push([l.gy, { leaf: l }]);
-  for (const Wr of WIRES) if (Wr.bb[2] > cx0 && Wr.bb[0] < cx0 + W && Wr.bb[3] > cy0 && Wr.bb[1] < cy0 + H) list.push([Wr.key, { wire: Wr }]); list.sort((a, b) => a[0] - b[0]);
+  for (const Wr of WIRES) if (Wr.bb[2] > cx0 && Wr.bb[0] < cx0 + W && Wr.bb[3] > cy0 && Wr.bb[1] < cy0 + H) list.push([Wr.key, { wire: Wr }]); list.sort(sceneOrder);
   for (const [, o] of list) {
     if (o && o.wire) { drawWire(o.wire); continue }
     if (o && o.cow) { drawCow(o.cow); continue } if (o && o.hen) { drawHen(o.hen); continue } if (o && o.dog) { drawDog(o.dog); continue }
@@ -10942,11 +11012,12 @@ function drawWorld() {
     if (o && o.npc) { const P = o.npc, S = npcSpr(P); ctx.fillStyle = 'rgba(10,14,8,.22)'; const pl = deckLift(P.x, P.y); ctx.beginPath(); ctx.ellipse(P.x + .5, P.y + .5 - pl, 3.9, 1.7, 0, 0, TAU); ctx.fill(); ctx.drawImage(S.cv, Math.round(P.x) - S.ax, Math.round(P.y - pl) - S.ay); continue }
     if (!o && HF && R.xf && R.xf.k === 'hold') { const X = R.xf, x = Math.round(X.x) - X.ax, y = Math.round(X.y) - X.ay; ctx.drawImage(X.cv, x, y); RF.img = X.cv; RF.rx = x; RF.ry = y; continue }
     if (!o && HF) { const x = Math.round(R.x) - HF.ax, y = Math.round(R.y - RLIFT) - HF.ay, X = R.xf && R.xf.k === 'out' ? R.xf : null, xa = X ? clamp(X.t / .32, 0, 1) : 1; if (X) ctx.globalAlpha = xa; ctx.drawImage(HF.cv, x, y); if (X) { ctx.globalAlpha = 1 - xa; ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = HF.cv; RF.rx = x; RF.ry = y;
-      for (const b of INB) if (b.ready && VIS.includes(b)) drawSway(b, Math.round(b.x - b.ax + (b.kx || 0)), Math.round(b.y - b.ay + (b.ky || 0)), Math.round(R.y - RLIFT) - 2); continue }
+      continue }
     if (!o) { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])); const c = STAND.cv || a[R.f] || a.find(Boolean); ctx.drawImage(c, Math.round(R.x) - ROXS, Math.round(R.y - RLIFT) - ROYS); if (R.xf && R.xf.k === 'in') { const X = R.xf; ctx.globalAlpha = 1 - clamp(X.t / .32, 0, 1); ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = c; RF.rx = Math.round(R.x) - ROXS; RF.ry = Math.round(R.y - RLIFT) - ROYS }
       continue }
     const x = Math.round(o.x - o.ax + (o.kx || 0)), y = Math.round(o.y - o.ay + (o.ky || 0) + (o.wob || 0) - objLift(o));
-    if (o.fcv || o.bp && Math.abs(o.bp) > .02) drawSway(o, x, y); else if (o.pfr) { const k = o.p === 'boom' ? gateIdx(o) : o.p === 'wgate' ? wgateIdx(o) : o.p === 'wheel' ? wheelIdx(o) : flapIdx(o), lit = night && o.pfrN[k] && objLit(o) > .5; ctx.drawImage(o._img = lit ? o.pfrN[k] : o.pfr[k], x, y) } else ctx.drawImage(o._img = night && o.ncv ? o.ncv : o.cv, x, y); o._dx = x; o._dy = y; if (o._figs) for (const F of o._figs) figOver(o, F); if (o.sp && o.sp.pour) drawPour(o); if (o.sp && o.sp.wins && LT.dark > .25) drawWins(o, x, y) }
+    const clipped = clipPlant(o, R, RF, rkey, cx0, cy0);
+    if (o.fcv || o.bp && Math.abs(o.bp) > .02) drawSway(o, x, y); else if (o.pfr) { const k = o.p === 'boom' ? gateIdx(o) : o.p === 'wgate' ? wgateIdx(o) : o.p === 'wheel' ? wheelIdx(o) : flapIdx(o), lit = night && o.pfrN[k] && objLit(o) > .5; ctx.drawImage(o._img = lit ? o.pfrN[k] : o.pfr[k], x, y) } else ctx.drawImage(o._img = night && o.ncv ? o.ncv : o.cv, x, y); if (clipped) ctx.restore(); o._dx = x; o._dy = y; if (o._figs) for (const F of o._figs) figOver(o, F); if (o.sp && o.sp.pour) drawPour(o); if (o.sp && o.sp.wins && LT.dark > .25) drawWins(o, x, y) }
   // the rider behind a crown: his shape shows faintly through it, so he is never lost in the wood
   { const rx = Math.round(R.x) - ROXS, ry = Math.round(R.y) - ROYS; if (VIS.some(o => o.nk && !SOFT[o.t] && o.y > R.y && R.x > o.x - o.ax && R.x < o.x - o.ax + o.mw && R.y - 10 > o.y - o.ay && R.y - 10 < o.y - o.ay + o.mh && o.mask[Math.round(R.y - 10 - o.y + o.ay) * o.mw + Math.round(R.x - o.x + o.ax)])) {
     if (HF) { ctx.globalAlpha = .42; ctx.drawImage(HF.cv, Math.round(R.x) - HF.ax, Math.round(R.y - RLIFT) - HF.ay); ctx.globalAlpha = 1; GHOSTN++ }

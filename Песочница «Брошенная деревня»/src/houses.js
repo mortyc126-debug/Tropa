@@ -69,7 +69,7 @@
   for(const z of [4,27,29,h-3])slab(m,0,-1.7,w+3,d+3,z,1.6,z===27?timber:t);
   for(const x of [-hw+1,hw-1])slab(m,x,-1.2,3,2,4,h-4,t);
   for(let x=-hw;x<hw;x+=3.8)slab(m,x,-2,1.35,2,h-5,3,t);
-  door(m,entry,0,5,11,19,[90,73,53]);steps(m,entry,22,-4,4);
+  door(m,entry,0,5,12,19,[90,73,53]);steps(m,entry,22,-4,4);
   slab(m,entry,-5,21,5,0,5,stone);
   for(const side of [-1,1])t3limb(m,[entry+side*9,-11,0],[entry+side*9,-10,23],.97,1.23,timber);
   for(const n of [d*.28,d*.67])for(const z of [8,34]){
@@ -111,7 +111,7 @@
    foot.push([bay-13,0,bay+13,8]);
   }
   zTangle(m,hw-14,-5,25,seed,7);
-  return model(zAge(m,seed),foot);
+  return model(zAge(m,seed),foot,[],1.43);
  }
  function cabin(o){
   const {w,d,h,trim:t,col:c,roofCol:r,form,door:entry,seed}=o;
@@ -123,7 +123,7 @@
   for(const s of [-1,1])for(let i=3;i<h-1;i+=2.8)
    t3limb(m,[s*(hw-1),-2,i],[s*(hw-1),1,i],1.45,1.45,timber,{capCol:i%3<1?pine:c});
   for(const x of o.wins)dressed(m,x,0,8,8,10,t,seed+x,burnt||x===o.wins[0]&&!lace);
-  door(m,entry,0,2.7,9,17,timber);steps(m,entry,16,0,2);
+  door(m,entry,0,2.7,11,18,timber);steps(m,entry,16,0,2);
   const rise=lace?26:lean?15:19;
   gable(m,0,0,w,d,h,rise,c,t,r,seed);
   if(lace){
@@ -148,7 +148,7 @@
   }
   if(!burnt)stack(m,-hw*.39,d*.5,h+rise*.66,seed);
   zTangle(m,entry<0?hw-7:-hw+7,-5,16,seed,9);
-  return model(zAge(m,seed),foot);
+  return model(zAge(m,seed),foot,[],1.49);
  }
  PF.house=o=>{
   if(['merchant','tower'].includes(o.form))return high(o);

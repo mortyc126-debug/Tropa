@@ -14,9 +14,27 @@ const ZV = (() => {
  }});
  const sheet=(col,seed)=>({tex:fvTin(col,seed)});
  const slab=(m,x,n,w,d,z,h,c,tex)=>t3box(m,x-w/2,n,z,x+w/2,n+d,z+h,c,tex);
- function model(m,foot,signs=[]){
+ // The old set used 17–20 units for a doorway. Standing poses now
+ // measure about 25. Raise walls before projecting to retain the plan,
+ // the depth buffer and the steps. Transform normals by inverse transpose.
+ function raise(m,k){
+  if(k===1)return m;
+  const seen=new Set(),lift=p=>{if(!seen.has(p)){seen.add(p);p[2]*=k}};
+  for(const f of m.faces){
+   f.pts.forEach(lift);
+   f.c=[f.c[0],f.c[1],f.c[2]*k];
+   f.nr=v3n([f.nr[0],f.nr[1],f.nr[2]/k]);
+   const tex=f.tex;
+   if(tex)f.tex=(x,n,z,...rest)=>tex(x,n,z/k,...rest);
+  }
+  for(const l of m.lines){lift(l.a);lift(l.b)}
+  for(const [p] of m.dots)lift(p);
+  return m;
+ }
+ function model(m,foot,signs=[],height=1){
+  raise(m,height);
   const sp=t3sprite(()=>m,[0]);
-  for(const [text,x,n,z,c] of signs)t3text(sp,text,[x,n,z],c);
+  for(const [text,x,n,z,c] of signs)t3text(sp,text,[x,n,z*height],c);
   return {...sp[0],solids:foot.map(t3w)};
  }
  function roof(m,x,n,w,d,h,rise,c,seed,hip=0){
@@ -127,7 +145,7 @@ const ZV = (() => {
   cupola(m,27,31,105,19,patina);
   // West belfry with a surviving bell, timber louvers and a small spire.
   nave(-70,1,34,36,74,113);
-  arch(m,-70,0,6,14,24,white,true);door(m,-70,-1.1,5,12,17);
+  arch(m,-70,0,6,14,24,white,true);door(m,-70,-1.1,5,13,19);
   arch(m,-70,0,42,7,17,white);
   for(const x of [-83,-57])for(const n of [4,34])slab(m,x,n-3,6,6,74,23,white,wall(lime,27));
   t3limb(m,[-82,10,93],[-58,10,93],1.8,1.8,timber);
@@ -138,13 +156,13 @@ const ZV = (() => {
   cupola(m,-70,19,137,8,copper);
   steps(m,-70,27,0,4);
   // South porch beneath a small triangular pediment.
-  slab(m,27,-9,26,10,0,26,lime,wall(lime,61));door(m,27,-9,5,14,18);
+  slab(m,27,-9,26,10,0,26,lime,wall(lime,61));door(m,27,-9,5,15,19);
   roof(m,27,-13,32,16,26,7,patina,19);
   steps(m,27,31,-9,4);
   zVines(m,-83,-2,39,71,1);zVines(m,51,-2.5,35,102,-1);
   zAbandon(m,'church');
   return model(m,[[-87,-37,-53,0],[-54,-51,-6,-11],[-7,-62,61,0],[60,-54,87,-13],
-    [-83,0,-57,11],[12,0,42,19]]);
+    [-83,0,-57,11],[12,0,42,19]],[],1.38);
  };
 
 
@@ -205,7 +223,7 @@ const ZV = (() => {
   zVines(m,-80,-3.3,46,61,1);zVines(m,74,-3.4,28,916,-1);
   zAbandon(m,'club');
   return model(m,[[-82,-82,82,0],[-41,0,41,14],[-36,14,36,27]],
-    [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]]);
+    [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]],1.29);
  };
  PF.zMemorial=()=>{
   const m=T3(),granite=[95,85,78],gran=(x,n,z)=>cmul(granite,.78+h2(Math.round(x+n),Math.round(z),19)*.42);
@@ -266,7 +284,7 @@ const ZV = (() => {
   for(const x of [37,47])slab(m,x,-11,1.7,2,4,6,timber);
   zVines(m,48,-12,28,41,-1);
   zAbandon(m,'shop');
-  return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]]);
+  return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]],1.37);
  };
- return {model,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};
+ return {model,raise,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};
 })();

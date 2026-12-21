@@ -41,6 +41,44 @@ CHECK = """scene => {
             if (group.length !== count) throw Error('Wrong count for ' + type);
             for (const o of group) solid(o.id, 0, -8);
         }
+        // Exercise every yard, even outside the camera and its loaded buckets.
+        const fixtures = OBJS.filter(o => o.kind === 'prefab');
+        fixtures.forEach(o => __SB.stage1(o));
+        const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-'));
+        const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence'].includes(o.p);
+        for (const a of fixtures) {
+            if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
+                throw Error('Car size ' + a.id);
+            for (const s of a.solids) {
+                for (const tree of trees) {
+                    const x = s.raw ? tree.x - s.ox + .3 * (tree.y - s.oy) : tree.x;
+                    const bounds = s.raw || s;
+                    if (tree.y > s[1]-4 && tree.y < s[3]+4 && x > bounds[0]-4 && x < bounds[2]+4)
+                        throw Error('Trunk inside ' + a.id + ' ' + tree.id);
+                }
+                for (const b of fixtures) {
+                    if (a.id >= b.id) continue;
+                    for (const t of b.solids) {
+                        const dx = Math.min(s[2],t[2])-Math.max(s[0],t[0]);
+                        const dy = Math.min(s[3],t[3])-Math.max(s[1],t[1]);
+                        if (dx <= 0 || dy <= 0) continue;
+                        if (joint(a) && joint(b) && dx < 6 && dy < 6) continue;
+                        throw Error('Footprint overlap ' + [a.id,b.id,dx,dy]);
+                    }
+                }
+            }
+        }
+        // Bucket traversal must not decide ties between a gate and its fence.
+        const order = items => items.map(o => [o.y,o]).sort(__SB.sceneOrder).map(a => a[1].id).join();
+        if (order(fixtures) !== order([...fixtures].reverse())) throw Error('Unstable scenery order');
+        // A plant can fill gaps between spokes, but cannot paint over the frame.
+        const img = document.createElement('canvas');
+        img.width = img.height = 5;
+        const c = img.getContext('2d');
+        c.fillRect(0,0,1,5); c.fillRect(4,0,1,5);
+        const hole = __SB.outsidePose({img,w:5,h:5}, false);
+        if (!c.isPointInPath(hole, .5, 2.5) || c.isPointInPath(hole, 2.5, 2.5) ||
+            !c.isPointInPath(hole, 4.5, 2.5)) throw Error('Pose clipping');
         for (const [name, x, y] of __SB.zStops) {
             for (let a = 0; a < 2*Math.PI; a += Math.PI/8) {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
@@ -89,7 +127,7 @@ def check(browser, scene):
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene == 'village':
-        html = html.replace("window.__SB = {", "window.__SB = {zStops, PL, OX, OY,")
+        html = html.replace("window.__SB = {", "window.__SB = {zStops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

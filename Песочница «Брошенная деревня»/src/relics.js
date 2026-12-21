@@ -71,7 +71,8 @@
   t3line(m,[-6,-.6,3],[-1,-.6,2],rust);
   zTangle(m,-4,-1.7,10,seed,5);
   for(let i=0;i<7;i++)m.dots.push([[-4+Math.sin(i),-.8,2+i*.8],i%2?grass:[135,107,39]]);
-  return model(flip?t3flipX(m):m,[[-8.5,-1,8.5,1.3]]);
+  t3scale(m,1.28);
+  return model(flip?t3flipX(m):m,[[-11,-1.3,11,1.7]]);
  };
  PF.zCar=({seed,hood=false,flip=false,color})=>{
   const m=T3();
@@ -101,7 +102,10 @@
   }
   zTangle(m,-12,-2,18,seed,7);zTangle(m,16,-2,7,seed+7,6);
   zVines(m,-19,-1,9,seed,1);
-  return model(flip?t3flipX(m):m,[[-22,-16,22,1]]);
+  // Scale the actual vehicle, including wheels, hood and collision hull.
+  const scale=1.4;
+  t3scale(m,scale);
+  return model(flip?t3flipX(m):m,[[-22,-16,22,1].map(v=>v*scale)]);
  };
  PF.zScrap=({seed})=>{
   const m=T3();
@@ -163,7 +167,7 @@
   zTangle(m,-9,-3,22,seed,7);zVines(m,-19,-1,19,seed,1);
   const mirrored=use==='garden'||use==='repair';
   if(mirrored)t3flipX(m);
-  return model(zAge(m,seed),[[-21,-25,21,0],mirrored?[-19,0,-1,5]:[1,0,19,5]]);
+  return model(zAge(m,seed),[[-21,-25,21,0],mirrored?[-19,0,-1,5]:[1,0,19,5]],[],1.24);
  };
  PF.zTools=({seed,kind})=>{
   const m=T3();
@@ -243,7 +247,7 @@
   }
   zVines(m,w/2-5,-1,broken?10:17,seed,-1);
   zTangle(m,0,-2,w,seed,6);
-  return model(m,[[left,-d,w/2,0],[left+w/count,0,left+2*w/count,6]]);
+  return model(m,[[left,-d,w/2,0],[left+w/count,0,left+2*w/count,6]],[],1.25);
  };
  // Repeating welded diamonds and half circles from old municipal railings.
  PF.zRail=({len,seed,tint=2})=>{

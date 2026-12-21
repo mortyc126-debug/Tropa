@@ -34,7 +34,7 @@
   for(let i=0;i<5;i++)t3line(m,[-19,3,10+2*i],[-16+i%3,3,10+2*i],iron);
   zCrack(m,12,14,26,13,551);
   zVines(m,22,-2,18,seed,1);zTangle(m,-16,-2,16,seed,6);
-  return model(zAge(m,seed,true),[[-25,-18,25,1]],[['ЗАЛЕСЬЕ',0,-3,26.8,chalk]]);
+  return model(zAge(m,seed,true),[[-25,-18,25,1]],[['ЗАЛЕСЬЕ',0,-3,26.8,chalk]],1.27);
  };
  // Playground slide with steel rails, a missing rung and a landing.
  PF.zSlide=({seed})=>{

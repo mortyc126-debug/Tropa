@@ -3,7 +3,7 @@
 function zDressVillage(objects,put,homes){
  const add=(p,x,y,o={})=>put('z'+p,x,y,{relic:true,...o});
  function tyres(x,y,tints,dy=0){
-  tints.forEach((tint,i)=>add('Tyre',x+i*13,y+i*dy,{tint,empty:tint===3}));
+  tints.forEach((tint,i)=>add('Tyre',x+i*15,y+i*dy,{tint,empty:tint===3}));
  }
  for(const o of objects){
   if(o.p==='oldcar'){
@@ -14,16 +14,16 @@ function zDressVillage(objects,put,homes){
   }
  }
  // The club's old beds, flaking municipal railings and repair pit.
- tyres(1056,867,[2,3,0],2);tyres(1186,871,[1,4,0],-2);
+ tyres(1056,867,[2,3,0],2);tyres(1181,877,[1,4,0],-2);
  tyres(1276,852,[3]);tyres(1363,853,[0]);
  add('Rail',1060,889,{len:54});add('Rail',1160,889,{len:52});
  add('Rail',1292,891,{len:55,tint:4});
- add('Scrap',968,842);
+ add('Scrap',963,841);
  add('Cycle',1019,865);
- add('Tools',986,845,{kind:'spade'});
+ add('Tools',984,845,{kind:'spade'});
  add('Pump',1394,829);
  // Parish garden and the bent side gate.
- tyres(758,476,[3,4]);tyres(976,477,[4,3,2]);
+ tyres(765,476,[3,4]);tyres(976,477,[4,3,2]);
  add('Gate',832,499,{side:-1,tint:4});
  add('Barrow',868,476,{flip:true});
  add('Tools',886,470,{kind:'spade'});
@@ -31,13 +31,13 @@ function zDressVillage(objects,put,homes){
  // The shopkeeper's dismantled pantry and the remains of a garage.
  add('Store',1608,829);
  add('Tools',1580,840,{kind:'wood'});
- add('Scrap',1834,827);
+ add('Scrap',1843,836);
  add('Cycle',1785,872,{flip:true});
  tyres(1672,866,[1,2],2);
  add('Rail',1662,883,{len:42,tint:4});
  add('Tools',1624,833,{kind:'spade'});
  add('Car',2016,1044,{color:[128,133,109],hood:true});
- add('Scrap',2051,1054);add('Store',2090,1017,{use:'repair'});
+ add('Scrap',2063,1058);add('Store',2090,1017,{use:'repair'});
  // The old street: the well, the blue cottage and its former kitchen garden.
  add('Pump',458,852);
  add('Cycle',395,889);
@@ -60,7 +60,7 @@ function zDressVillage(objects,put,homes){
  add('Greenhouse',1215,1118,{w:48,d:27,broken:true});
  add('Barrow',1156,1202);add('Tools',1146,1211,{kind:'rake'});
  add('Wash',1252,1501);add('Tools',1356,1516,{kind:'wood'});
- add('Pump',1528,1339);add('Tools',1709,1048,{kind:'wood'});
+ add('Pump',1540,1334);add('Tools',1709,1048,{kind:'wood'});
  add('Greenhouse',1589,1163,{w:52});
  add('Barrow',1616,1184,{flip:true});add('Tools',1593,1182,{kind:'rake'});
  add('Store',1754,1189,{use:'garden'});

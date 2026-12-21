@@ -52,7 +52,7 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
    t3limb(m,[x,-2,1.4+i*2.5],[x,1,1.4+i*2.5],1.2,1.2,c,{capCol:pine});
   }
   roof(m,0,-3,w*2+6,d+6,21,10,wide?[112,68,46]:[79,75,65],seed);
-  door(m,7,0,2,9,16);steps(m,7,15,0,2);
+  door(m,7,0,2,11,17);steps(m,7,15,0,2);
   pane(m,-9,0,10,7,5,pine,seed,2);
   t3cyl(m,-9,d*.55,2.1,26,40,iron);t3cyl(m,-9,d*.55,3,40,41,stone);
   const x=-w-6;
@@ -62,7 +62,7 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
   for(let i=0;i<6;i++)t3limb(m,[w-3,-2,17],[w-4+i*.7,-2,11+i%2],.4,1,[101,93,51]);
   if(seed%2)zVines(m,-w+1,-2.5,16,seed,1);
   zTangle(m,0,-4,16,seed,5);
-  return model(zAge(m,seed),[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]]);
+  return model(zAge(m,seed),[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]],[],1.45);
  };
  PF.zCellar=({seed})=>{
   const m=T3(),rnd=mulberry(seed),soil=[107,88,60];
