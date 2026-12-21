@@ -2363,7 +2363,7 @@ PF.loo = () => { const sp = t3sprite(() => { const M = T3(), W = 7, D = 13;
 // its split windscreen, round headlamps and the slotted grille facing east; a row of side windows, the doors' seams and
 // handles, a fuel flap, mud up the sills and round the wheel arches; a roof rack with a tarp-covered load; mirrors on
 // arms, a whip aerial; the back doors swung open to the boxes ----
-PF.van = () => { const sp = t3sprite(() => { const M = T3(), L = 21, Wn = 15, H = 20, G = 3.5, ch = 2.6, bv = 3,
+PF.van = () => { let shadowModel; const sp = t3sprite(() => { const M = T3(), L = 21, Wn = 15, H = 20, G = 3.5, ch = 2.6, bv = 3,
       body = [104, 118, 82], bodyD = [80, 92, 64], bodyL = [124, 138, 98], roofC = [118, 132, 94], glass = [56, 70, 82], glassL = [120, 140, 150], dark = [38, 38, 40];
     const WH = [[-L + 7.5, 4], [L - 7.5, 4]], ctr = [0, Wn / 2, H / 2];
     // the plan: a rectangle with its vertical corners rounded off; the roof a smaller copy of it
@@ -2410,8 +2410,8 @@ PF.van = () => { const sp = t3sprite(() => { const M = T3(), L = 21, Wn = 15, H 
     // the back doors swung open, a window in each, the boxes inside showing
     t3face(M, [[-L, 0, G], [-L - 6, -3, G], [-L - 6, -3, H - 4], [-L, 0, H - 4]], bodyD, null, { both: true, zb: .2, tex: (x, n, z) => (z > 12 && z < 15.5 && x < -L - 1.2 && x > -L - 5) ? glass : bodyD });
     t3face(M, [[-L - .2, 3, G + 1], [-L - .2, Wn - 3, G + 1], [-L - .2, Wn - 3, H - 5], [-L - .2, 3, H - 5]], [44, 40, 36], null, { both: true, zb: .4, inside: true, tex: (X, N, Z) => (Z < 10 && ((Math.round(N / 4) + Math.round(Z / 3)) % 2 === 0)) ? [170, 136, 92] : null });
-    return M }, [0]);
-  return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-28, -16, 24, 4]].map(t3w) } };
+    equipVan(M); t3scale(M,wxVanScale); shadowModel=M; return M }, [0]);
+  return {...sp[0],shadowModel,solids:[[-22,-15,23,1],[-28,-5,-22,3]].map(a=>t3w(a.map(v=>v*wxVanScale)))} };
 // ---- a cardboard box, taped ----
 PF.box = ({ seed = 0 } = {}) => { const sp = t3sprite(() => { const M = T3(), c = [184, 146, 98];
     t3box(M, -4, 0, 0, 4, 6, 6, c, { tex: (x, n, z) => (Math.abs(x) < .5 && z > 5.6) || (Math.abs(x) < .5 && n < .3) ? [222, 210, 170] : c }); return M }, [0]);
@@ -8184,7 +8184,7 @@ const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^
  function pack(m,foot,labels=[]){
   const frames=t3sprite(()=>m,[0]);
   for(const [text,x,n,z] of labels)t3text(frames,text,[x,n,z],white);
-  return {...frames[0],solids:foot.map(t3w)};
+  return {...frames[0],shadowModel:m,solids:foot.map(t3w)};
  }
  function lintel(m,x,n,z,w,h){
   t3box(m,x-w/2-1,n-1,z-1,x+w/2+1,n+1,z+h+1,white);
@@ -8195,84 +8195,121 @@ const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^
   t3box(m,x-w/2-2,n-3,z-1,x+w/2+2,n,z,white);
  }
  PF.wxOffice=()=>{
-  const m=T3(),c=[87,129,117],roof=[161,66,44],eave=[111,45,34];
-  t3box(m,-59,-1,0,59,64,5,grey);
-  t3box(m,-58,0,5,58,63,46,c,{tex:fvBoards(c,3.8,201)});
-  for(const x of [-58,57])t3box(m,x-1,-1.2,5,x+2,64,46,white);
-  for(const x of [-43,-17,9])lintel(m,x,0,13,17,21);
-  for(const n of [10,33,50]){
-   t3box(m,58,n-6,13,59,n+6,34,white);
-   t3box(m,59,n-5,14,59.7,n+5,33,blue);
-   t3line(m,[60,n,14],[60,n,33],white);
+  const m=T3(),plaster=[186,163,125],base=[120,80,61],cap=[118,61,44];
+  // Flat roof, continuous band of glazing and a recessed service entrance.
+  t3box(m,-68,-1,0,68,64,7,base);
+  t3box(m,-67,0,7,67,63,52,plaster,{tex:(x,n,z,c)=>{
+   const row=Math.floor(z/3);
+   return z%3<.45||(x+100+row%2*4)%9<.55?cmul(c,.85):c;
+  }});
+  t3box(m,-61,-1,11,19,0,36,blue);
+  for(const x of [-47,-21,5])lintel(m,x,-1,14,22,19);
+  for(const n of [12,34,52]){
+   t3box(m,67,n-6,13,68,n+6,34,white);
+   t3box(m,68,n-5,14,69,n+5,33,blue);
+   t3line(m,[69,n,14],[69,n,33],white);
   }
-  t3box(m,25,-2,5,42,0,35,white);t3box(m,27,-2.5,5,40,-2,33,board,{tex:fvBoards(board,2,41)});
-  t3box(m,29,-3,20,38,-2.5,31,dark);t3line(m,[28,-3,17],[31,-3,17],ochre);
-  t3box(m,16,-14,0,52,0,5,board);
-  for(let i=0;i<4;i++)t3box(m,21,-24+3*i,0,47,-21+3*i,1.3*(i+1),grey);
-  for(const x of [18,50]){
-   t3box(m,x-1,-14,4,x+1,-12,39,white);
-   t3box(m,x-1,-14,15,x+1,0,17,c);
-   for(let j=0;j<4;j++)t3line(m,[x,-2-3*j,5],[x,-2-3*j,16],white);
+  t3box(m,23,-2,5,45,0,36,blue);t3box(m,25,-2.5,5,42,-2,34,steel);
+  for(const x of [26,34])t3box(m,x,-3,19,x+7,-2.5,32,[85,109,113]);
+  t3line(m,[38,-3,13],[38,-3,21],white);
+  t3box(m,17,-14,0,51,0,6,grey);
+  for(let i=0;i<4;i++)t3box(m,21,-24+3*i,0,47,-21+3*i,1.5*(i+1),grey);
+  for(const x of [19,49]){
+   t3line(m,[x,-14,6],[x,-14,18],steel);t3line(m,[x,-14,18],[x,-1,18],steel);
+   t3limb(m,[x,-1,27],[x,-15,37],.8,.8,steel);
   }
-  t3face(m,[[13,-17,37],[55,-17,37],[55,0,42],[13,0,42]],roof,[34,0,0],{tex:fvTin(roof,33)});
-  t3box(m,-42,-2,36,6,0,44,blue);
-  const a=[-63,-4,45],b=[63,-4,45],d=[63,67,45],e=[-63,67,45],l=[-42,31,69],r=[42,31,69];
-  const tin=fvTin(roof,851);
-  for(const pts of [[a,b,r,l],[b,d,r],[d,e,l,r],[e,a,l]])
-   t3face(m,pts,roof,[0,30,30],{tex:tin,both:true});
-  for(const [v,w] of [[a,b],[a,l],[b,r],[l,r],[d,r],[b,d]])t3limb(m,v,w,1,.92,eave);
-  t3box(m,-37,32,55,-29,41,80,[142,87,52]);
-  t3box(m,-38,31,79,-28,42,82,grey);
-  t3cyl(m,36,23,1,55,96,steel);
-  for(let i=-2;i<=2;i++)t3line(m,[30,23+i*3,93+i],[42,23+i*3,93+i],steel);
-  t3line(m,[36,16,91],[36,30,95],steel);
-  // Gutter, downspout, porch light and the last of the marigolds.
-  t3limb(m,[-61,-5,45],[60,-5,45],1,1,steel);
-  t3limb(m,[-56,-5,45],[-56,-5,3],.95,.95,grey);
-  t3limb(m,[-56,-5,3],[-56,-9,2],1,1,steel);
+  t3box(m,16,-17,36,52,0,38,blue);t3box(m,16,-17,38,52,0,39,grey);
+  t3box(m,-58,-3,38,15,0,48,blue);
+  t3box(m,48,-2,19,62,0,28,blue);
+  t3box(m,-70,-3,51,70,66,54,cap);
+  const tin=[151,100,77];
+  t3box(m,-68,-1,54,68,64,55,tin,{tex:fvTin(tin,281)});
+  for(const n of [2,62]){
+   for(let x=-66;x<=66;x+=22)t3line(m,[x,n,55],[x,n,63],steel);
+   for(const z of [59,63])t3line(m,[-66,n,z],[66,n,z],steel);
+  }
+  // Instrument hut on the roof with cable trunking, antenna and receiver.
+  t3box(m,-43,26,55,-7,51,74,plaster);
+  t3box(m,-45,24,74,-5,53,76,grey);
+  for(let z=59;z<71;z+=2)t3box(m,-39,25,z,-23,26,z+1,steel);
+  t3cyl(m,-15,34,1,76,108,steel);
+  for(let i=-2;i<=2;i++)t3line(m,[-22,34+i*3,105+i],[-8,34+i*3,105+i],steel);
+  t3line(m,[-15,27,103],[-15,41,107],steel);
+  for(const x of [-39,9])t3line(m,[x,34,55],[-15,34,99],grey);
+  t3cyl(m,34,26,1.9,55,72,steel);
+  const rim=a=>[34+15*Math.cos(a),23+8*Math.sin(a),75+12*Math.sin(a)];
+  for(let i=0;i<16;i++){
+   const a=rim(TAU*i/16),b=rim(TAU*(i+1)/16);
+   t3face(m,[[34,27,70],a,b],i%2?white:[203,202,183],null,{both:true,clean:true});
+   t3line(m,a,b,grey);
+   if(i%5===1)t3line(m,a,[34,10,87],steel);
+  }
+  t3ball(m,[34,10,87],2,2,2,steel);
+  t3box(m,53,10,55,64,23,63,grey);
+  t3cyl(m,58,16,4,63,64,steel);
+  for(const x of [-65,65]){
+   t3limb(m,[x,-3,53],[x,-3,3],1,1,grey);
+   t3limb(m,[x,-3,3],[x,-8,2],1,1,steel);
+  }
   t3ball(m,[34,-15,35],1.6,1.3,1.7,[215,183,116]);
-  t3box(m,31,-16,36,37,-12,37,steel);
-  const rnd=mulberry(518);
-  for(const x of [-43,-17]){
-   t3box(m,x-9,-6,9,x+9,-2,12,board);
-   for(let i=0;i<21;i++){
-    const u=x+rnd()*16-8,h=12+rnd()*4;
-    t3line(m,[u,-5,11],[u+.5,-6,h],[87,105,47]);
-    m.dots.push([[u+.5,-6,h],i%3?ochre:red]);
-   }
-  }
-  const out=pack(m,[[-59,-64,59,1],[16,0,52,14],[21,13,47,24]],[['ЮЖНЫЙ',-18,-2.2,40]]);
-  out.smoke=[t3p([-33,36,82])];
-  out.lights=[{x:33,y:-34,r:23,c:'255,189,111',a:.83,k:'lamp',glare:true}];
-  out.drip=[[-64,-41,62,-41,45]];
+  const out=pack(m,[[-68,-64,68,1],[17,0,51,14],[21,13,47,24]],
+   [['МЕТЕОСТАНЦИЯ',-21,-4,43],['02',55,-3,24]]);
+  out.lights=[{x:30,y:-20,r:23,c:'255,189,111',a:.83,k:'lamp',glare:true}];
+  out.drip=[[-71,-48,69,-48,51]];
   return out;
  };
- PF.wxScreen=({large})=>{
-  const m=T3(),w=large?13:9,d=large?15:11;
-  for(const x of [2-w,w-2])for(const n of [1,d-1]){
-   t3cyl(m,x,n,1,0,19,grey);
-   t3line(m,[x,n,2],[-x,n,16],steel);
+ PF.wxFence=({axis,len})=>{
+  const m=T3(),across=axis==='x';
+  const at=(u,z)=>across?[u,0,z]:[-T3S*u,u,z];
+  const count=Math.ceil(len/28);
+  for(let i=0;i<=count;i++){
+   const u=len*i/count;
+   t3limb(m,at(u,0),at(u,15),1.2,1,grey);
+   t3limb(m,at(u,12),at(u,16),1.1,1,white);
   }
-  t3box(m,-w,0,17,w,d,35,steel);
-  for(let z=18;z<35;z+=2){
-   t3box(m,-w,-1,z,w,d,z+1.25,white);
-   t3line(m,[w,0,z],[w,d,z],grey);
+  for(const z of [4,9,13])t3line(m,at(0,z),at(len,z),steel);
+  return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids:[across?[-1,-1,len+1,1]:[-1,-len-1,1,1]]};
+ };
+ PF.wxScreen=()=>{
+  const m=T3();
+  t3cyl(m,0,3,4,0,2,grey);
+  t3cyl(m,0,3,1.4,2,19,white);t3cyl(m,0,3,1.6,13,15,red);
+  t3box(m,-9,6,18,9,8,33,grey);
+  for(const z of [17,32,35])t3box(m,-10,-2,z,10,9,z+1.5,white);
+  for(const s of [-1,1]){
+   const x=s*8;
+   t3box(m,x-1,0,18,x+1,8,33,white);
+   const p=(u,z)=>[x+s*u,-u*.55,z];
+   t3face(m,[p(0,18),p(7,18),p(7,33),p(0,33)],steel,null,{both:true});
+   for(let z=18;z<=33;z+=2)t3line(m,p(0,z),p(7,z),white);
+   t3line(m,p(7,18),p(7,33),white);
+   t3box(m,s*3-1,1,20,s*3+1,2,31,white);
+   t3line(m,[s*3,0,21],[s*3,0,28+s],s===1?blue:red);
+   t3ball(m,[s*3,0,20],1,1,1,dark);
   }
-  for(const x of [-w,0,w])t3box(m,x-1,-1.5,17,x+1,0,35,white);
-  for(const z of [16,34,37])t3box(m,-w-2,-2,z,w+2,d+2,z+1.6,white);
-  t3box(m,-1,-2,23,2,0,25,dark);
-  if(large){
-   for(const x of [-6,6])t3limb(m,[x,-9,0],[x,0,17],.9,.9,board);
-   for(let i=1;i<5;i++)t3box(m,-7,-12+i*2,i*3.5,7,-9+i*2,i*3.5+1,ochre);
-  }
-  return pack(m,[[-w,-d,w,0],...(large?[[-7,0,7,10]]:[])]);
+  t3line(m,[-6,1,18],[-5,1,9],dark);
+  t3line(m,[-5,1,9],[0,2,6],dark);
+  return pack(m,[[-5,-7,5,1]]);
+ };
+ PF.wxSun=()=>{
+  const m=T3();
+  // Sunshine recorder, glass sphere and curved card holder.
+  for(const x of [-6,6])t3limb(m,[x,0,0],[0,0,20],1,1,steel);
+  t3limb(m,[0,7,0],[0,0,20],1,1,grey);t3cyl(m,0,0,8,18,20,grey);
+  t3ball(m,[0,0,26],5,5,5,[102,152,162]);
+  t3ball(m,[-2,-3,28],1.7,1.4,1.5,white);
+  const arc=i=>[8*Math.sin(i*.25),3,29-8*Math.cos(i*.25)];
+  for(let i=-7;i<7;i++)t3limb(m,arc(i),arc(i+1),1.5,1.5,ochre);
+  return pack(m,[[-6,-7,6,1]]);
  };
  PF.wxGauge=()=>{
   const m=T3();
-  t3cyl(m,0,0,2,0,20,board);t3cyl(m,0,0,4,16,29,grey,{topCol:dark});
-  for(let i=0;i<14;i++){
-   const a=TAU*i/14,u=Math.sin(a),v=Math.cos(a);
-   t3limb(m,[u*7,v*7,17],[u*10,v*10,27],.9,1.65,i%2?white:grey);
+  t3cyl(m,0,0,2,0,20,grey);t3cyl(m,0,0,5,15,31,white,{topCol:dark});
+  const p=(a,r,h)=>[Math.cos(a)*r,Math.sin(a)*r,h];
+  for(let i=0;i<16;i++){
+   const a=TAU*i/16,b=a+.33;
+   t3face(m,[p(a,7,17),p(b,7,17),p(b,12,30),p(a,12,30)],i%2?grey:white,null,{both:true});
+   t3line(m,p(a,12,30),p(a+TAU/16,12,30),steel);
   }
   return pack(m,[[-6,-6,6,6]]);
  };
@@ -8311,23 +8348,53 @@ const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^
   return lamp;
  };
  PF.wxHangar=()=>{
-  const m=T3(),tin=[118,128,119],metal=fvTin(tin,68),w=64;
-  const pt=(i,n)=>[Math.cos(i*Math.PI/16)*w,n,8+Math.sin(i*Math.PI/16)*54];
-  for(let i=0;i<16;i++){
-   t3face(m,[pt(i,0),pt(i+1,0),pt(i+1,82),pt(i,82)],tin,[0,41,0],{tex:metal});
+  const m=T3(),tin=[118,128,119],metal=fvTin(tin,68),w=110;
+  const pt=(i,n)=>[Math.cos(i*Math.PI/28)*w,n,15+Math.sin(i*Math.PI/28)*83];
+  for(let i=0;i<28;i++){
+   t3face(m,[pt(i,0),pt(i+1,0),pt(i+1,101),pt(i,101)],tin,[0,41,0],{tex:metal});
    t3face(m,[pt(i,0),pt(i+1,0),[0,0,0]],steel,[0,20,2]);
-   for(let n=0;n<=82;n+=10)t3line(m,pt(i,n),pt(i+1,n),i<4?steel:grey);
+   for(let n=0;n<=101;n+=10)t3line(m,pt(i,n),pt(i+1,n),i<6?steel:grey);
+   t3limb(m,pt(i,-1),pt(i+1,-1),1.5,1.5,grey);
+   if(i%4===0)t3line(m,pt(i,0),pt(i,101),steel);
   }
-  t3box(m,-w,0,0,w,82,9,steel);
-  t3box(m,-47,-3,0,47,1,39,dark);
-  for(const x of [-48,7]){
-   t3box(m,x,-4,0,x+41,-3,37,blue,{tex:fvBoards(blue,2.4,11)});
-   for(const z of [1,19,36])t3line(m,[x,-5,z],[x+41,-5,z],grey);
-   t3line(m,[x,-5,2],[x+41,-5,36],grey);t3line(m,[x,-5,36],[x+41,-5,2],grey);
+  t3box(m,-w,0,0,w,101,15,steel);
+  for(const n of [24,69]){
+   t3box(m,-24,n,95,24,n+10,100,steel);
+   t3box(m,-25,n-1,100,25,n+11,102,grey);
+   for(let x=-22;x<23;x+=4)t3line(m,[x,n-.5,96],[x,n-.5,99],dark);
   }
-  lintel(m,0,0,42,33,8);
-  t3box(m,-48,-4,27,-32,-3,35,red);
-  return pack(m,[[-64,-82,64,4]],[['02',-40,-5,31]]);
+  t3box(m,-83,-3,0,83,1,63,[33,32,29]);
+  for(const x of [-10,-2,6]){
+   const h=x===-10?15:8;
+   t3box(m,x,-4,0,x+7,-2,h,[83,64,45]);
+   t3line(m,[x,-4,0],[x+7,-4,h],board);
+  }
+  for(const x of [-84,13]){
+   t3box(m,x,-5,0,x+71,-4,60,blue,{tex:fvBoards(blue,2.4,11)});
+   for(const z of [1,30,59])t3limb(m,[x,-6,z],[x+71,-6,z],.85,.85,grey);
+   for(const dx of [0,36]){
+    t3line(m,[x+dx,-6,2],[x+dx+35,-6,59],grey);
+    t3line(m,[x+dx,-6,59],[x+dx+35,-6,2],grey);
+    t3line(m,[x+dx,-6,1],[x+dx,-6,59],steel);
+   }
+   for(const u of [x+4,x+66])t3box(m,u,-7,0,u+3,-5,4,dark);
+  }
+  for(const x of [-14,14])t3limb(m,[x,-7,12],[x,-7,21],1,1,dark);
+  t3box(m,-88,-6,61,88,-2,64,grey);
+  for(const x of [-52,0,52]){
+   lintel(m,x,0,68,39,9);
+   t3box(m,x-4,-6,63,x+4,-3,66,steel);
+   t3box(m,x-3,-7,63,x+3,-6,65,white);
+  }
+  t3box(m,-11,-3,81,11,0,91,red);
+  t3box(m,56,-7,4,77,-6,32,steel);
+  t3box(m,59,-8,6,74,-7,30,blue);
+  t3box(m,61,-9,20,72,-8,28,dark);
+  t3line(m,[70,-9,16],[74,-9,16],white);
+  for(const x of [-94,94])for(let i=0;i<5;i++)t3cyl(m,x,-6,2,i*3,i*3+3,i%2?dark:ochre);
+  const out=pack(m,[[-110,-101,110,6]],[['02',0,-4,86]]);
+  out.lights=[-52,0,52].map(x=>({x:x-2,y:-57,r:29,c:'255,189,111',a:.52,k:'lamp',glare:true}));
+  return out;
  };
 })();
 
@@ -8375,6 +8442,231 @@ function drawInstruments(o){
  }
 }
 
+// The same UAZ that carries camping gear elsewhere, on station duty.
+const wxVanScale=1.48;
+// Sort the aeroplane by its closest wingtip. Offset the geometry by the
+// same amount so the depth buffer still measures from that anchor.
+const wxPlanePivot=[T3S*95,95];
+function equipVan(m){
+ const ink=[47,50,45],strap=[192,157,92],caseC=[171,78,41];
+ t3box(m,-2,3,21,9,10,26,caseC);
+ for(const x of [0,7])t3box(m,x,2.8,21,x+.9,10.2,26.4,ink);
+ for(let i=0;i<3;i++)t3roll(m,-14,10,11+i,.53,i===1?ink:strap,{z0:24});
+ for(const x of [-10,6])t3line(m,[x,10,25],[x,14,25],ink);
+ t3box(m,-17,-.3,9,18,0,10.5,strap);
+ t3box(m,-7,-.5,6,0,-.3,11,[219,211,172]);
+ t3line(m,[-6,-.7,7],[-2,-.7,10],ink);t3line(m,[-5,-.7,10],[-2,-.7,7],ink);
+}
+PF.wxKit=()=>{
+ const m=T3(),ink=[55,56,52],leather=[139,83,44],steel=[155,159,135];
+ for(const [x,n,w,h,c] of [[-8,1,11,8,leather],[4,0,8,6,steel],[-7,2,9,4,[87,98,77]]]){
+  const z=w===9?8:0;
+  t3box(m,x,n,z,x+w,n+6,z+h,c);
+  t3box(m,x-.3,n-.4,z+h-2,x+w+.3,n+6,z+h-1,ink);
+  for(const u of [x+2,x+w-2])t3line(m,[u,n-1,z+h],[u,n-1,z+h-3],steel);
+  t3box(m,x+3,n+2,z+h,x+w-3,n+3,z+h+1,ink);
+ }
+ for(const x of [-3,0,3])t3limb(m,[x-4,-2,0],[6,-1,18],.65,.85,x?leather:ink);
+ t3ball(m,[6,-1,18],2,1.3,1.8,ink);
+ return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids:[t3w([-8,-7,12,2])]};
+};
+
+// An-2. Dimensions in model units along the fuselage, span and height.
+// Both wing pieces share the airfoil, rib spacing and painted tip bands.
+(()=>{
+ const cream=[203,192,154],blue=[61,100,119],stripe=[184,72,41],glass=[52,76,83],
+  iron=[71,69,61],rubber=[38,37,35],bronze=[145,82,43],silver=[149,153,138],gold=[226,165,57];
+ const patina=(x,n,z,c)=>{
+  const oxide=vn(x*.18+n*.04,z*.19+n*.12,374);
+  return oxide>.845?cmix(c,bronze,.58):oxide<.15?cmul(c,.83):c;
+ };
+ const planePoint=(u,v,z)=>[.925*u+.38*v-wxPlanePivot[0],-.38*u+.925*v+wxPlanePivot[1],z];
+ const scrapPoint=(u,v,z)=>[v+73-.12*u,u-.1*v+3,z+.028*(v+122)];
+ function wing(m,P,top,from,to,z){
+  const chord=top?39:31,front=top?33:22;
+  const pt=(s,v,h=0)=>P(front-chord*s,v,z+h);
+  const stations=[from,to];
+  for(const sign of [-1,1])for(const d of [5,14,18,21]){
+   const v=sign*((top?122:96)-d);
+   if(v>from&&v<to)stations.push(v);
+  }
+  stations.sort((a,b)=>a-b);
+  const profile=[[0,1],[.08,3.4],[.37,4.2],[.76,2.3],[1,.65],[.14,0],[0,1]];
+  for(let i=1;i<stations.length;i++){
+   const a=stations[i-1],b=stations[i],d=(top?122:96)-Math.abs((a+b)/2);
+   for(let j=1;j<profile.length;j++){
+    const [s,h]=profile[j-1],[t,k]=profile[j];
+    const c=d<5||d>14&&d<18?stripe:j===1?blue:j===4?[179,170,139]:cream;
+    t3face(m,[pt(s,a,h),pt(t,a,k),pt(t,b,k),pt(s,b,h)],c,pt(.35,(a+b)/2,1.5),{tex:patina,clean:true});
+   }
+  }
+  for(const v of [from,to])t3face(m,profile.slice(0,-1).map(([s,h])=>pt(s,v,h)),iron,pt(.4,0,1),{both:true});
+  for(let v=Math.ceil((from+1)/9)*9;v<to;v+=9){
+   t3line(m,pt(.37,v,4.25),pt(.76,v,2.35),[163,150,123]);
+   t3line(m,pt(.76,v,2.35),pt(1,v,.7),silver);
+  }
+  t3line(m,pt(.76,from,2.45),pt(.76,to,2.45),iron);
+  if(top){
+   const v=from===-20?from:to,dir=v===from?-1:1;
+   for(const [s,len] of [[.12,8],[.34,4],[.55,9],[.81,5]]){
+    const a=pt(s,v,2),b=pt(s+.03,v+dir*len,1);
+    t3limb(m,a,b,1.2,.7,bronze);
+    t3face(m,[a,b,pt(s+.16,v,3)],cream,null,{both:true});
+   }
+  }
+ }
+ PF.wxWing=()=>{
+  const m=T3();
+  wing(m,scrapPoint,true,-122,-24,0);
+  const rnd=mulberry(819);
+  for(let i=0;i<16;i++){
+   const v=-121+rnd()*101,a=scrapPoint(-7,v,0);
+   a[2]=0;
+   for(let j=0;j<4;j++)t3line(m,a,[a[0]+rnd()*6-3,a[1]-1,3+rnd()*8],j%2?[116,119,53]:[156,125,58]);
+  }
+  const solids=[];
+  for(let v=-122;v<-24;v+=7){
+   const [x,n]=scrapPoint(0,v,0);
+   const u=x+T3S*n;
+   solids.push([u-1,-n-33,u+12,-n+6]);
+  }
+  return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids};
+ };
+ PF.wxPlane=()=>{
+  const m=T3(),P=planePoint;
+  const face=(pts,c,opts={})=>t3face(m,pts.map(a=>P(...a)),c,null,{both:true,...opts});
+  const rod=(a,b,r,c)=>t3limb(m,P(...a),P(...b),r,r,c);
+  const line=(a,b,c)=>t3line(m,P(...a),P(...b),c);
+  // Tapered cabin and the stepped radial engine cowling.
+  const rings=[[-89,2,17],[-72,6,19],[-31,13,28],[20,15,34],[49,15,37],[57,13,38],[60,15,38],[74,15,38],[77,13,38]];
+  const at=([u,r,z],i)=>P(u,r*Math.cos(i*TAU/20),z+r*Math.sin(i*TAU/20));
+  for(let j=1;j<rings.length;j++){
+   const a=rings[j-1],b=rings[j];
+   for(let i=0;i<20;i++){
+    const c=j>=6?(j===6?bronze:j===8?blue:cream):i===9?stripe:i>=12&&i<19?blue:cream;
+    t3face(m,[at(a,i),at(b,i),at(b,i+1),at(a,i+1)],c,P(a[0],0,a[2]),{tex:patina});
+    if(j>=5||j===2)t3line(m,at(b,i),at(b,i+1),j>=5?iron:silver);
+   }
+  }
+  // Portholes, access door and cockpit glazing.
+  for(let i=0;i<6;i++){
+   const u=-22+i*10,z=31+i*1.3,n=-13.6-.32*i;
+   t3ball(m,P(u,n,z),3.7,3.7,3.7,silver);
+   t3ball(m,P(u,n-1.3,z),3,3,3,glass);
+   m.dots.push([P(u,n-3.7,z+1),cream]);
+  }
+  for(const u of [-28,-17])line([u,-14,20],[u,-14,39],iron);
+  for(const z of [20,39])line([-28,-14,z],[-17,-14,z],iron);
+  const roof=[[28,-10,58],[47,-10,59],[47,10,59],[28,10,58]];
+  const base=[[27,-14,40],[56,-13,43],[56,13,43],[27,14,40]];
+  face(roof,cream);
+  for(let i=0;i<4;i++){
+   const k=(i+1)%4;
+   face([roof[i],roof[k],base[k],base[i]],glass);
+   rod(roof[i],base[i],1,cream);rod(base[i],base[k],1,blue);
+   rod(roof[i],roof[k],1,cream);
+   const mid=(arr,f)=>arr[i].map((q,j)=>q*(1-f)+arr[k][j]*f);
+   for(const f of [.34,.68]){
+    rod(mid(roof,f),mid(base,f),.8,silver);
+    line(mid(roof,f+.05),mid(base,f+.21),[115,151,154]);
+   }
+  }
+  // Swept rudder, elevators and tailwheel.
+  face([[-91,0,15],[-94,0,45],[-89,0,51],[-76,0,51],[-54,0,21]],cream,{tex:patina});
+  face([[-94,-.5,44],[-89,-.5,51],[-76,-.5,51],[-71,-.5,44]],stripe);
+  line([-88,-1,44],[-82,-1,18],iron);
+  line([-90,0,47],[29,0,61],iron);
+  for(const s of [-1,1]){
+   face([[-91,0,20],[-90,32*s,20],[-83,35*s,20],[-62,0,20]],cream,{tex:patina});
+   line([-86,0,21],[-86,32*s,21],silver);
+  }
+  rod([-77,0,16],[-81,0,4],1.3,iron);t3ball(m,P(-81,0,4),4,3,4,rubber);
+  wing(m,P,true,-20,122,56);wing(m,P,false,-96,96,19);
+  for(const u of [2,20]){
+   rod([u,65,21],[u+5,73,58],1.35,blue);
+   line([u,15,23],[u+5,73,57],iron);line([u,65,23],[u+5,13,58],iron);
+   rod([u,-65,22],[u+6,-70,27+(u===2?10:1)],1.2,bronze);
+  }
+  // Slack cables at the broken root, a bent strut and a pair of chocks.
+  for(const u of [3,17]){
+   line([u,-23,57],[u+2,-27,38],iron);
+   line([u+2,-27,38],[u-3,-31,31],iron);
+  }
+  rod([2,-70,37],[-5,-79,33],1.2,bronze);
+  for(const s of [-1,1]){
+   const w=[38,s*23,8];
+   rod([18,s*9,23],w,1.4,iron);rod([46,s*10,30],w,1.9,silver);
+   rod([38,s*20,8],[38,s*26,8],8,rubber);
+   rod([38,s*26,8],[38,s*27,8],4,silver);
+   rod([46,s*18,1.5],[46,s*28,1.5],1.8,[169,112,41]);
+  }
+  // Radial cylinders behind the four black, yellow-tipped blades.
+  rod([76,0,38],[77.4,0,38],12,rubber);
+  for(let i=0;i<9;i++){
+   const a=i*TAU/9;
+   rod([78,4*Math.cos(a),38+4*Math.sin(a)],[78,11*Math.cos(a),38+11*Math.sin(a)],1.3,iron);
+  }
+  for(let i=0;i<4;i++){
+   const a=i*TAU/4+.48;
+   const blade=r=>[82,r*Math.cos(a),38+r*Math.sin(a)];
+   rod(blade(1),blade(22),1.85,rubber);rod(blade(22),blade(26),1.65,gold);
+  }
+  t3ball(m,P(83,0,38),4,4,4,silver);
+  // Ground strips follow the diagonal airframe. The high wing is walkable under.
+  const solids=[];
+  function strip(u,v,U,V,r){
+   const count=Math.ceil(Math.hypot(U-u,V-v)/6);
+   for(let i=0;i<=count;i++){
+    const [x,y]=t3p(P(u+(U-u)*i/count,v+(V-v)*i/count,0));
+    solids.push([x-r,y-r,x+r,y+r]);
+   }
+  }
+  strip(-85,0,-48,0,6);strip(-44,0,71,0,13);strip(7,-82,7,82,14);
+  strip(-80,-25,-80,25,7);strip(38,-22,38,22,7);strip(81,-22,81,22,3);
+  return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids};
+ };
+})();
+
+// A sprite silhouette projects everything from the anchor. For the long
+// airframe, project the model itself so the wheels stay on their contact
+// patches while the shadow of each wing moves with the sun.
+function wxShadowBounds(o,v){
+ const model=o.sp.shadowModel;
+ if(!model.extent){
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,h=0;
+  const include=([x,n,z])=>{
+   const u=x+T3S*n;
+   x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,-n);y1=Math.max(y1,-n);h=Math.max(h,z);
+  };
+  for(const f of model.faces)for(const p of f.pts)include(p);
+  for(const l of model.lines){include(l.a);include(l.b)}
+  model.extent={x0,x1,y0,y1,h};
+ }
+ const {x0,x1,y0,y1,h}=model.extent,[sx,sy]=SUNV[v],x=Math.round(o.x),y=Math.round(o.y);
+ return {left:x+Math.floor(x0+Math.min(sx*h,0))-3,right:x+Math.ceil(x1+Math.max(sx*h,0))+3,
+  top:y+Math.floor(y0)-3,bottom:y+Math.ceil(y1+sy*h)+3};
+}
+function wxShadow(o,v){
+ const m=o.sp.shadowModel,[sx,sy]=SUNV[v],cv=document.createElement('canvas');
+ const {left,right,top,bottom}=wxShadowBounds(o,v);
+ const dx=left-Math.round(o.x),dy=top-Math.round(o.y);
+ cv.width=right-left;cv.height=bottom-top;
+ const ctx=cv.getContext('2d');
+ function vertex([x,n,z],first){
+  const u=x+T3S*n+sx*z-dx,w=sy*z-n-dy;
+  if(first)ctx.moveTo(u,w);else ctx.lineTo(u,w);
+ }
+ for(const {pts} of m.faces){
+  ctx.beginPath();
+  for(let i=0;i<pts.length;i++)vertex(pts[i],i===0);
+  ctx.closePath();ctx.fill();
+ }
+ ctx.beginPath();
+ for(const l of m.lines){vertex(l.a,true);vertex(l.b,false)}
+ ctx.stroke();
+ return {cv,dx,dy};
+}
+
 function muteFieldMaster(){
  const gain=SND.master.gain;
  gain.setTargetAtTime(0,SND.ctx.currentTime,.1);
@@ -8384,7 +8676,8 @@ function muteFieldMaster(){
 // A disused east-west strip. Slab seams wander, paint chips off and
 // grass replaces concrete along broken edges.
 function runwayPixel(x,y,c){
- const edge=Math.min(y-1020,1160-y,x-368,2072-x);
+ const lead=Math.min(x-412,690-x);
+ const edge=Math.max(Math.min(y-1020,1160-y,x-368,2072-x),Math.min(lead,y-882,1130-y));
  const worn=vn(x*.053,y*.052,991),chip=h2(x,y,38);
  const shoulder=16*worn+chip*5;
  if(edge<shoulder)return gladeColor(x+OX,y+OY);
@@ -8401,48 +8694,57 @@ function runwayPixel(x,y,c){
   const numerals=x<1220?['111','101','101','101','111','000','111','101','111','001','111']:['111','001','111','100','111','000','111','001','010','010','010'];
   paint=numerals[4-u+(v>3?6:0)]?.[v%4]==='1';
  }
+ // One continuous paved apron, with a quarter-turn onto the centreline.
+ if(y<1020||lead>0&&y<1050)paint=false;
+ const guide=y<=1010?Math.abs(x-550):Math.abs(Math.hypot(x-630,y-1010)-80);
+ if(x<=630&&guide<1.6&&chip>.19)return [194,145,64];
+ if(y<1020&&y>920&&(Math.abs(lead-25)<1.5||Math.abs(y-963)<1.5&&Math.abs(x-550)<52))
+  paint=chip>.24;
  const tone=cmul(c,.7+.16*worn+.09*chip);
  return paint&&chip>worn*.48?cmix(tone,[217,202,158],.85-worn*.35):tone;
 }
 function fieldLookUp(x,y,h){
  const frame=smst(clamp(1-Math.hypot((x-1190)/380,(y-880)/230),0,1));
- return Math.min(h*.18,63)*frame;
+ const apron=smst(clamp(1-Math.hypot((x-705)/570,(y-987)/180),0,1));
+ return Math.max(Math.min(h*.18,63)*frame,Math.min(h*.24,86)*apron);
 }
 const wxStops=[
- ['Метеоплощадка',1192,879],['Дом дежурного',1070,864],['Ангар № 2',632,872],
+ ['Метеоплощадка',1192,879],['Служебный корпус',1040,864],['Ангар № 2',550,981],
  ['Ветроуказатель',1440,972],['Полоса 09',584,1090],['Полоса 27',1848,1090],
- ['Сенокос',1700,638],['Южное поле',1180,1370]
+ ['Сенокос',1700,638],['Южное поле',1180,1370],
+ ['Ан-2',795,994],['Машина смены',937,864]
 ];
 PLACES.yuzhny=(()=>{
  const objects=[],ground=[{id:'meadow',mat:'glade',ellipse:[1220,915,1100,738],rough:.08}];
  const put=(p,x,y,extra={})=>objects.push({id:p+'-'+objects.length,p,x,y,seed:objects.length*53+471,...extra});
  const path=(id,w,line,mat='path')=>ground.push({id,line,w,mat,fixed:true});
  const tree=(x,y,t,sz)=>objects.push({id:'tree-'+objects.length,x,y,t,sz,seed:objects.length*31+52});
- path('north',12,[[900,-20],[918,177],[826,365],[870,541],[830,708],[887,858]],'road');
- path('service',11,[[465,948],[567,887],[713,883],[887,858],[1070,864],[1192,879],[1408,864],[1590,820],[1760,887],[1940,1017]],'road');
+ path('north',12,[[900,-20],[918,177],[826,365],[870,541],[862,697],[901,803],[891,858]],'road');
+ path('service',11,[[891,858],[937,864],[1070,864],[1192,879],[1408,864],[1590,820],[1760,887],[1940,1017]],'road');
  path('mowers',8,[[870,541],[1088,576],[1363,515],[1558,557],[1700,638],[1840,728],[1760,887]]);
- path('perimeter',8,[[465,948],[283,991],[282,1168],[451,1240],[848,1302],[1180,1370],[1470,1302],[1830,1331],[2096,1215],[2147,1050],[1940,1017]]);
- path('taxi',19,[[632,842],[632,935],[790,1034]],'gravel');
+ path('perimeter',8,[[550,981],[403,975],[283,991],[282,1168],[451,1240],[848,1302],[1180,1370],[1470,1302],[1830,1331],[2096,1215],[2147,1050],[1940,1017]]);
+ path('taxi',21,[[550,943],[550,1010],[556,1041],[574,1067],[600,1084],[630,1090]],'gravel');
+ path('west',9,[[862,697],[701,681],[495,708],[369,789],[403,975]],'road');
+ path('parking',8,[[937,864],[956,841]],'gravel');
  path('cross',9,[[1192,879],[1144,977],[1152,1176],[1180,1370]]);
  path('windsock',6,[[1408,864],[1440,972],[1535,1029]]);
  path('front-door',6,[[1070,864],[1103,851],[1103,841]]);
  path('instruments',5,[[1192,879],[1238,843],[1238,777],[1270,777]]);
  ground.push({id:'runway',mat:'gravel',rect:[368,1020,2072,1160]},
-  {id:'hangar-pad',mat:'gravel',rect:[539,776,726,858]},
-  {id:'garden',mat:'bed',rect:[955,738,992,784]});
- put('wxOffice',1070,811);put('bench',1028,829);
- put('woodshed',960,817);put('barrels',993,836,{n:2});
- put('wxHangar',632,806);put('crates',562,843);put('barrels',698,834,{n:3});
- put('cart',749,810);put('logpile',985,695);
- put('wxMast',1297,790);put('wxScreen',1195,803,{large:true});
- put('wxScreen',1205,749);put('wxGauge',1266,813);
- put('wxSock',1483,959);put('wxSock',448,984);
- for(const [x,y,len,axis] of [[1160,709,185,'x'],[1160,847,138,'y'],[1345,847,138,'y'],[1160,847,60,'x'],[1256,847,89,'x']])
-  put('fence',x,y,{len,axis});
- put('signpost2',895,828,{left:'АНГАР',right:'ЮЖНЫЙ'});
+  {id:'hangar-pad',mat:'gravel',rect:[412,882,690,1020]},
+  {id:'parking-bay',mat:'gravel',rect:[911,790,996,843]});
+ put('wxOffice',1070,811);put('van',952,822);put('wxKit',926,837);
+ put('wxHangar',550,919);put('crates',451,949);put('barrels',643,949,{n:3});
+ put('wxPlane',804.5,898+wxPlanePivot[1]);put('wxWing',880,1007);
+ put('wxMast',1297,790);put('wxScreen',1197,804);
+ put('wxSun',1202,749);put('wxGauge',1278,819);
+ put('wxSock',1483,959);put('wxSock',360,930);
+ for(const [x,y,len,axis] of [[1174,709,171,'x'],[1174,847,138,'y'],[1345,847,138,'y'],[1174,847,46,'x'],[1256,847,89,'x']])
+  put('wxFence',x,y,{len,axis});
+ put('signpost2',837,663,{left:'АНГАР',right:'ЮЖНЫЙ'});
  put('signpost2',1630,858,{left:'ПОСТ',right:'ПОЛЕ'});
  for(let x=416;x<2030;x+=140){
-  if(x!==696&&x!==1536)put('wxLight',x,1011);
+  if(x!==556&&x!==836&&x!==696&&x!==1536)put('wxLight',x,1011);
   if(x!==1116)put('wxLight',x,1169);
  }
  for(const [x,y] of [[1520,488],[1572,465],[1662,536],[1820,584],[1861,630],[1722,724],
@@ -8451,11 +8753,11 @@ PLACES.yuzhny=(()=>{
  }
  for(const [x,y] of [[1543,511],[1624,527],[1753,621],[1787,660],[963,1468],[1327,1420],[719,1207]])
   put('bales',x,y,{n:2+x%2});
- for(const [x,y] of [[527,810],[511,786],[758,718],[780,741],[920,769],[937,688],[1016,701],
+ for(const [x,y] of [[463,752],[491,746],[758,735],[780,753],[942,750],[937,688],[1016,701],
   [1128,688],[1389,761],[1434,748],[1517,816],[1568,702],[1665,755],[743,415],[810,484],
   [1290,421],[1370,392],[464,1190],[415,1178],[1083,1255],[1058,1272],[1890,1220],[1915,1237]])
   tree(x,y,x%3?'birch':'aspen',.91+x%7*.05);
- const avoid=[[360,1003,2080,1177],[505,686,775,858],[906,620,1395,865],[1432,919,1521,990]];
+ const avoid=[[360,1003,2080,1177],[389,686,953,1020],[906,620,1395,865],[1432,919,1521,990]];
  for(const o of objects)if(o.p==='haystack'||o.p==='bales')avoid.push([o.x-22,o.y-23,o.x+29,o.y+21]);
  return {id:'yuzhny',name:'Метеостанция «Южный»',mapAt:[281,1521],mapAnchor:[1192,879],
   size:[2440,1830],margin:[240,220],base:'forest',spawn:{x:1192,y:879,heading:90},
@@ -8467,14 +8769,16 @@ PLACES.yuzhny=(()=>{
    {id:'pine',share:.25,keep:.48,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
   ]},
   npcs:[],poi:wxStops.map(([name,x,y],i)=>({id:'field-'+i,x,y,name,r:i<2?83:117,hint:[
-   'Сквозь жалюзи белых будок свободно проходит воздух. На мачте крутятся чашки анемометра.',
-   'Из трубы тянется дым. До Залесья три километра на север.',
-   'За тяжёлыми створками пахнет маслом. В траву уходит рулёжная дорожка.',
+   'За жалюзи видны сухой и смоченный термометры. На мачте крутятся чашки анемометра.',
+   'Под антенной — аппаратная и пост наблюдателей. До Залесья три километра на север.',
+   'За тяжёлыми створками пахнет маслом. Жёлтая линия выводит прямо на полосу.',
    'Ветер расправляет полосатый рукав. За ним начинается старая полоса.',
    'Между бетонными плитами пробилась трава. На востоке ещё видна осевая линия.',
    'В конце полосы остались синие огоньки. Дальше только лес.',
    'Сено сложили в стога. Ветер гонит по полю сухие листья.',
-   'Тропа огибает лётное поле и возвращается к ангару.'
+   'Тропа огибает лётное поле и возвращается к ангару.',
+   'У старого Ан-2 оторвало правую консоль верхнего крыла. На обшивке ещё видны полосы.',
+   'УАЗ привёз смену наблюдателей. У задней двери ждут разгрузки штатив и кофры.'
   ][i]})),exits:[{id:'north',road:'north',to:'Залесье',x:900,y:0,km:3}]};
 })();
 
@@ -8586,7 +8890,7 @@ function groundColor0(x, y) {
     else c = GW.str[quant(clamp(.25 + (-d / L.w) * .5 + (vn(x * .2, y * .2, SEED + 34) - .5) * .4, 0, 1), x, y, 5, .6)] }
   else if (mat === 'gravel') { // packed gravel: an even grey-brown, lighter where it is loose, darker where wheels and feet press it; a few stones
     const v = .55 + (fbm(x * .05, y * .05, SEED + 9) - .5) * .3 + (vn(x * .18, y * .18, SEED + 12) - .5) * .1; c = PAL.stone[quant(clamp(v, 0, 1), x, y, 5, .35)];
-    if (vn(x * .03, y * .03, SEED + 18) > .66) c = cmix(c, G.road[3], .22); const st = h2(x, y, SEED + 10); if (st < .012) c = PAL.stone[4]; else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway') c=runwayPixel(x-OX,y-OY,c); }
+    if (vn(x * .03, y * .03, SEED + 18) > .66) c = cmix(c, G.road[3], .22); const st = h2(x, y, SEED + 10); if (st < .012) c = PAL.stone[4]; else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway' || L.id === 'hangar-pad') c=runwayPixel(x-OX,y-OY,c); }
   else if (mat === 'track') { // wheel tracks pressed into the gravel: darker, smoother
     c = cmix(PAL.stone[quant(.3 + vn(x * .2, y * .2, SEED + 19) * .2, x, y, 5, .5)], G.road[1], .4) }
   else if (mat === 'dirt') { // bare trodden earth before a door or a board
@@ -9477,7 +9781,7 @@ function shWhole(set, cx0, cy0) { if (set.length < 1) return set; const t0 = per
   const good = set.filter(([v]) => whole(v)); if (good.length === set.length || !good.length) return set;
   const lost = set.reduce((s, e) => s + (good.includes(e) ? 0 : e[1]), 0); return good.map(([v, a], i) => [v, a + (i ? 0 : lost)]) }
 // Use the same projected canvas for culling and invalidation. Round outwards for fractional anchors.
-function shadowBounds(o, v) {
+function shadowBounds(o, v) { if(o.sp?.shadowModel)return wxShadowBounds(o,v);
   const [sx, sy] = SUNV[v], { off, cw, ch } = shadowSize(o.mw, o.mh, o.ay, sx, sy);
   const x = Math.round(o.x) - o.ax - off, y = Math.round(o.y) - 1;
   return { left: Math.floor(x), top: y, right: Math.ceil(x + cw), bottom: y + ch }
@@ -9502,7 +9806,7 @@ function shadowDirty(o) {
       }
   }
 }
-function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = castShadowV(o.mask, o.mw, o.mh, o.ax, o.ay, SUNV[v][0], SUNV[v][1]); o.csv[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } return o.csv[v] }
+function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = o.sp?.shadowModel ? wxShadow(o,v) : castShadowV(o.mask, o.mw, o.mh, o.ax, o.ay, SUNV[v][0], SUNV[v][1]); o.csv[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } return o.csv[v] }
 
 // ================= particles: falling leaves, rain, splashes =================
 let leaves = [], drops = [], splashes = [], leafAcc = 0;
@@ -10118,7 +10422,7 @@ bDev.onclick = toggleDev;
  @media(max-width:740px),(max-height:570px){#wxSurvey section{grid-template-columns:1fr}#wxSurvey nav{grid-template-columns:repeat(3,1fr);gap:3px}#wxSurvey nav button{font-size:11px;padding:4px;gap:3px}#wxSurvey header,#wxSurvey footer{padding:6px 9px}}
  </style>
  <header><strong>ЮЖНЫЙ</strong><button type="button" id="wxClose">Закрыть · Esc</button></header>
- <section><canvas width="1464" height="1008" aria-label="Улицы деревни и ваше положение"></canvas><nav></nav></section>
+ <section><canvas width="1464" height="1008" aria-label="План аэродрома и ваше положение"></canvas><nav></nav></section>
  <footer><span id="wxNote"></span><span style="color:#ffa376">Вы здесь</span></footer>`;
  document.body.appendChild(dialog);
  const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
@@ -10140,9 +10444,9 @@ bDev.onclick = toggleDev;
   for(const o of PL.objects)if(o.t&&o.t!=='stump'){
    circle(o.x,o.y,19,'#77733f65');circle(o.x-4,o.y-4,9,green);
   }
-  g.fillStyle='#857461';g.fillRect(368,1020,1704,140);
+  g.fillStyle='#857461';g.fillRect(368,1020,1704,140);g.fillRect(412,882,278,138);
   g.fillStyle='#e6d6aa';for(let x=385;x<2050;x+=90)g.fillRect(x,1087,45,6);
-  g.fillStyle='#b5956c';g.fillRect(1160,709,185,138);
+  g.fillStyle='#b5956c';g.fillRect(1174,709,171,138);
   g.lineJoin='round';g.lineCap='round';
   for(const color of ['#886243','#f6dfa7'])for(const L of PL.ground){
    if(!L.line)continue;
@@ -10153,12 +10457,20 @@ bDev.onclick = toggleDev;
   for(const o of PL.objects){
    if(o.p==='haystack')circle(o.x,o.y,18,'#ab762f');
    if(o.p==='wxOffice'||o.p==='wxHangar'){
-    g.fillStyle=ink;g.fillRect(o.x-60,o.y-70,120,70);
-    g.fillStyle=rust;g.fillRect(o.x-57,o.y-67,114,42);
+    const w=o.p==='wxHangar'?110:68,h=o.p==='wxHangar'?101:64;
+    g.fillStyle=ink;g.fillRect(o.x-w,o.y-h,w*2,h);
+    g.fillStyle=rust;g.fillRect(o.x-w+4,o.y-h+4,w*2-8,h*.64);
+   }
+   if(o.p==='wxWing'){g.fillStyle=rust;g.fillRect(o.x-49,o.y-42,98,31)}
+   if(o.p==='van'){g.fillStyle=green;g.fillRect(o.x-34,o.y-26,68,26)}
+   if(o.p==='wxPlane'){
+    g.save();g.translate(o.x,o.y-wxPlanePivot[1]);g.transform(.811,.38,-.658,.925,0,0);
+    g.fillStyle=ink;g.fillRect(-85,-11,167,22);g.fillRect(-79,-32,14,64);
+    g.fillRect(-8,-119,33,210);g.restore();
    }
   }
   for(const [text,x,y] of [['↑ Залесье',905,151],['Метеоплощадка',1270,602],
-   ['ВПП 09 / 27',930,1100],['Сенокос',1790,490],['Ангар',632,676]])label(text,x,y,34,ink);
+   ['ВПП 09 / 27',930,1100],['Сенокос',1790,490],['Ангар',550,763]])label(text,x,y,34,ink);
   for(const [i,[name,x,y]] of wxStops.entries()){
    circle(x,y,43,'#f8eaca');circle(x,y,37,'#573826');label(i+1,x,y+1,42,'#ffe5ac');
   }
@@ -10206,7 +10518,8 @@ bDev.onclick = toggleDev;
  map.onclick=e=>{
   const box=map.getBoundingClientRect(),s=Math.min(box.width/2440,box.height/1680);
   const x=(e.clientX-box.left-box.width/2)/s+1220,y=(e.clientY-box.top-box.height/2)/s+915;
-  const i=wxStops.findIndex(([,u,v])=>Math.hypot(u-x,v-y)<68);
+  let i=-1,d=62;
+  wxStops.forEach(([,u,v],j)=>{const r=Math.hypot(u-x,v-y);if(r<d){i=j;d=r}});
   if(i>=0)jump(i);
  };
  $('wxMapBtn').onclick=open;$('wxClose').onclick=close;

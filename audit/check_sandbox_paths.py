@@ -36,19 +36,24 @@ CHECK = """scene => {
     } else {
         const weather = scene === 'weather';
         const counts = weather
-            ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:2,wxGauge:1}
+            ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:1,wxGauge:1,wxSun:1,
+               van:1,wxKit:1,wxPlane:1,wxWing:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
             const group = OBJS.filter(o => o.p === type);
             if (group.length !== count) throw Error('Wrong count for ' + type);
-            for (const o of group) solid(o.id, 0, weather ? 0 : -8);
+            for (const o of group) {
+                if (type === 'wxPlane') solid(o.id, 0, -95);
+                else if (type === 'wxWing') solid(o.id, 0, -22);
+                else solid(o.id, 0, weather ? 0 : -8);
+            }
         }
         // Exercise every yard, even outside the camera and its loaded buckets.
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
         fixtures.forEach(o => __SB.stage1(o));
         const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-'));
-        const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence'].includes(o.p);
+        const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence', 'wxFence'].includes(o.p);
         for (const a of fixtures) {
             if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
                 throw Error('Car size ' + a.id);
@@ -89,6 +94,23 @@ CHECK = """scene => {
         }
     }
     if (scene === 'weather') {
+        // Clearance for the entire exit lane, not just its yellow guide.
+        for (let x=501; x<=599; x+=7) {
+            for (let y=943; y<=1060; y+=3) {
+                if (bikeBlocked(x+__SB.OX,y+__SB.OY,0) || bikeBlocked(x+__SB.OX,y+__SB.OY,Math.PI))
+                    throw Error('Obstructed apron ' + [x,y]);
+            }
+        }
+        const plane = OBJS.find(o => o.p === 'wxPlane');
+        solid(plane.id, 16, -59); // near wheel
+        solid(plane.id, -49, -17); // lower wing
+        if (blocked(808+__SB.OX,968+__SB.OY,2.4)) throw Error('No gap to detached wing');
+        for (const sun of [0,4,8]) {
+            const {cv,dx,dy} = __SB.objShadow(plane,sun);
+            // The projected shadow must stay under the wheel at every sun angle.
+            const alpha = cv.getContext('2d').getImageData(-dx+16,-dy-59,1,1).data[3];
+            if (alpha < 20) throw Error('Floating wheel at sun position ' + sun);
+        }
         for (let x = 380; x < 2070; x++) {
             for (const a of [-Math.PI/2, Math.PI/2]) {
                 if (bikeBlocked(x+__SB.OX,1090+__SB.OY,a)) throw Error('Runway ' + x);
@@ -148,7 +170,7 @@ def check(browser, scene):
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
         prefix = 'wx' if scene == 'weather' else 'z'
-        extra = "stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
+        extra = "objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
                             f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})

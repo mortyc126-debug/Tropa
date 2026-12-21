@@ -5,7 +5,7 @@
  function pack(m,foot,labels=[]){
   const frames=t3sprite(()=>m,[0]);
   for(const [text,x,n,z] of labels)t3text(frames,text,[x,n,z],white);
-  return {...frames[0],solids:foot.map(t3w)};
+  return {...frames[0],shadowModel:m,solids:foot.map(t3w)};
  }
  function lintel(m,x,n,z,w,h){
   t3box(m,x-w/2-1,n-1,z-1,x+w/2+1,n+1,z+h+1,white);
@@ -16,84 +16,121 @@
   t3box(m,x-w/2-2,n-3,z-1,x+w/2+2,n,z,white);
  }
  PF.wxOffice=()=>{
-  const m=T3(),c=[87,129,117],roof=[161,66,44],eave=[111,45,34];
-  t3box(m,-59,-1,0,59,64,5,grey);
-  t3box(m,-58,0,5,58,63,46,c,{tex:fvBoards(c,3.8,201)});
-  for(const x of [-58,57])t3box(m,x-1,-1.2,5,x+2,64,46,white);
-  for(const x of [-43,-17,9])lintel(m,x,0,13,17,21);
-  for(const n of [10,33,50]){
-   t3box(m,58,n-6,13,59,n+6,34,white);
-   t3box(m,59,n-5,14,59.7,n+5,33,blue);
-   t3line(m,[60,n,14],[60,n,33],white);
+  const m=T3(),plaster=[186,163,125],base=[120,80,61],cap=[118,61,44];
+  // Flat roof, continuous band of glazing and a recessed service entrance.
+  t3box(m,-68,-1,0,68,64,7,base);
+  t3box(m,-67,0,7,67,63,52,plaster,{tex:(x,n,z,c)=>{
+   const row=Math.floor(z/3);
+   return z%3<.45||(x+100+row%2*4)%9<.55?cmul(c,.85):c;
+  }});
+  t3box(m,-61,-1,11,19,0,36,blue);
+  for(const x of [-47,-21,5])lintel(m,x,-1,14,22,19);
+  for(const n of [12,34,52]){
+   t3box(m,67,n-6,13,68,n+6,34,white);
+   t3box(m,68,n-5,14,69,n+5,33,blue);
+   t3line(m,[69,n,14],[69,n,33],white);
   }
-  t3box(m,25,-2,5,42,0,35,white);t3box(m,27,-2.5,5,40,-2,33,board,{tex:fvBoards(board,2,41)});
-  t3box(m,29,-3,20,38,-2.5,31,dark);t3line(m,[28,-3,17],[31,-3,17],ochre);
-  t3box(m,16,-14,0,52,0,5,board);
-  for(let i=0;i<4;i++)t3box(m,21,-24+3*i,0,47,-21+3*i,1.3*(i+1),grey);
-  for(const x of [18,50]){
-   t3box(m,x-1,-14,4,x+1,-12,39,white);
-   t3box(m,x-1,-14,15,x+1,0,17,c);
-   for(let j=0;j<4;j++)t3line(m,[x,-2-3*j,5],[x,-2-3*j,16],white);
+  t3box(m,23,-2,5,45,0,36,blue);t3box(m,25,-2.5,5,42,-2,34,steel);
+  for(const x of [26,34])t3box(m,x,-3,19,x+7,-2.5,32,[85,109,113]);
+  t3line(m,[38,-3,13],[38,-3,21],white);
+  t3box(m,17,-14,0,51,0,6,grey);
+  for(let i=0;i<4;i++)t3box(m,21,-24+3*i,0,47,-21+3*i,1.5*(i+1),grey);
+  for(const x of [19,49]){
+   t3line(m,[x,-14,6],[x,-14,18],steel);t3line(m,[x,-14,18],[x,-1,18],steel);
+   t3limb(m,[x,-1,27],[x,-15,37],.8,.8,steel);
   }
-  t3face(m,[[13,-17,37],[55,-17,37],[55,0,42],[13,0,42]],roof,[34,0,0],{tex:fvTin(roof,33)});
-  t3box(m,-42,-2,36,6,0,44,blue);
-  const a=[-63,-4,45],b=[63,-4,45],d=[63,67,45],e=[-63,67,45],l=[-42,31,69],r=[42,31,69];
-  const tin=fvTin(roof,851);
-  for(const pts of [[a,b,r,l],[b,d,r],[d,e,l,r],[e,a,l]])
-   t3face(m,pts,roof,[0,30,30],{tex:tin,both:true});
-  for(const [v,w] of [[a,b],[a,l],[b,r],[l,r],[d,r],[b,d]])t3limb(m,v,w,1,.92,eave);
-  t3box(m,-37,32,55,-29,41,80,[142,87,52]);
-  t3box(m,-38,31,79,-28,42,82,grey);
-  t3cyl(m,36,23,1,55,96,steel);
-  for(let i=-2;i<=2;i++)t3line(m,[30,23+i*3,93+i],[42,23+i*3,93+i],steel);
-  t3line(m,[36,16,91],[36,30,95],steel);
-  // Gutter, downspout, porch light and the last of the marigolds.
-  t3limb(m,[-61,-5,45],[60,-5,45],1,1,steel);
-  t3limb(m,[-56,-5,45],[-56,-5,3],.95,.95,grey);
-  t3limb(m,[-56,-5,3],[-56,-9,2],1,1,steel);
+  t3box(m,16,-17,36,52,0,38,blue);t3box(m,16,-17,38,52,0,39,grey);
+  t3box(m,-58,-3,38,15,0,48,blue);
+  t3box(m,48,-2,19,62,0,28,blue);
+  t3box(m,-70,-3,51,70,66,54,cap);
+  const tin=[151,100,77];
+  t3box(m,-68,-1,54,68,64,55,tin,{tex:fvTin(tin,281)});
+  for(const n of [2,62]){
+   for(let x=-66;x<=66;x+=22)t3line(m,[x,n,55],[x,n,63],steel);
+   for(const z of [59,63])t3line(m,[-66,n,z],[66,n,z],steel);
+  }
+  // Instrument hut on the roof with cable trunking, antenna and receiver.
+  t3box(m,-43,26,55,-7,51,74,plaster);
+  t3box(m,-45,24,74,-5,53,76,grey);
+  for(let z=59;z<71;z+=2)t3box(m,-39,25,z,-23,26,z+1,steel);
+  t3cyl(m,-15,34,1,76,108,steel);
+  for(let i=-2;i<=2;i++)t3line(m,[-22,34+i*3,105+i],[-8,34+i*3,105+i],steel);
+  t3line(m,[-15,27,103],[-15,41,107],steel);
+  for(const x of [-39,9])t3line(m,[x,34,55],[-15,34,99],grey);
+  t3cyl(m,34,26,1.9,55,72,steel);
+  const rim=a=>[34+15*Math.cos(a),23+8*Math.sin(a),75+12*Math.sin(a)];
+  for(let i=0;i<16;i++){
+   const a=rim(TAU*i/16),b=rim(TAU*(i+1)/16);
+   t3face(m,[[34,27,70],a,b],i%2?white:[203,202,183],null,{both:true,clean:true});
+   t3line(m,a,b,grey);
+   if(i%5===1)t3line(m,a,[34,10,87],steel);
+  }
+  t3ball(m,[34,10,87],2,2,2,steel);
+  t3box(m,53,10,55,64,23,63,grey);
+  t3cyl(m,58,16,4,63,64,steel);
+  for(const x of [-65,65]){
+   t3limb(m,[x,-3,53],[x,-3,3],1,1,grey);
+   t3limb(m,[x,-3,3],[x,-8,2],1,1,steel);
+  }
   t3ball(m,[34,-15,35],1.6,1.3,1.7,[215,183,116]);
-  t3box(m,31,-16,36,37,-12,37,steel);
-  const rnd=mulberry(518);
-  for(const x of [-43,-17]){
-   t3box(m,x-9,-6,9,x+9,-2,12,board);
-   for(let i=0;i<21;i++){
-    const u=x+rnd()*16-8,h=12+rnd()*4;
-    t3line(m,[u,-5,11],[u+.5,-6,h],[87,105,47]);
-    m.dots.push([[u+.5,-6,h],i%3?ochre:red]);
-   }
-  }
-  const out=pack(m,[[-59,-64,59,1],[16,0,52,14],[21,13,47,24]],[['ЮЖНЫЙ',-18,-2.2,40]]);
-  out.smoke=[t3p([-33,36,82])];
-  out.lights=[{x:33,y:-34,r:23,c:'255,189,111',a:.83,k:'lamp',glare:true}];
-  out.drip=[[-64,-41,62,-41,45]];
+  const out=pack(m,[[-68,-64,68,1],[17,0,51,14],[21,13,47,24]],
+   [['МЕТЕОСТАНЦИЯ',-21,-4,43],['02',55,-3,24]]);
+  out.lights=[{x:30,y:-20,r:23,c:'255,189,111',a:.83,k:'lamp',glare:true}];
+  out.drip=[[-71,-48,69,-48,51]];
   return out;
  };
- PF.wxScreen=({large})=>{
-  const m=T3(),w=large?13:9,d=large?15:11;
-  for(const x of [2-w,w-2])for(const n of [1,d-1]){
-   t3cyl(m,x,n,1,0,19,grey);
-   t3line(m,[x,n,2],[-x,n,16],steel);
+ PF.wxFence=({axis,len})=>{
+  const m=T3(),across=axis==='x';
+  const at=(u,z)=>across?[u,0,z]:[-T3S*u,u,z];
+  const count=Math.ceil(len/28);
+  for(let i=0;i<=count;i++){
+   const u=len*i/count;
+   t3limb(m,at(u,0),at(u,15),1.2,1,grey);
+   t3limb(m,at(u,12),at(u,16),1.1,1,white);
   }
-  t3box(m,-w,0,17,w,d,35,steel);
-  for(let z=18;z<35;z+=2){
-   t3box(m,-w,-1,z,w,d,z+1.25,white);
-   t3line(m,[w,0,z],[w,d,z],grey);
+  for(const z of [4,9,13])t3line(m,at(0,z),at(len,z),steel);
+  return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids:[across?[-1,-1,len+1,1]:[-1,-len-1,1,1]]};
+ };
+ PF.wxScreen=()=>{
+  const m=T3();
+  t3cyl(m,0,3,4,0,2,grey);
+  t3cyl(m,0,3,1.4,2,19,white);t3cyl(m,0,3,1.6,13,15,red);
+  t3box(m,-9,6,18,9,8,33,grey);
+  for(const z of [17,32,35])t3box(m,-10,-2,z,10,9,z+1.5,white);
+  for(const s of [-1,1]){
+   const x=s*8;
+   t3box(m,x-1,0,18,x+1,8,33,white);
+   const p=(u,z)=>[x+s*u,-u*.55,z];
+   t3face(m,[p(0,18),p(7,18),p(7,33),p(0,33)],steel,null,{both:true});
+   for(let z=18;z<=33;z+=2)t3line(m,p(0,z),p(7,z),white);
+   t3line(m,p(7,18),p(7,33),white);
+   t3box(m,s*3-1,1,20,s*3+1,2,31,white);
+   t3line(m,[s*3,0,21],[s*3,0,28+s],s===1?blue:red);
+   t3ball(m,[s*3,0,20],1,1,1,dark);
   }
-  for(const x of [-w,0,w])t3box(m,x-1,-1.5,17,x+1,0,35,white);
-  for(const z of [16,34,37])t3box(m,-w-2,-2,z,w+2,d+2,z+1.6,white);
-  t3box(m,-1,-2,23,2,0,25,dark);
-  if(large){
-   for(const x of [-6,6])t3limb(m,[x,-9,0],[x,0,17],.9,.9,board);
-   for(let i=1;i<5;i++)t3box(m,-7,-12+i*2,i*3.5,7,-9+i*2,i*3.5+1,ochre);
-  }
-  return pack(m,[[-w,-d,w,0],...(large?[[-7,0,7,10]]:[])]);
+  t3line(m,[-6,1,18],[-5,1,9],dark);
+  t3line(m,[-5,1,9],[0,2,6],dark);
+  return pack(m,[[-5,-7,5,1]]);
+ };
+ PF.wxSun=()=>{
+  const m=T3();
+  // Sunshine recorder, glass sphere and curved card holder.
+  for(const x of [-6,6])t3limb(m,[x,0,0],[0,0,20],1,1,steel);
+  t3limb(m,[0,7,0],[0,0,20],1,1,grey);t3cyl(m,0,0,8,18,20,grey);
+  t3ball(m,[0,0,26],5,5,5,[102,152,162]);
+  t3ball(m,[-2,-3,28],1.7,1.4,1.5,white);
+  const arc=i=>[8*Math.sin(i*.25),3,29-8*Math.cos(i*.25)];
+  for(let i=-7;i<7;i++)t3limb(m,arc(i),arc(i+1),1.5,1.5,ochre);
+  return pack(m,[[-6,-7,6,1]]);
  };
  PF.wxGauge=()=>{
   const m=T3();
-  t3cyl(m,0,0,2,0,20,board);t3cyl(m,0,0,4,16,29,grey,{topCol:dark});
-  for(let i=0;i<14;i++){
-   const a=TAU*i/14,u=Math.sin(a),v=Math.cos(a);
-   t3limb(m,[u*7,v*7,17],[u*10,v*10,27],.9,1.65,i%2?white:grey);
+  t3cyl(m,0,0,2,0,20,grey);t3cyl(m,0,0,5,15,31,white,{topCol:dark});
+  const p=(a,r,h)=>[Math.cos(a)*r,Math.sin(a)*r,h];
+  for(let i=0;i<16;i++){
+   const a=TAU*i/16,b=a+.33;
+   t3face(m,[p(a,7,17),p(b,7,17),p(b,12,30),p(a,12,30)],i%2?grey:white,null,{both:true});
+   t3line(m,p(a,12,30),p(a+TAU/16,12,30),steel);
   }
   return pack(m,[[-6,-6,6,6]]);
  };
@@ -132,23 +169,53 @@
   return lamp;
  };
  PF.wxHangar=()=>{
-  const m=T3(),tin=[118,128,119],metal=fvTin(tin,68),w=64;
-  const pt=(i,n)=>[Math.cos(i*Math.PI/16)*w,n,8+Math.sin(i*Math.PI/16)*54];
-  for(let i=0;i<16;i++){
-   t3face(m,[pt(i,0),pt(i+1,0),pt(i+1,82),pt(i,82)],tin,[0,41,0],{tex:metal});
+  const m=T3(),tin=[118,128,119],metal=fvTin(tin,68),w=110;
+  const pt=(i,n)=>[Math.cos(i*Math.PI/28)*w,n,15+Math.sin(i*Math.PI/28)*83];
+  for(let i=0;i<28;i++){
+   t3face(m,[pt(i,0),pt(i+1,0),pt(i+1,101),pt(i,101)],tin,[0,41,0],{tex:metal});
    t3face(m,[pt(i,0),pt(i+1,0),[0,0,0]],steel,[0,20,2]);
-   for(let n=0;n<=82;n+=10)t3line(m,pt(i,n),pt(i+1,n),i<4?steel:grey);
+   for(let n=0;n<=101;n+=10)t3line(m,pt(i,n),pt(i+1,n),i<6?steel:grey);
+   t3limb(m,pt(i,-1),pt(i+1,-1),1.5,1.5,grey);
+   if(i%4===0)t3line(m,pt(i,0),pt(i,101),steel);
   }
-  t3box(m,-w,0,0,w,82,9,steel);
-  t3box(m,-47,-3,0,47,1,39,dark);
-  for(const x of [-48,7]){
-   t3box(m,x,-4,0,x+41,-3,37,blue,{tex:fvBoards(blue,2.4,11)});
-   for(const z of [1,19,36])t3line(m,[x,-5,z],[x+41,-5,z],grey);
-   t3line(m,[x,-5,2],[x+41,-5,36],grey);t3line(m,[x,-5,36],[x+41,-5,2],grey);
+  t3box(m,-w,0,0,w,101,15,steel);
+  for(const n of [24,69]){
+   t3box(m,-24,n,95,24,n+10,100,steel);
+   t3box(m,-25,n-1,100,25,n+11,102,grey);
+   for(let x=-22;x<23;x+=4)t3line(m,[x,n-.5,96],[x,n-.5,99],dark);
   }
-  lintel(m,0,0,42,33,8);
-  t3box(m,-48,-4,27,-32,-3,35,red);
-  return pack(m,[[-64,-82,64,4]],[['02',-40,-5,31]]);
+  t3box(m,-83,-3,0,83,1,63,[33,32,29]);
+  for(const x of [-10,-2,6]){
+   const h=x===-10?15:8;
+   t3box(m,x,-4,0,x+7,-2,h,[83,64,45]);
+   t3line(m,[x,-4,0],[x+7,-4,h],board);
+  }
+  for(const x of [-84,13]){
+   t3box(m,x,-5,0,x+71,-4,60,blue,{tex:fvBoards(blue,2.4,11)});
+   for(const z of [1,30,59])t3limb(m,[x,-6,z],[x+71,-6,z],.85,.85,grey);
+   for(const dx of [0,36]){
+    t3line(m,[x+dx,-6,2],[x+dx+35,-6,59],grey);
+    t3line(m,[x+dx,-6,59],[x+dx+35,-6,2],grey);
+    t3line(m,[x+dx,-6,1],[x+dx,-6,59],steel);
+   }
+   for(const u of [x+4,x+66])t3box(m,u,-7,0,u+3,-5,4,dark);
+  }
+  for(const x of [-14,14])t3limb(m,[x,-7,12],[x,-7,21],1,1,dark);
+  t3box(m,-88,-6,61,88,-2,64,grey);
+  for(const x of [-52,0,52]){
+   lintel(m,x,0,68,39,9);
+   t3box(m,x-4,-6,63,x+4,-3,66,steel);
+   t3box(m,x-3,-7,63,x+3,-6,65,white);
+  }
+  t3box(m,-11,-3,81,11,0,91,red);
+  t3box(m,56,-7,4,77,-6,32,steel);
+  t3box(m,59,-8,6,74,-7,30,blue);
+  t3box(m,61,-9,20,72,-8,28,dark);
+  t3line(m,[70,-9,16],[74,-9,16],white);
+  for(const x of [-94,94])for(let i=0;i<5;i++)t3cyl(m,x,-6,2,i*3,i*3+3,i%2?dark:ochre);
+  const out=pack(m,[[-110,-101,110,6]],[['02',0,-4,86]]);
+  out.lights=[-52,0,52].map(x=>({x:x-2,y:-57,r:29,c:'255,189,111',a:.52,k:'lamp',glare:true}));
+  return out;
  };
 })();
 

@@ -20,7 +20,7 @@
  @media(max-width:740px),(max-height:570px){#wxSurvey section{grid-template-columns:1fr}#wxSurvey nav{grid-template-columns:repeat(3,1fr);gap:3px}#wxSurvey nav button{font-size:11px;padding:4px;gap:3px}#wxSurvey header,#wxSurvey footer{padding:6px 9px}}
  </style>
  <header><strong>ЮЖНЫЙ</strong><button type="button" id="wxClose">Закрыть · Esc</button></header>
- <section><canvas width="1464" height="1008" aria-label="Улицы деревни и ваше положение"></canvas><nav></nav></section>
+ <section><canvas width="1464" height="1008" aria-label="План аэродрома и ваше положение"></canvas><nav></nav></section>
  <footer><span id="wxNote"></span><span style="color:#ffa376">Вы здесь</span></footer>`;
  document.body.appendChild(dialog);
  const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
@@ -42,9 +42,9 @@
   for(const o of PL.objects)if(o.t&&o.t!=='stump'){
    circle(o.x,o.y,19,'#77733f65');circle(o.x-4,o.y-4,9,green);
   }
-  g.fillStyle='#857461';g.fillRect(368,1020,1704,140);
+  g.fillStyle='#857461';g.fillRect(368,1020,1704,140);g.fillRect(412,882,278,138);
   g.fillStyle='#e6d6aa';for(let x=385;x<2050;x+=90)g.fillRect(x,1087,45,6);
-  g.fillStyle='#b5956c';g.fillRect(1160,709,185,138);
+  g.fillStyle='#b5956c';g.fillRect(1174,709,171,138);
   g.lineJoin='round';g.lineCap='round';
   for(const color of ['#886243','#f6dfa7'])for(const L of PL.ground){
    if(!L.line)continue;
@@ -55,12 +55,20 @@
   for(const o of PL.objects){
    if(o.p==='haystack')circle(o.x,o.y,18,'#ab762f');
    if(o.p==='wxOffice'||o.p==='wxHangar'){
-    g.fillStyle=ink;g.fillRect(o.x-60,o.y-70,120,70);
-    g.fillStyle=rust;g.fillRect(o.x-57,o.y-67,114,42);
+    const w=o.p==='wxHangar'?110:68,h=o.p==='wxHangar'?101:64;
+    g.fillStyle=ink;g.fillRect(o.x-w,o.y-h,w*2,h);
+    g.fillStyle=rust;g.fillRect(o.x-w+4,o.y-h+4,w*2-8,h*.64);
+   }
+   if(o.p==='wxWing'){g.fillStyle=rust;g.fillRect(o.x-49,o.y-42,98,31)}
+   if(o.p==='van'){g.fillStyle=green;g.fillRect(o.x-34,o.y-26,68,26)}
+   if(o.p==='wxPlane'){
+    g.save();g.translate(o.x,o.y-wxPlanePivot[1]);g.transform(.811,.38,-.658,.925,0,0);
+    g.fillStyle=ink;g.fillRect(-85,-11,167,22);g.fillRect(-79,-32,14,64);
+    g.fillRect(-8,-119,33,210);g.restore();
    }
   }
   for(const [text,x,y] of [['↑ Залесье',905,151],['Метеоплощадка',1270,602],
-   ['ВПП 09 / 27',930,1100],['Сенокос',1790,490],['Ангар',632,676]])label(text,x,y,34,ink);
+   ['ВПП 09 / 27',930,1100],['Сенокос',1790,490],['Ангар',550,763]])label(text,x,y,34,ink);
   for(const [i,[name,x,y]] of wxStops.entries()){
    circle(x,y,43,'#f8eaca');circle(x,y,37,'#573826');label(i+1,x,y+1,42,'#ffe5ac');
   }
@@ -108,7 +116,8 @@
  map.onclick=e=>{
   const box=map.getBoundingClientRect(),s=Math.min(box.width/2440,box.height/1680);
   const x=(e.clientX-box.left-box.width/2)/s+1220,y=(e.clientY-box.top-box.height/2)/s+915;
-  const i=wxStops.findIndex(([,u,v])=>Math.hypot(u-x,v-y)<68);
+  let i=-1,d=62;
+  wxStops.forEach(([,u,v],j)=>{const r=Math.hypot(u-x,v-y);if(r<d){i=j;d=r}});
   if(i>=0)jump(i);
  };
  $('wxMapBtn').onclick=open;$('wxClose').onclick=close;

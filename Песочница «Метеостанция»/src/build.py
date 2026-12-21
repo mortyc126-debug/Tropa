@@ -28,10 +28,18 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.yuzhny;", local("weather.js")+"\n"+local("field.js")+"\nconst PL = PLACES.yuzhny;")
+rep("const PL = PLACES.yuzhny;", local("weather.js")+"\n"+local("airfield.js")+"\n"+local("field.js")+"\nconst PL = PLACES.yuzhny;")
+# Reuse the game's open-backed van with the station's kit and wheelbase.
+rep("PF.van = () => { const sp = t3sprite", "PF.van = () => { let shadowModel; const sp = t3sprite")
+rep("""    return M }, [0]);
+  return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-28, -16, 24, 4]].map(t3w) } };""",
+    """    equipVan(M); t3scale(M,wxVanScale); shadowModel=M; return M }, [0]);
+  return {...sp[0],shadowModel,solids:[[-22,-15,23,1],[-28,-5,-22,3]].map(a=>t3w(a.map(v=>v*wxVanScale)))} };""")
+rep("function shadowBounds(o, v) {", "function shadowBounds(o, v) { if(o.sp?.shadowModel)return wxShadowBounds(o,v);")
+rep("const c = castShadowV(o.mask,", "const c = o.sp?.shadowModel ? wxShadow(o,v) : castShadowV(o.mask,")
 rep("!base.flat ", "base.flat !== true ")
 rep("f.flat || base.flat ?", "f.flat || base.flat === true ?")
-rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway') c=runwayPixel(x-OX,y-OY,c); }")
+rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway' || L.id === 'hangar-pad') c=runwayPixel(x-OX,y-OY,c); }")
 rep("if (o.sp && o.sp.pour) drawPour(o);", "if (o.p === 'wxMast' || o.p === 'wxSock') drawInstruments(o); if (o.sp && o.sp.pour) drawPour(o);")
 rep("WX.wind=WIND.s;GUSTPOS", "stepInstruments(dt);WX.wind=WIND.s;GUSTPOS")
 rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - fieldLookUp(R.x-OX,R.y-OY,H);")
