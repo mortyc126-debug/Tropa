@@ -60,7 +60,9 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
   for(const z of [1,7])t3cyl(m,x,-1,5.25,z,z+.9,iron);
   t3limb(m,[x-3,0,10],[x+6,-1,10],.7,.7,pine);
   for(let i=0;i<6;i++)t3limb(m,[w-3,-2,17],[w-4+i*.7,-2,11+i%2],.4,1,[101,93,51]);
-  return model(m,[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]]);
+  if(seed%2)zVines(m,-w+1,-2.5,16,seed,1);
+  zTangle(m,0,-4,16,seed,5);
+  return model(zAge(m,seed),[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]]);
  };
  PF.zCellar=({seed})=>{
   const m=T3(),rnd=mulberry(seed),soil=[107,88,60];
@@ -76,7 +78,9 @@ function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
    t3line(m,[x,n,14],[x+rnd()*3-1,n,15+rnd()*4],[136,124,62]);
   }
   t3cyl(m,6,16,1.5,10,20,iron);t3cyl(m,6,16,2.6,20,21,stone);
-  return model(m,[[-11,-30,11,5],[-19,-23,19,-3]]);
+  if(seed%3===0)ZV.boarded(m,0,-6,5,8,true);
+  zTangle(m,10,-4,12,seed,7);
+  return model(zAge(m,seed),[[-11,-30,11,5],[-19,-23,19,-3]]);
  };
  PF.zBeds=({seed})=>{
   const m=T3(),rnd=mulberry(seed);

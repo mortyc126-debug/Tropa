@@ -5,12 +5,12 @@ const ZV = (() => {
  const wall=(base,seed)=>({tex:(x,n,z)=>{
   const u=x+n, course=Math.floor(z/2.1);
   const scar=vn(u*.096,z*.13,seed)+.26*vn(u*.33,z*.43,seed+7);
-  if(scar>.89||z<4&&scar>.66){
+  if(scar>.72||z<4&&scar>.48){
    const b=u/5.3+course*.5;
    return z/2.1-course<.19||b-Math.floor(b)<.15?[124,102,84]:
      cmul([161,88,60],.86+.25*h2(Math.floor(b),course,seed));
   }
-  return cmul(base,.86+.18*vn(u*.24,z*.04,seed+1)-(z<7?.14:0));
+  return cmul(base,.80+.18*vn(u*.24,z*.04,seed+1)-(z<7?.14:0));
  }});
  const sheet=(col,seed)=>({tex:fvTin(col,seed)});
  const slab=(m,x,n,w,d,z,h,c,tex)=>t3box(m,x-w/2,n,z,x+w/2,n+d,z+h,c,tex);
@@ -142,6 +142,7 @@ const ZV = (() => {
   roof(m,27,-13,32,16,26,7,patina,19);
   steps(m,27,31,-9,4);
   zVines(m,-83,-2,39,71,1);zVines(m,51,-2.5,35,102,-1);
+  zAbandon(m,'church');
   return model(m,[[-87,-37,-53,0],[-54,-51,-6,-11],[-7,-62,61,0],[60,-54,87,-13],
     [-83,0,-57,11],[12,0,42,19]]);
  };
@@ -153,7 +154,18 @@ const ZV = (() => {
   slab(m,0,0,164,82,0,50,ochre,wall(ochre,44));
   for(const [z,h,w,c] of [[0,5,166,stone],[5,1.5,168,cream],[40,2,166,cream],[47,3,169,cream]])
    slab(m,0,-1,w,84,z,h,c);
-  roof(m,0,-3,173,88,50,19,tin,48,31);
+  // The roof rests on a broken ridge beam. Build separate sheets so the
+  // western end can cave in without stretching the intact eastern wing.
+  const end=(u,v)=>[u,v,50],ridge=x=>[x,41,69-9*smst(1-Math.abs(x+37)/26)];
+  for(const n of [-3,85]){
+   for(let j=0;j<26;j++){
+    const a=j/26,b=(j+1)/26,p=end(173*a-86.5,n),q=end(173*b-86.5,n);
+    const l=ridge(111*a-55.5),r=ridge(111*b-55.5);
+    for(const pts of [[p,q,r],[r,l,p]])t3face(m,pts,tin,[0,41,10],sheet(tin,48));
+    t3line(m,l,r,cmul(tin,.58));
+   }
+  }
+  for(const s of [-1,1])t3face(m,[end(s*86.5,-3),end(s*86.5,85),ridge(s*55.5)],tin,[0,41,0],sheet(tin,48));
   for(const x of [-80,-60,-40,40,60,80])slab(m,x,-2,4,3,5,42,cream,wall(cream,18));
   for(const x of [-70,-50,50,70]){
    pane(m,x,-.5,11,11,24,chalk,x+90);
@@ -191,6 +203,7 @@ const ZV = (() => {
   const flue=[146,81,60];
   slab(m,53,51,9,10,53,20,flue,wall(flue,78));slab(m,53,50,11,12,73,2,stone);
   zVines(m,-80,-3.3,46,61,1);zVines(m,74,-3.4,28,916,-1);
+  zAbandon(m,'club');
   return model(m,[[-82,-82,82,0],[-41,0,41,14],[-36,14,36,27]],
     [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]]);
  };
@@ -216,6 +229,7 @@ const ZV = (() => {
    t3ball(m,[10+4*Math.cos(a),-9+Math.sin(a),6+3*Math.sin(a)],1.2,1.3,1.35,
     j%4===0?[161,41,28]:[56,78,47]);
   }
+  zTangle(m,-22,-12,14,265,5);zAge(m,17,true);
   return model(m,[[-31,-14,31,14]],[['1941',0,-8,22,chalk],['1945',0,-8,15,chalk]]);
  };
  PF.zShop=()=>{
@@ -230,12 +244,17 @@ const ZV = (() => {
   door(m,0,0,4,14,20,[89,75,56]);
   slab(m,0,-13,108,13,0,4,pine,{tex:fvBoards(pine,3,83)});
   steps(m,0,30,-13,3);
-  for(const x of [-50,-17,17,50]){
+  for(const x of [-50,-17,17]){
    t3cyl(m,x,-9,1.25,3,30,mint);
    t3limb(m,[x,-9,24],[x+(x<0?6:-6),-9,30],.9,.9,chalk);
   }
-  t3face(m,[[-56,-11,30],[56,-11,30],[56,1,33],[-56,1,33]],ox,[0,0,0],sheet(ox,46));
-  slab(m,0,-11,113,1,28,3,chalk);
+  const lip=[[ -56,-11,30],[22,-11,30],[39,-12,27],[56,-11,17]];
+  for(let i=1;i<lip.length;i++){
+   const a=lip[i-1],b=lip[i],c=[a[0],1,33],d=[b[0],1,33];
+   for(const pts of [[a,b,d],[d,c,a]])t3face(m,pts,ox,[0,0,0],sheet(ox,46));
+   t3limb(m,a,b,1.2,1.2,i===3?timber:chalk);
+  }
+  t3limb(m,[42,-9,4],[51,-9,21],1.2,.95,mint);
   slab(m,0,-11,52,2,31,10,ox);
   for(const x of [-22,22])slab(m,x,-12,1,2,33,6,brass);
   // A pair of battered milk churns and a crate behind the porch rail.
@@ -246,6 +265,7 @@ const ZV = (() => {
   for(let i=0;i<3;i++)slab(m,42,-10,12,7,4+2*i,1.5,pine);
   for(const x of [37,47])slab(m,x,-11,1.7,2,4,6,timber);
   zVines(m,48,-12,28,41,-1);
+  zAbandon(m,'shop');
   return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]]);
  };
  return {model,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};

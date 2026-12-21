@@ -15,7 +15,7 @@ CHECK = """scene => {
     function solid(id, dx, dy) {
         const o = find(id), x = o.x + dx, y = o.y + dy;
         if (blocked(x, y, 2.4)?.id !== id || !bikeBlocked(x, y, 0))
-            throw Error('Missing solid ' + [id, dx, dy]);
+            throw Error('Missing solid ' + [id, dx, dy, 'hit', blocked(x,y,2.4)?.id]);
     }
     const hill = scene === 'hill';
     if (hill) {
@@ -35,7 +35,8 @@ CHECK = """scene => {
             if (blocked(oak.x + 40, oak.y + dy, 2.4)) throw Error('Gazebo passage ' + dy);
     } else {
         for (const [type, count] of Object.entries({house:12, zChurch:1, zClub:1, zShop:1,
-                                                     zMemorial:1, zBath:4, zCellar:6, loo:8})) {
+                                                     zMemorial:1, zBath:4, zCellar:6, loo:8,
+                                                     zStore:4, zGreenhouse:5, zCar:3, zStop:1})) {
             const group = OBJS.filter(o => o.p === type);
             if (group.length !== count) throw Error('Wrong count for ' + type);
             for (const o of group) solid(o.id, 0, -8);
@@ -44,6 +45,20 @@ CHECK = """scene => {
             for (let a = 0; a < 2*Math.PI; a += Math.PI/8) {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
+        }
+        for (const o of OBJS.filter(o => o.p === 'zGate')) {
+            for (let y = -12; y <= 8; y++) {
+                if (blocked(o.x, o.y + y, 2.4)) throw Error('Gate obstructed ' + o.id);
+            }
+        }
+        // Detached cycles cannot be rented. Tools left flat on the ground
+        // should be safe to step over. Raised chopping blocks remain solid.
+        const cycles = OBJS.filter(o => o.p === 'zCycle');
+        if (cycles.length !== 5) throw Error('Lost cycle prop');
+        for (const cycle of cycles) solid(cycle.id, 0, 0);
+        for (const o of OBJS.filter(o => o.p === 'zTools')) {
+            if (o.params.kind === 'wood') solid(o.id, -4, -3);
+            else if (blocked(o.x, o.y, 1)?.id === o.id) throw Error('Solid loose tool');
         }
         solid('sweep', 0, 0);
         solid('sweep', 22, 0);
@@ -80,8 +95,10 @@ def check(browser, scene):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html")
                if route.request.url == URL else route.abort())
+    page.add_init_script("addEventListener('error', e => { window.sceneError = e.message })")
     page.goto(URL)
-    page.wait_for_function('document.getElementById("loading").hidden', timeout=120000)
+    page.wait_for_function('window.sceneError || document.getElementById("loading").hidden', timeout=120000)
+    assert not errors, errors
     page.evaluate(CHECK, scene)
     if scene == 'village':
         page.keyboard.press('m')

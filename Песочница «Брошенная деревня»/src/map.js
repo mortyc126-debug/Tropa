@@ -51,9 +51,9 @@
    g.lineWidth=L.w*1.4+(color==='#886243'?5:0);g.strokeStyle=color;g.stroke();
   }
   const footprints={zClub:[164,82],zChurch:[174,60],zShop:[110,56],zMemorial:[62,28],
-   zBath:[45,36],zCellar:[34,28],loo:[15,14],sweepWell:[25,21]};
+   zStop:[50,18],zGreenhouse:[48,30],zStore:[42,25],zBath:[45,36],zCellar:[34,28],loo:[15,14],sweepWell:[25,21]};
   for(const o of PL.objects){
-   if(o.p==='fence'||o.p==='zHedge'||o.p==='wattle'){
+   if(o.p==='fence'||o.p==='zRail'||o.p==='zPicket'||o.p==='zHedge'||o.p==='wattle'){
     g.fillStyle='#8c6f49';g.fillRect(o.x,o.y,o.axis==='y'?3:o.len,o.axis==='y'?-o.len:3);
    }
    const dims=o.p==='house'?[o.w,o.d]:footprints[o.p];
@@ -107,7 +107,7 @@
   draw();dialog.showModal();
  }
  for(const [i,[name]] of zStops.entries()){
-  const b=document.createElement('button');b.innerHTML='<b>0'+(i+1)+'</b>'+name;
+  const b=document.createElement('button');b.innerHTML='<b>'+String(i+1).padStart(2,'0')+'</b>'+name;
   b.onclick=()=>jump(i);nav.appendChild(b);
  }
  map.onclick=e=>{
