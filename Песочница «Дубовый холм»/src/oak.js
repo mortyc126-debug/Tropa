@@ -135,7 +135,23 @@ PF.ancientOak=()=>{
   line(91+x,y,97+x,y+(i%2?2:-2),1+i%4);
  }
  line(85,-95,80,-99,2);line(102,-96,107,-100,3);
- return {...model,solids:[[-15,-10,15,8],[-20,-4,20,4],[-61,-5,-35,2]]};
+ // At the front, the root flare extends much farther than the trunk.
+ // Scan only the grounded part of the rest pose, excluding the swing.
+ const solids=[[-61,-4,-35,2]],reach=Math.ceil(tree.R0*2.35);
+ for(let y=-Math.ceil(tree.R0);y<s.h-Y;y++){
+  let left=null;
+  for(let x=-reach;x<=reach+1;x++){
+   if(x<=reach&&s.has(X+x,Y+y)){
+    if(left===null)left=x;
+   }else if(left!==null){
+    const prev=solids[solids.length-1];
+    if(prev[3]===y&&prev[0]===left&&prev[2]===x)prev[3]++;
+    else solids.push([left,y,x,y+1]);
+    left=null;
+   }
+  }
+ }
+ return {...model,solids};
 };
 
 // Copy the decorated foot and nest into every pose. All upper branches and

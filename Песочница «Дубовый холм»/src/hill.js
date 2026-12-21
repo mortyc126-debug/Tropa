@@ -40,6 +40,7 @@ function hillReadout(){
 
 // Octagonal pavilion, copper seams and ochre carved trim.
 PF.rotunda=()=>{
+  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.40,20+Math.sin((i+.5)*Math.PI/4)*r,z];
  const [model]=t3sprite(()=>{
   const m=T3(),oak=[101,72,49],sun=[157,125,86],dark=[73,49,32],patina=[77,81,63];
   m.seed=442;
@@ -50,7 +51,7 @@ PF.rotunda=()=>{
    const lum=(seam===0?.81:1)+fleck*.085;
    return c.map(v=>v*lum);
   };
-  const ring=(i,r,z)=>[Math.cos((i+.5)*Math.PI/4)*r*1.40,20+Math.sin((i+.5)*Math.PI/4)*r,z];
+
   const post=(x,n,z,r,h,c)=>t3box(m,x-r,n-r,z,x+r,n+r,z+h,c);
   for(let i=0;i<8;i++){
    const [x,n]=ring(i,22,0);
@@ -84,7 +85,18 @@ PF.rotunda=()=>{
   post(0,20,50,.8,6,sun);post(0,20,55,1.6,2,sun);
   return m;
  },[0]);
- return {...model,solids:[[-31,-29,31,-11],[-22,-39,22,-29],[-22,-11,22,1],[-13,0,13,5],[-16,-42,16,-39]].map(t3w)};
+ // Use the projected deck polygon, not the overhanging eaves.
+ const rim=Array.from({length:8},(_,i)=>t3p(ring(i,24,0)));
+ const solids=[[-14,0,13,5],[-21,-6,-13,0],[15,-6,23,0]];
+ for(let y=-42;y<2;y++){
+  const xs=[];
+  for(let i=0;i<8;i++){
+   const [x0,y0]=rim[i],[x1,y1]=rim[(i+1)%8];
+   if((y0>y+.5)!==(y1>y+.5))xs.push(x0+(x1-x0)*(y+.5-y0)/(y1-y0));
+  }
+  if(xs.length===2)solids.push([Math.min(...xs),y,Math.max(...xs),y+1]);
+ }
+ return {...model,solids};
 };
 PF.blaze=({seed})=>{
  const [model]=t3sprite(()=>{
@@ -142,23 +154,23 @@ PLACES.koltso={
  trail:{side:['east','west','south']},
  ground:[{id:'clearing',mat:'glade',ellipse:[600,530,457,455],rough:.09},
   {id:'summit',mat:'trodden',ellipse:[599,535,61,40],rough:.22},
-  {id:'steps',mat:'path',line:[[600,591],[605,568],[605,549]],w:6},...hillPaths],
+  {id:'steps',mat:'path',line:[[600,591],[619,568],[629,546]],w:6},...hillPaths],
  objects:[
   {id:"oak",p:"ancientOak",x:553,y:510},
-  {id:'rotunda',p:'rotunda',x:595,y:536},
+  {id:'rotunda',p:'rotunda',x:629,y:536},
   {id:'lookout',p:'fence',axis:'x',x:562,y:618,len:58,seed:42},
-  {id:'bath',p:'birdbath',x:652,y:562},
+  {id:'bath',p:'birdbath',x:668,y:562},
   {id:'peak',p:'signpost',dir:-1,text:'СПУСК',x:582,y:569},
   {id:'fork',p:'signpost2',left:'ХОЛМ',right:'ШТОЛЬНЯ',x:1062,y:575},
   ...grove,...markers.filter(o=>Math.hypot(o.x-505,o.y-510)>17),...stones
  ],
- scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,678,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
+ scatter:[{id:'herbs',in:'clearing',n:620,seed:523,clear:6,avoid:[[487,479,692,582]],kinds:[['grass',4],['fern',2],['mush',1],['lowshrub',2],['branch',1]]}],
  forest:{clearing:'clearing',cell:22,zone:.003,reach:2400,stands:[
   {id:'mixed',share:.8,bt:'oak',keep:.54,size:1.13,kinds:[['decid',8],['rowan',1],['birch',1]],underKeep:.48,under:[['fern',3],['lowshrub',2],['grass',3],['mush',1]]},
   {id:'hazel',share:.2,bt:'oak',keep:.4,kinds:[['decid',4],['bare',1],['aspen',1]],underKeep:.6,under:[['fern',3],['grass',3]]}
  ]},
  npcs:[],poi:[
-  {id:'top',name:'Дубовый холм',hint:'Влево от беседки начинается спуск. Держитесь красно-белых меток.',x:600,y:543,r:90},
+  {id:'top',name:'Дубовый холм',hint:'Влево от беседки начинается спуск. Держитесь красно-белых меток.',x:629,y:543,r:90},
   {id:'foot',name:'Подножие',hint:'За указателем поворот на вершину. Спираль идёт против часовой стрелки.',x:1033,y:548,r:77}
  ],
  exits:[{id:'east',x:1200,y:500,to:'Старая штольня',km:2.2},{id:'west',x:0,y:151,to:'Брошенная деревня',km:2.2},{id:'south',x:570,y:1060,to:'Метеостанция',km:3.1}]

@@ -22,7 +22,7 @@ PF.birdbath=()=>{
   s.line(...vine[i-1],x,y,[55,69,32]);
   s.ell(x+d*2,y,2,1,[60,84,38]);s.line(x+d,y-1,x+3*d,y-1,leaf);s.set(x+d*3,y+1,moss);
  }
- s.outline();return {s,ax:20,ay:23,solids:[[-10,-4,10,3],[-13,-2,13,1]]};
+ s.outline();return {s,ax:20,ay:23,solids:[[-9,-5,9,4],[-13,-4,13,3],[-15,-2,15,2]]};
 };
 const bathVisitors=[{kind:'tit',side:-1},{kind:'bluetit',side:1}];
 function stepBath(dt){
@@ -44,7 +44,7 @@ function stepBath(dt){
   if(!b||!BIRDS.includes(b)){
    if(!calm||d<44)continue;
    const rim={x:o.x+side*13,y:o.y+1,z:16,key:'rim'+side,hill:true};
-   v.branch={x:o.x-8+side*14,y:o.y-51,z:side<0?86:95,hill:true,key:'bough'+side};
+   v.branch={x:o.x-24+side*14,y:o.y-51,z:side<0?86:95,hill:true,key:'bough'+side};
    v.rim=rim;
    v.bird=b=bMake(v.kind,rim.x,rim.y,rim.z);
    b.st='perch';b.node=rim;b.f=-side;BOCC.add(rim.key);
