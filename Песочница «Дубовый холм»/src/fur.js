@@ -89,13 +89,16 @@ function drawSquirrelTurn(D){
 }
 // The farther kit looks out in profile from the right wall. The other
 // rises behind the sill. Only its toes can cross the cut edge.
-const kitFur={d:'#59291b',r:'#99421d',f:'#c46227',h:'#eb9540',
- c:'#ffda96',b:'#d38f4c',e:'#201519',n:'#371e16'};
+// The adult head occupies about three world pixels after downsampling.
+// A shaded third column softens the front kit's silhouette. The one in
+// the recess shows a two-pixel profile. Rows below the chin are shoulders.
+const kitFur={d:'#532d1d',r:'#97461f',f:'#c7682b',h:'#e88e3d',
+ c:'#f7cd8b',b:'#c78345',e:'#271a14',n:'#5f3927'};
 const kitFaces=[
- ['f...r','fhhrd','feheb','.cnc.','dfcfr','rrbfd','drbrd'],
- ['f..r','hhfr','efed','cnc.','rbrd','drrd'],
- ['...r','.hfr','.efd','ncbf','.rbd','..rd','.rdd','.dd.'],
- ['.f.r','.hfr','efed','cnc.','.rbd','..rd','.rdd','.dd.']
+ ['r.d','fhf','ehe','cnc','rbd','drd'],
+ ['r..','fhf','red','rbc','rbd','drd'],
+ ['.r','hf','ed','cb','rd','dr','dd'],
+ ['r.','fh','de','bc','dr','rd','dd']
 ];
 function drawKits(){
  const D=den;
@@ -106,8 +109,8 @@ function drawKits(){
   if(k.lift<=0)continue;
   const u=smst(k.lift),look=!!k.look&&k.lift>.85;
   const face=kitFaces[i*2+Number(look)];
-  const x=i?11-Math.round(2*u):5;
-  const y=i?14-Math.round(8*u):16-Math.round(6*u);
+  const x=i?12-Math.round(2*u):6;
+  const y=i?15-Math.round(6*u):16-Math.round(5*u);
   // Hide fur behind the lip, including the shadow cast on the inner wall.
   for(let pass=0;pass<2;pass++){
    for(let j=0;j<face.length;j++)for(let a=0;a<face[j].length;a++){
@@ -115,19 +118,19 @@ function drawKits(){
     if(p==='.')continue;
     const px=x+a+(1-pass),py=y+j+(1-pass),wall=oakCavity[py]?.[px];
     if(!wall||!'0123'.includes(wall))continue;
-    if(!pass){ctx.fillStyle='rgba(12,7,9,.63)';ctx.fillRect(px,py,1,1);continue}
+    if(!pass){ctx.fillStyle='rgba(12,7,9,.52)';ctx.fillRect(px,py,1,1);continue}
     ctx.fillStyle=kitFur[p==='e'&&k.blink<0?'r':p];
     ctx.fillRect(px,py,1,1);
-    const shade=(1-u)*.74+(i?.13:.02)+(wall==='0'?0:.06)+(j>3?.21:0);
+    const edge=!i&&a===2?.22:0;
+    const shade=(1-u)*.74+(i?.17:.03)+(wall==='0'?0:.06)+(j>3?.21:0)+edge;
     ctx.fillStyle='rgba(24,12,10,'+Math.min(.94,shade)+')';
     ctx.fillRect(px,py,1,1);
    }
   }
   if(!i&&u>.88){
-   for(const toe of [5,8]){
-    ctx.fillStyle='#552e1a';ctx.fillRect(toe,17,2,1);
-    ctx.fillStyle='#c57635';ctx.fillRect(toe,16,2,1);
-    ctx.fillStyle='#e2a35a';ctx.fillRect(toe,16,1,1);
+   for(const toe of [6,8]){
+    ctx.fillStyle='#552e1a';ctx.fillRect(toe,17,1,1);
+    ctx.fillStyle='#c38246';ctx.fillRect(toe,16,1,1);
    }
   }
  }

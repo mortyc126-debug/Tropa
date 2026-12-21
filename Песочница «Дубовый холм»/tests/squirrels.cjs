@@ -49,9 +49,15 @@ for(const fps of [25,60,120]){
   for(let i=0;i<w;i++)pixels.push([x+i,y]);
  }};
  const read=name=>fs.readFileSync(__dirname+'/../src/'+name+'.js','utf8');
- const {drawKits,oakCavity}=vm.runInNewContext(
-  read('oak')+'\n'+read('fur')+'\n;({drawKits,oakCavity})',
+ const {drawKits,oakCavity,kitFaces}=vm.runInNewContext(
+  read('oak')+'\n'+read('fur')+'\n;({drawKits,oakCavity,kitFaces})',
   {PF:{},ctx,smst:x=>x*x*(3-2*x),den:{kits,oak:{x:13,y:49}}});
+ // Neither profile can exceed the width of the adult's 3px head.
+ for(const [index,face] of kitFaces.entries()){
+  const width=index<2?3:2;
+  assert(face.every(row=>row.length===width));
+  assert(face.some(row=>row.includes('e'))&&face.some(row=>row.includes('c')));
+ }
  for(const look of [undefined,true,false]){
   for(let i=0;i<=10;i++){
    for(const k of kits)Object.assign(k,{lift:i/10,look});
@@ -59,7 +65,7 @@ for(const fps of [25,60,120]){
    if(!i)assert.equal(pixels.length,0);
    if(i===10)assert(pixels.length>40);
    for(const [x,y] of pixels){
-    const toe=y>=16&&y<=17&&[5,6,8,9].includes(x);
+    const toe=y>=16&&y<=17&&[6,8].includes(x);
     assert(toe||'0123'.includes(oakCavity[y][x]),'fur outside opening');
    }
   }
