@@ -1,4 +1,4 @@
-"""Regression checks for the hill, village, weather station and approach trails."""
+"""Regression checks for the hill, village, weather station, oxbow and approach trails."""
 from pathlib import Path
 import shutil
 import sys
@@ -6,7 +6,8 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция"}
+SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция",
+          "oxbow": "Стоянка у старицы"}
 URL = "http://localhost/index.html"
 
 CHECK = """scene => {
@@ -38,6 +39,9 @@ CHECK = """scene => {
         const counts = weather
             ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:1,wxGauge:1,wxSun:1,
                van:1,wxKit:1,wxPlane:1,wxWing:1,wxLamp:4,wxGateLight:2,wxBox:1,wxLogger:1,wxRadiometer:1,ktp:1}
+            : scene === 'oxbow'
+            ? {oxShelter:1,fire:1,oxSeat:5,oxChop:1,oxPack:2,oxBlind:1,oxHammock:1,
+               oxRail:2,oxPost:4,oxBasket:1,oxRod:1,oxMarker:2,oxCreel:2,oxDry:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
@@ -46,13 +50,18 @@ CHECK = """scene => {
             for (const o of group) {
                 if (type === 'wxPlane') solid(o.id, 0, -95);
                 else if (type === 'wxWing') solid(o.id, 0, -22);
-                else solid(o.id, 0, weather ? 0 : -8);
+                else if (type === 'oxDry') {
+                    for (const dx of [-21,21]) solid(o.id, dx, 0);
+                } else if (type === 'oxRail') solid(o.id, 100, 0);
+                else if (type === 'fire') solid(o.id, 0, -5);
+                else solid(o.id, 0, scene === 'village' ? -8 : 0);
             }
         }
         // Exercise every yard, even outside the camera and its loaded buckets.
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
         fixtures.forEach(o => __SB.stage1(o));
-        const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-'));
+        const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-') ||
+            (scene === 'oxbow' && /^(birch|aspen|rowan)-/.test(o.id)));
         const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence', 'wxFence'].includes(o.p);
         for (const a of fixtures) {
             if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
@@ -92,6 +101,20 @@ CHECK = """scene => {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
         }
+    }
+    if (scene === 'oxbow') {
+        const {OX,OY,FIRES,bWater} = __SB;
+        if (FIRES.length !== 1 || FIRES[0].kind !== 'tripod') throw Error('Missing fire');
+        for (const [x,y] of [[1050,960],[526,550],[1570,580],[1490,411]]) {
+            if (!blocked(OX+x,OY+y,2.4) || !bikeBlocked(OX+x,OY+y,0) || !bWater(OX+x,OY+y))
+                throw Error('Open water ' + [x,y]);
+        }
+        // The bike's front wheel stops first. On foot the full deck is usable.
+        const walker = {x: OX+1280, y: OY+929, v: 30};
+        for (let k=0;k<60;k++) moveFoot(walker,walker.x,walker.y-.5,2.4);
+        const stop = walker.y-OY;
+        if (stop<909 || stop>912) throw Error('Pier edge ' + stop);
+        if (!bikeBlocked(OX+1280,OY+915,0)) throw Error('Front wheel over water');
     }
     if (scene === 'weather') {
         const {PL,OX,OY,WIRES,LIGHTS,lightLevel} = __SB;
@@ -181,6 +204,7 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
+                if (scene === 'oxbow' && key === 'pier' && py < __SB.OY+924) continue;
                 const walk = ['steps', 'yard', 'chapel', 'instruments'].includes(key) ||
                     key.startsWith('home-') || key.endsWith('door');
                 const hit = walk ? blocked(px, py, 2.4)
@@ -197,8 +221,10 @@ def check(browser, scene):
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
-        prefix = 'wx' if scene == 'weather' else 'z'
+        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z'}[scene]
         extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
+        if scene == 'oxbow':
+            extra = "FIRES,bWater,"
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
                             f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
