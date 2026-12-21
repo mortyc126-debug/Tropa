@@ -28,7 +28,7 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.yuzhny;", local("weather.js")+"\n"+local("airfield.js")+"\n"+local("field.js")+"\nconst PL = PLACES.yuzhny;")
+rep("const PL = PLACES.yuzhny;", local("yard.js")+"\n"+local("weather.js")+"\n"+local("airfield.js")+"\n"+local("field.js")+"\nconst PL = PLACES.yuzhny;")
 # Reuse the game's open-backed van with the station's kit and wheelbase.
 rep("PF.van = () => { const sp = t3sprite", "PF.van = () => { let shadowModel; const sp = t3sprite")
 rep("""    return M }, [0]);
@@ -37,9 +37,13 @@ rep("""    return M }, [0]);
   return {...sp[0],shadowModel,solids:[[-22,-15,23,1],[-28,-5,-22,3]].map(a=>t3w(a.map(v=>v*wxVanScale)))} };""")
 rep("function shadowBounds(o, v) {", "function shadowBounds(o, v) { if(o.sp?.shadowModel)return wxShadowBounds(o,v);")
 rep("const c = castShadowV(o.mask,", "const c = o.sp?.shadowModel ? wxShadow(o,v) : castShadowV(o.mask,")
+# The station, the road clearing and the runway each have a forest edge.
+rep("if (layerD(W.C, x, y) < pad) return true;", "if (edgeD(x, y) < pad) return true;")
+rep("const edgeD = (x, y) => { let m = 1e9; for (const W of PLW) { const d = layerD(W.C, x, y);",
+    "const edgeD = (x, y) => { let m = 1e9; for (const L of layersNear(x,y)) { if(L.mat!=='glade')continue; const d = layerD(L, x, y);")
 rep("!base.flat ", "base.flat !== true ")
 rep("f.flat || base.flat ?", "f.flat || base.flat === true ?")
-rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway' || L.id === 'hangar-pad') c=runwayPixel(x-OX,y-OY,c); }")
+rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2]; if (L.id === 'runway' || L.id === 'hangar-pad') c=runwayPixel(x-OX,y-OY,c); else if(L.id === 'yard') c=yardPixel(x-OX,y-OY); }")
 rep("if (o.sp && o.sp.pour) drawPour(o);", "if (o.p === 'wxMast' || o.p === 'wxSock') drawInstruments(o); if (o.sp && o.sp.pour) drawPour(o);")
 rep("WX.wind=WIND.s;GUSTPOS", "stepInstruments(dt);WX.wind=WIND.s;GUSTPOS")
 rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - fieldLookUp(R.x-OX,R.y-OY,H);")

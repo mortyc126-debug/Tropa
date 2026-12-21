@@ -151,7 +151,14 @@
   t3box(m,-12,-1,98,12,1,100,white);
   t3box(m,-7,-2,6,5,2,20,grey);t3box(m,-5,-3,12,3,-2,18,dark);
   t3line(m,[-5,-3,5],[-5,-3,65],board);
-  return pack(m,[[-11,-4,11,4]]);
+  // Conduit, earth bond, clamp and obstruction lamp at the crossarm.
+  t3limb(m,[5,-1,12],[12,-1,4],.7,.7,steel);
+  t3limb(m,[12,-1,4],[12,-2,0],.7,.7,steel);
+  t3box(m,-6,-3,8,-2,-2,11,ochre);
+  t3ball(m,[-11,0,101],1.6,1.6,2,red);
+  const out=pack(m,[[-11,-4,12,4]]);
+  out.lights=[{x:-11,y:-101,r:8,c:'255,73,36',a:.88,k:'lamp',glare:true}];
+  return out;
  };
  PF.wxSock=()=>{
   const m=T3();
@@ -213,6 +220,7 @@
   t3box(m,61,-9,20,72,-8,28,dark);
   t3line(m,[70,-9,16],[74,-9,16],white);
   for(const x of [-94,94])for(let i=0;i<5;i++)t3cyl(m,x,-6,2,i*3,i*3+3,i%2?dark:ochre);
+  t3box(m,-94,-2,38,-90,0,45,grey);
   const out=pack(m,[[-110,-101,110,6]],[['02',0,-4,86]]);
   out.lights=[-52,0,52].map(x=>({x:x-2,y:-57,r:29,c:'255,189,111',a:.52,k:'lamp',glare:true}));
   return out;
@@ -223,7 +231,7 @@
 // simulation time, never from frame count or camera visibility.
 let rotorAngle=0,rotorSpeed=0;
 function stepInstruments(dt){
- const air=windAt(OX+1297,OY+790);
+ const air=windAt(OX+wxMastBase[0],OY+wxMastBase[1]);
  rotorSpeed+=(Math.max(0,air-.025)*15-rotorSpeed)*(1-Math.exp(-dt*3));
  rotorAngle=(rotorAngle+dt*rotorSpeed)%TAU;
 }

@@ -37,7 +37,7 @@ CHECK = """scene => {
         const weather = scene === 'weather';
         const counts = weather
             ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:1,wxGauge:1,wxSun:1,
-               van:1,wxKit:1,wxPlane:1,wxWing:1}
+               van:1,wxKit:1,wxPlane:1,wxWing:1,wxLamp:4,wxGateLight:2,wxBox:1,wxLogger:1,wxRadiometer:1,ktp:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
@@ -94,9 +94,35 @@ CHECK = """scene => {
         }
     }
     if (scene === 'weather') {
+        const {PL,OX,OY,WIRES,LIGHTS,lightLevel} = __SB;
+        const fixture = type => OBJS.find(o => o.p === type);
+        const office = fixture('wxOffice'), hangar = fixture('wxHangar');
+        const apronX = hangar.x - OX;
+        const [x0,y0,x1,y1] = PL.ground.find(l => l.id === 'runway').rect;
+        const distances = [Math.hypot(office.x-hangar.x,office.y-hangar.y),
+            Math.hypot(x0+OX-office.x,y0+OY-office.y)];
+        if (distances.some(d=>d<4000||d>5000)) throw Error('Station distance ' + distances);
+        const connected = new Set([fixture('ktp').id]);
+        const links = [...PL.power.spans,...PL.power.drops];
+        for (const [a,b] of links) {
+            if (connected.has(a.split(':')[0])) connected.add(b);
+        }
+        if (!connected.has(hangar.id) || !connected.has(office.id) || WIRES.length < links.length)
+            throw Error('Missing service drop');
+        for (const lamp of OBJS.filter(o=>o.p==='wxLamp')) {
+            const lights = LIGHTS.filter(l=>l.o===lamp);
+            if (!connected.has(lamp.id) || !lights.some(l=>l.glare) || !lights.some(l=>l.r>80) ||
+                lights.some(l=>lightLevel(l,0)!==0 || lightLevel(l,1)<.9)) throw Error('Yard lighting');
+        }
+        const pad=PL.ground.find(l=>l.id==='yard').rect;
+        for(const type of ['wxMast','wxSun','wxScreen','wxGauge','wxBox','wxLogger','wxRadiometer']){
+            const {x,y}=fixture(type);
+            if(x-OX<pad[0]||x-OX>pad[2]||y-OY<pad[1]||y-OY>pad[3]||
+               LAYER.yard.mat!=='gravel') throw Error('Off slab '+type);
+        }
         // Clearance for the entire exit lane, not just its yellow guide.
-        for (let x=501; x<=599; x+=7) {
-            for (let y=943; y<=1060; y+=3) {
+        for (let x=apronX-45; x<=apronX+45; x+=7) {
+            for (let y=hangar.y-OY+27; y<=y0+40; y+=3) {
                 if (bikeBlocked(x+__SB.OX,y+__SB.OY,0) || bikeBlocked(x+__SB.OX,y+__SB.OY,Math.PI))
                     throw Error('Obstructed apron ' + [x,y]);
             }
@@ -104,16 +130,16 @@ CHECK = """scene => {
         const plane = OBJS.find(o => o.p === 'wxPlane');
         solid(plane.id, 16, -59); // near wheel
         solid(plane.id, -49, -17); // lower wing
-        if (blocked(808+__SB.OX,968+__SB.OY,2.4)) throw Error('No gap to detached wing');
+        if (blocked(plane.x+4,plane.y-25,2.4)) throw Error('No gap to detached wing');
         for (const sun of [0,4,8]) {
             const {cv,dx,dy} = __SB.objShadow(plane,sun);
             // The projected shadow must stay under the wheel at every sun angle.
             const alpha = cv.getContext('2d').getImageData(-dx+16,-dy-59,1,1).data[3];
             if (alpha < 20) throw Error('Floating wheel at sun position ' + sun);
         }
-        for (let x = 380; x < 2070; x++) {
+        for (let x = x0+12; x < x1-2; x++) {
             for (const a of [-Math.PI/2, Math.PI/2]) {
-                if (bikeBlocked(x+__SB.OX,1090+__SB.OY,a)) throw Error('Runway ' + x);
+                if (bikeBlocked(x+__SB.OX,(y0+y1)/2+OY,a)) throw Error('Runway ' + x);
             }
         }
         const {WIND,stepInstruments} = __SB, saved = WIND.s;
@@ -150,6 +176,8 @@ CHECK = """scene => {
         const line = LAYER[key].line;
         for (let i = 1; i < line.length; i++) {
             const [x, y] = line[i-1], [u, v] = line[i], angle = Math.atan2(u-x, y-v);
+            // Load roadside trees as well as the persistent prefabs on the long ride.
+            if (scene === 'weather' && key === 'link') __SB.regionsAbout(x,y,true);
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
@@ -170,7 +198,7 @@ def check(browser, scene):
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
         prefix = 'wx' if scene == 'weather' else 'z'
-        extra = "objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
+        extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
                             f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
@@ -191,6 +219,22 @@ def check(browser, scene):
             return !document.querySelector('dialog[open]') &&
                 R.x === OX + zStops[1][1] && R.y === OY + zStops[1][2];
         }""")
+        if scene == 'weather':
+            page.keyboard.press('m')
+            page.evaluate("""() => {
+                const canvas = document.querySelector('#wxSurvey canvas'), b = canvas.getBoundingClientRect();
+                const scale = Math.min(b.width/canvas.width,b.height/canvas.height);
+                const {PL,zStops} = __SB, [,x,y] = zStops[10];
+                canvas.dispatchEvent(new MouseEvent('click', {
+                    clientX:b.x+b.width/2+(x-PL.size[0]/2)*1464/PL.size[0]*scale,
+                    clientY:b.y+b.height/2+(180-canvas.height/2+(y-PL.size[1]/2)*1464/PL.size[0])*scale
+                }));
+            }""")
+            assert page.evaluate("""() => {
+                const {R, zStops, OX, OY} = __SB;
+                return !document.querySelector('dialog[open]') &&
+                    R.x === OX + zStops[10][1] && R.y === OY + zStops[10][2];
+            }""")
         page.click(f'#{prefix}MapBtn')
         page.keyboard.press('Escape')
         page.wait_for_selector(f'#{prefix}Survey', state='hidden')

@@ -25,68 +25,99 @@
  document.body.appendChild(dialog);
  const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
  let resume=false;
+ const targets=[];
  function draw(){
   const ink='#533a27',paper='#e0c493',rust='#9a4829',green='#727345',rnd=mulberry(52);
-  g.setTransform(.6,0,0,.6,0,-45);
-  function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
-  function label(str,x,y,size,c=ink){
+  const [width,height]=PL.size;
+  const circle=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
+  const rect=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+  const label=(str,x,y,size,c=ink)=>{
    g.font='bold '+size+'px monospace';g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';
    g.fillText(str,x,y);
-  }
-  g.fillStyle=paper;g.fillRect(0,75,2440,1680);
-  for(let i=0;i<19000;i++)circle(rnd()*2440,rnd()*1830,rnd()*4,'#6441180e');
-  for(let i=0;i<5300;i++){
-   const x=rnd()*2440,y=rnd()*1830;
-   if(Math.hypot((x-1220)/1088,(y-915)/784)>1+rnd()*.16)circle(x,y,10+rnd()*17,'#74723b42');
-  }
-  for(const o of PL.objects)if(o.t&&o.t!=='stump'){
-   circle(o.x,o.y,19,'#77733f65');circle(o.x-4,o.y-4,9,green);
-  }
-  g.fillStyle='#857461';g.fillRect(368,1020,1704,140);g.fillRect(412,882,278,138);
-  g.fillStyle='#e6d6aa';for(let x=385;x<2050;x+=90)g.fillRect(x,1087,45,6);
-  g.fillStyle='#b5956c';g.fillRect(1174,709,171,138);
-  g.lineJoin='round';g.lineCap='round';
-  for(const color of ['#886243','#f6dfa7'])for(const L of PL.ground){
-   if(!L.line)continue;
-   const line=LAYER[L.id].line;
-   g.beginPath();for(const [x,y] of line)g.lineTo(x-OX,y-OY);
-   g.lineWidth=L.w*1.4+(color==='#886243'?5:0);g.strokeStyle=color;g.stroke();
-  }
-  for(const o of PL.objects){
-   if(o.p==='haystack')circle(o.x,o.y,18,'#ab762f');
-   if(o.p==='wxOffice'||o.p==='wxHangar'){
-    const w=o.p==='wxHangar'?110:68,h=o.p==='wxHangar'?101:64;
-    g.fillStyle=ink;g.fillRect(o.x-w,o.y-h,w*2,h);
-    g.fillStyle=rust;g.fillRect(o.x-w+4,o.y-h+4,w*2-8,h*.64);
-   }
-   if(o.p==='wxWing'){g.fillStyle=rust;g.fillRect(o.x-49,o.y-42,98,31)}
-   if(o.p==='van'){g.fillStyle=green;g.fillRect(o.x-34,o.y-26,68,26)}
-   if(o.p==='wxPlane'){
-    g.save();g.translate(o.x,o.y-wxPlanePivot[1]);g.transform(.811,.38,-.658,.925,0,0);
-    g.fillStyle=ink;g.fillRect(-85,-11,167,22);g.fillRect(-79,-32,14,64);
-    g.fillRect(-8,-119,33,210);g.restore();
-   }
-  }
-  for(const [text,x,y] of [['↑ Залесье',905,151],['Метеоплощадка',1270,602],
-   ['ВПП 09 / 27',930,1100],['Сенокос',1790,490],['Ангар',550,763]])label(text,x,y,34,ink);
-  for(const [i,[name,x,y]] of wxStops.entries()){
-   circle(x,y,43,'#f8eaca');circle(x,y,37,'#573826');label(i+1,x,y+1,42,'#ffe5ac');
-  }
-  const marker=(obj,c)=>{
-   const x=clamp(obj.x-OX,20,2420),y=clamp(obj.y-OY,95,1735);
-   g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle='#fff7dd';g.fillRect(-18,-18,36,36);
-   g.fillStyle=c;g.fillRect(-13,-13,26,26);g.restore();
   };
-  if(BIKE)marker(BIKE,'#305d74');
-  const here=wxStops.some(([,x,y])=>Math.hypot(x+OX-R.x,y+OY-R.y)<37);
-  dialog.querySelector('footer span:last-child').textContent=(here?'◯':'◆')+' Вы здесь';
-  if(here){
-   g.strokeStyle='#c13b16';g.lineWidth=8;g.beginPath();g.arc(R.x-OX,R.y-OY,51,0,TAU);g.stroke();
-  }else marker(R,'#d03212');
-  g.fillStyle=ink;g.fillRect(115,1612,250,6);
-  for(const x of [115,240,365])g.fillRect(x,1595,6,25);
-  label('25 м',240,1564,36);
-  label('С',2230,205,44);label('↑',2230,280,84);
+  const features=PL.ground.filter(l=>l.ellipse);
+  const marker=(x,y,c)=>{
+   g.save();g.translate(x,y);g.rotate(Math.PI/4);
+   rect(-11,-11,22,22,'#fff7dd');rect(-8,-8,16,16,c);g.restore();
+  };
+  const here=wxStops.findIndex(([,x,y])=>Math.hypot(x+OX-R.x,y+OY-R.y)<37);
+  dialog.querySelector('footer span:last-child').textContent=(here>=0?'◯':'◆')+' Вы здесь';
+  rect(0,0,map.width,map.height,ink);
+  targets.length=0;
+  // Three panes with their own scale bars. Use canvas coordinates for
+  // both the painted markers and the hit targets, including letterboxing.
+  function pane(left,top,w,h,cx,cy,scale,title,indices,metres){
+   const X=x=>left+w/2+(x-cx)*scale,Y=y=>top+h/2+(y-cy)*scale;
+   const box=(x,y,a,b,c)=>rect(X(x),Y(y),a*scale,b*scale,c);
+   g.save();g.beginPath();g.rect(left,top,w,h);g.clip();
+   rect(left,top,w,h,paper);
+   for(let i=0;i<8500;i++){
+    const x=left+rnd()*w,y=top+rnd()*h;
+    circle(x,y,1+rnd()*3,'#6441180e');
+    if(i>2900)continue;
+    if(!features.some(({ellipse:[u,v,a,b]})=>Math.hypot((x-X(u))/(a*scale),(y-Y(v))/(b*scale))<1+rnd()*.12))
+     circle(x,y,3+rnd()*8,'#77733f40');
+   }
+   for(const o of PL.objects)if(o.t){
+    circle(X(o.x),Y(o.y),18*scale,'#77733f65');circle(X(o.x-4),Y(o.y-4),9*scale,green);
+   }
+   for(const l of PL.ground)if(l.rect){
+    const [x,y,a,b]=l.rect;
+    box(x,y,a-x,b-y,l.id==='runway'||l.id==='hangar-pad'?'#857461':'#b5956c');
+   }
+   for(let x=385;x<2050;x+=90)box(x+airX,1087,45,6,'#e6d6aa');
+   g.lineJoin='round';g.lineCap='round';
+   for(const color of ['#886243','#f6dfa7'])for(const L of PL.ground){
+    if(!L.line)continue;
+    g.beginPath();for(const [x,y] of LAYER[L.id].line)g.lineTo(X(x-OX),Y(y-OY));
+    g.lineWidth=L.w*1.45*scale+(color==='#886243'?3:0);g.strokeStyle=color;g.stroke();
+   }
+   g.strokeStyle='#785944';g.lineWidth=1.5;g.setLineDash([5,4]);
+   for(const wire of WIRES){
+    const [x,y]=wire.ga,[a,b]=wire.gb;
+    g.beginPath();g.moveTo(X(x-OX),Y(y-OY));g.lineTo(X(a-OX),Y(b-OY));g.stroke();
+   }
+   g.setLineDash([]);
+   for(const {p,x,y} of PL.objects){
+    if(p==='haystack')circle(X(x),Y(y),18*scale,'#ab762f');
+    if(p==='wxOffice'||p==='wxHangar'){
+     const half=p==='wxHangar'?110:68,deep=p==='wxHangar'?101:64;
+     box(x-half,y-deep,half*2,deep,ink);
+     box(x-half+4,y-deep+4,half*2-8,deep*.64,rust);
+    }
+    if(p==='wxWing')box(x-49,y-42,98,31,rust);
+    if(p==='van')box(x-34,y-26,68,26,green);
+    if(p==='pole'||p==='wxLamp')circle(X(x),Y(y),3,ink);
+    if(['wxLogger','wxRadiometer','wxMast','wxSun','wxScreen','wxGauge','wxBox','ktp'].includes(p))
+     circle(X(x),Y(y),6*scale,ink);
+    if(p==='wxPlane'){
+     g.save();g.translate(X(x),Y(y-wxPlanePivot[1]));g.scale(scale,scale);
+     g.transform(.811,.38,-.658,.925,0,0);
+     rect(-85,-11,167,22,ink);rect(-79,-32,14,64,ink);rect(-8,-119,33,210,ink);g.restore();
+    }
+   }
+   const labels=top===0?[['↑ Залесье',900,248],['Станция',1170,1120],['Просека',3460,660],['Аэродром',airX+1100,1410]]:
+    left===0?[['Приборы',1330,594],['КТП',977,603]]:[['Ангар',airX+550,591],['ВПП 09 / 27',airX+1080,1100],['Сенокос',airX+1680,424]];
+   for(const [text,x,y] of labels)label(text,X(x),Y(y),23);
+   for(const i of indices){
+    const [,u,v]=wxStops[i],x=X(u),y=Y(v);
+    targets.push({x,y,i});
+    circle(x,y,23,'#f8eaca');circle(x,y,20,'#573826');label(i+1,x,y+1,23,'#ffe5ac');
+    if(here===i){g.strokeStyle='#c13b16';g.lineWidth=4;g.beginPath();g.arc(x,y,26,0,TAU);g.stroke()}
+   }
+   if(BIKE)marker(X(BIKE.x-OX),Y(BIKE.y-OY),'#305d74');
+   if(!indices.includes(here))marker(X(R.x-OX),Y(R.y-OY),'#d03212');
+   const bar=metres*10*scale;
+   rect(left+23,top+h-25,bar,4,ink);
+   for(const a of [0,.5,1])rect(left+23+bar*a,top+h-31,3,14,ink);
+   label(metres+' м',left+23+bar/2,top+h-50,20);
+   rect(left,top,244,43,'#593823');label(title,left+122,top+22,21,'#ffe5ac');
+   if(!top)label('С ↑',left+w-59,top+38,23);
+   g.restore();
+  }
+  pane(0,0,1464,360,width/2,height/2,1464/width,'ОБЩИЙ МАРШРУТ',[10],100);
+  pane(0,369,554,639,1180,782,.65,'МЕТЕОСТАНЦИЯ',[0,1,9],20);
+  pane(563,369,901,639,airX+1175,930,.42,'АЭРОДРОМ',[2,3,4,5,6,7,8],25);
  }
  function close(){
   dialog.close();if(resume&&paused)togglePause();
@@ -114,10 +145,13 @@
   b.onclick=()=>jump(i);nav.appendChild(b);
  }
  map.onclick=e=>{
-  const box=map.getBoundingClientRect(),s=Math.min(box.width/2440,box.height/1680);
-  const x=(e.clientX-box.left-box.width/2)/s+1220,y=(e.clientY-box.top-box.height/2)/s+915;
-  let i=-1,d=62;
-  wxStops.forEach(([,u,v],j)=>{const r=Math.hypot(u-x,v-y);if(r<d){i=j;d=r}});
+  const box=map.getBoundingClientRect(),s=Math.min(box.width/map.width,box.height/map.height);
+  const x=(e.clientX-box.left-box.width/2)/s+map.width/2,y=(e.clientY-box.top-box.height/2)/s+map.height/2;
+  let i=-1,d=34;
+  for(const t of targets){
+   const r=Math.hypot(t.x-x,t.y-y);
+   if(r<d){i=t.i;d=r}
+  }
   if(i>=0)jump(i);
  };
  $('wxMapBtn').onclick=open;$('wxClose').onclick=close;
