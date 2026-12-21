@@ -122,38 +122,180 @@ const cottages=[
   roof:'shingle',roofCol:[91,78,56],collapse:[11,44],chim:'none',porch:false,door:-22,wins:[0,24],
   shut:[100,56,40],shutBad:[2,1,1,2],fallen:1,decay:1.1,seed:15}
 ];
-const yards=[[479,388,565,444],[278,340,367,427],[431,281,536,383],[645,355,744,434]];
-PLACES.zales={
- id:'zales',name:'Брошенная деревня',mapAt:[99,1050],mapAnchor:[500,450],
- size:[1000,880],margin:[240,220],base:'forest',spawn:{x:499,y:467,heading:270},
- trail:{side:['street','north','south']},
- ground:[
-  {id:'meadow',mat:'glade',ellipse:[504,450,409,322],rough:.13},
-  {id:'square',mat:'trodden',ellipse:[504,429,60,30],rough:.21},
-  {id:'street',mat:'road',w:11,line:[[-20,408],[204,473],[317,466],[417,472],[499,467],[610,462],[751,486],[895,527],[1010,616]]},
-  {id:'north',mat:'path',w:9,line:[[610,462],[583,405],[581,288],[474,181],[352,100],[304,-20]]},
-  {id:'south',mat:'path',w:9,line:[[610,462],[622,508],[612,597],[674,711],[672,891]]},
-  {id:'orchard',mat:'path',w:7,line:[[317,466],[380,506],[362,593],[454,604],[550,610],[612,597]]},
-  {id:'yard',mat:'path',w:6,line:[[499,467],[463,438],[490,393],[484,376]]}
- ],
- objects:[...cottages,...orchards,...palings,
-  {id:'sweep',p:'sweepWell',x:506,y:419},
-  {id:'logs',p:'logpile',x:265,y:384,seed:67},
-  {id:'east-stump',t:'stump',x:751,y:431,seed:73},
-  {id:'old-road',p:'signpost2',left:'ЗАЛЕСЬЕ',right:'ХОЛМ',x:802,y:470},
-  {id:'birch',t:'birch',x:439,y:356,seed:714},
-  {id:'birch2',t:'birch',x:747,y:376,seed:721},
-  {id:'deadwood',t:'bare',x:308,y:534,seed:782},
-  {id:'old-aspen',t:'aspen',x:221,y:383,seed:129}],
- scatter:[{id:'weeds',in:'meadow',avoid:yards,n:730,seed:457,clear:5,kinds:[['grass',8],['fern',2],['lowshrub',2],['branch',1],['mush',1]]},
-  {id:'thicket',in:'meadow',avoid:yards,n:108,seed:160,clear:16,kinds:[['rosehip',1],['barebush',2],['bush',2]]}],
- forest:{clearing:'meadow',cell:22,zone:.003,reach:2400,stands:[
-  {id:'birches',share:.7,bt:'birch',keep:.56,size:1.1,kinds:[['birch',6],['aspen',3],['decid',2]],underKeep:.5,under:[['fern',3],['grass',3]]},
-  {id:'spruces',share:.3,keep:.5,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
- ]},
- npcs:[],poi:[
-  {id:'well',name:'Залесье',hint:'За старой изгородью сохранился яблоневый сад. Въезд слева от колодца.',x:503,y:428,r:86},
-  {id:'fruit',name:'Старый сад',hint:'Тропинка между яблонями возвращается на деревенскую улицу.',x:484,y:597,r:97}],
- exits:[{id:'east',road:'street',to:'Дубовый холм',x:1000,y:611,km:2.2},{id:'north',road:'north',to:'Кордон лесника',x:310,y:0,km:4.2},
- {id:'south',road:'south',to:'Метеостанция',x:672,y:880,km:3}]
-};
+
+// Preserve the original western yards and the track through the orchard.
+for(const o of [...orchards,...palings,...cottages]){o.x+=30;o.y+=445}
+function zalesLookUp(x,y,h){
+ const frame=(u,v)=>smst(clamp(1-Math.hypot((x-u)/280,(y-v)/165),0,1));
+ return Math.min(h*.195,77)*frame(912,521)+Math.min(h*.12,44)*frame(1170,902);
+}
+const zStops=[
+ ['Площадь',1170,912],['Храм',925,522],['У колодца',529,912],['Магазин',1742,922],
+ ['Яблоневый сад',502,1052],['Берёзовая',1480,568],['Банный проезд',482,1229],
+ ['Садовая',1410,1408],['Окраина',1935,1320]
+];
+PLACES.zales=(()=>{
+ const objects=[...cottages,...orchards,...palings],spans=[];
+ const put=(p,x,y,extra={},id=p+'-'+objects.length)=>objects.push({id,p,x,y,seed:objects.length*97+21,...extra});
+ const ground=[{id:'meadow',mat:'glade',ellipse:[1220,915,1088,784],rough:.07}];
+ const ellipse=(id,mat,x,y,a,b)=>ground.push({id,mat,ellipse:[x,y,a,b],rough:.15});
+ const lane=(id,w,line,mat='road',fixed=false)=>ground.push({id,w,line,mat,fixed});
+ const path=(id,w,line)=>lane(id,w,line,'path',true);
+ ellipse('square','gravel',1214,881,205,64);
+ ellipse('porch','trodden',1740,878,94,50);
+ ellipse('parish','trodden',898,514,109,48);
+ ellipse('green','trodden',527,874,60,30);
+ lane('street',15,[[-25,853],[234,918],[347,911],[447,917],[529,912],[640,907],[781,931],
+  [915,920],[1050,908],[1170,912],[1360,915],[1510,919],[1742,922],[1900,911],[2140,937],[2450,1056]]);
+ lane('north',10,[[1452,917],[1440,758],[1480,568],[1453,375],[1380,193],[1430,-20]]);
+ lane('south',10,[[1452,917],[1484,1064],[1432,1190],[1410,1408],[1490,1587],[1472,1840]]);
+ lane('birch',12,[[610,597],[740,553],[900,540],[1095,557],[1266,572],[1480,568],[1662,574],[1835,630],[1900,759],[1900,911]]);
+ lane('church-road',10,[[915,920],[905,790],[934,683],[900,540]]);
+ lane('well-road',8,[[640,907],[613,850],[611,733],[610,597]],'path');
+ lane('garden',12,[[650,1350],[863,1374],[1090,1360],[1250,1385],[1410,1408],[1655,1400],[1814,1368],[1950,1290]]);
+ lane('east',9,[[1900,911],[1886,1100],[1950,1290],[2104,1389]],'path');
+ lane('mill-lane',9,[[640,907],[652,953],[642,1042],[710,1167],[650,1350],[579,1498]],'path');
+ lane('grove',8,[[1050,908],[1074,1052],[1036,1200],[1090,1360]],'path');
+ path('orchard',7,[[347,911],[410,951],[392,1038],[484,1049],[580,1055],[642,1042]]);
+ path('yard',6,[[529,912],[493,883],[520,838],[514,821]]);
+ path('chapel',6,[[900,540],[926,520],[927,472]]);
+ path('church-door',5,[[860,543],[834,521],[830,463]]);
+ path('store-door',9,[[1742,922],[1740,869]]);
+ path('kiln',6,[[610,597],[507,651],[399,679],[312,730]]);
+ path('back',6,[[1095,557],[1132,649],[1250,681],[1440,758]]);
+ path('bath-way',7,[[650,1350],[532,1314],[477,1299],[482,1229],[467,1208]]);
+ path('pond-way',6,[[1484,1064],[1599,1091],[1726,1072],[1886,1100]]);
+ path('fields',6,[[1090,1360],[1114,1478],[1214,1550],[1367,1549],[1490,1587]]);
+ path('corn',6,[[1510,919],[1557,798],[1665,748],[1812,725],[1900,759]]);
+ put('zChurch',900,445,{},'church');
+ put('zClub',1134,829,{},'club');
+ put('zMemorial',1320,846,{},'memorial');
+ put('zShop',1740,842,{},'shop');
+ put('sweepWell',536,864,{},'sweep');
+ put('logpile',289,829);put('woodshed',410,763);
+ put('zNotice',1011,852);put('zNotice',1818,870);
+ put('bench',1020,878);put('bench',1238,860);
+ put('urn',1220,860);put('urn',1838,861);
+ put('oldcar',978,875,{rods:false,color:[140,90,54]});
+ put('cart',1602,858);put('crates',1664,844);put('barrels',1664,814,{n:2});
+ put('oldcar',1851,800,{flip:true,rods:false,color:[86,112,103]});
+ put('signpost2',1510,883,{left:'КЛУБ',right:'ХОЛМ'});
+ put('signpost2',865,894,{left:'САД',right:'ЦЕНТР'});
+ put('signpost2',1403,601,{left:'ХРАМ',right:'КОРДОН'});
+ put('signpost2',1144,1323,{left:'БАНИ',right:'САДОВАЯ'});
+ put('signpost2',2187,904,{left:'ЗАЛЕСЬЕ',right:'ХОЛМ'});
+ // Fenced churchyard, avenues and the memorial garden.
+ const fence=(x,y,len,axis='x',old=false)=>put(axis==='y'?'zHedge':old?'wattle':'fence',x,y,{len,axis});
+ for(const [x,w] of [[748,60],[855,46],[950,98],[1272,97]])fence(x,x===1272?793:499,w);
+ fence(748,499,117,'y');fence(1048,499,136,'y');
+ for(const x of [815,848,910,944])put('bollard',x,501);
+ for(const x of [1264,1377]){
+  fence(x,846,53,'y');
+  put('bench',x,877);
+ }
+ for(const x of [1290,1350])put('urn',x,872);
+ // Residential lots. The path joins the actual porch, with a different
+ // gate position and return fence for each plot.
+ const homes=[
+  ['mansard',1248,488,98,61,31,'attic',-28,[-7,14,34],[84,115,124],[117,64,43],['bucket']],
+  ['schoolmaster',1642,491,87,53,30,'radio',20,[-27,-5],[142,103,71],[81,87,82],['bench']],
+  ['post',2060,846,102,64,31,'porch',27,[-27,-7,8],[124,127,99],[117,65,41],['barrel']],
+  ['smoke',552,1265,70,44,25,'sealed',-20,[0,20],[96,76,61],[76,68,58],[]],
+  ['lace',858,1284,96,60,31,'carved',0,[-32,-17,18,33],[78,112,102],[101,73,55],['kennel']],
+  ['gable',1220,1297,90,52,29,'bower',-24,[-2,20],[131,82,60],[106,104,86],['bucket','logs']],
+  ['lean',1588,1317,65,43,26,'shed',12,[-18],[97,85,69],[82,75,60],['barrel']],
+  ['red',1788,1274,92,58,31,'sealed',27,[-30,-12,6],[129,80,54],[90,85,71],['logs']],
+  ['farmer',839,1113,91,49,26,'radio',-26,[-4,19],[121,109,77],[114,66,48],['bucket']]
+ ];
+ const roadY=[571,573,928,1314,1374,1380,1402,1373,1173];
+ path('farm-road',7,[[710,1167],[839,1173],[961,1158],[1042,1167]]);
+ homes.forEach(([id,x,y,w,d,h,form,door,wins,col,roofCol,deco],i)=>{
+  const seed=158+i*39,log=[1,3,5,6,8].includes(i),broken=i===7;
+  put('house',x,y,{w,d,h,form,door,wins,col,roofCol,deco,seed,wall:log?'log':'board',
+   trim:i===4?[223,202,158]:i%2?[166,153,119]:[187,181,151],shut:i===2?null:i%2?[79,97,77]:[68,85,95],
+   shutBad:[i%3,i===6?2:0,1,i%2,0,1],fallen:i===6?-1:0,decay:.64+(seed%7)*.07,
+   roof:[3,4,6].includes(i)?'shingle':'tin',chim:i===3?'none':i%3?'pipe':'brick',chimX:door>0?-23:19,
+   collapse:broken?[-21,34]:null,porch:i!==3&&i!==6,pw:i===4?8:9},id);
+  const gate=x+door,east=x+(broken?84:71),fy=i===3?y+26:y+35+(i%3)*3;
+  path('home-'+id,4.6,[[gate+3,roadY[i]],[gate,fy],[gate,y+23]]);
+  fence(x-70,fy,gate-14-(x-70),'x',i%3!==1);
+  fence(gate+14,fy,east-gate-14,'x',i%2===1);
+  if(i!==3)fence(i%2?east:x-70,fy,70+i*5,'y');
+ });
+ // Back lanes, bathhouse yards and kitchen gardens.
+ for(const [x,y,wide] of [[450,1187,true],[470,713,false],[1726,1027,true],[1323,1500,false]])put('zBath',x,y,{wide});
+ for(const [x,y] of [[266,743],[1363,420],[964,1121],[1154,1458],[1649,1183],[1987,773]])put('zCellar',x,y);
+ for(const [x,y] of [[546,683],[1141,407],[1741,450],[2071,715],[590,1176],[922,1187],[1310,1192],[1804,1135]])put('loo',x,y);
+ for(const [x,y] of [[390,711],[1530,430],[764,1047],[940,1250],[1168,1205],[1540,1177],[1826,1190],[2011,744],[1216,1513]])put('zBeds',x,y);
+ put('scarecrow',790,1059);put('scarecrow',1171,1216);
+ put('henhouse',968,1196);put('henhouse',1702,1128);
+ put('woodshed',1248,1185);put('woodshed',1739,1151);
+ put('trough',878,1500);put('cart',946,1540);put('logpile',1805,1033);
+ put('haystack',991,1467);put('haystack',834,1545,{H:22,R:12});
+ put('barrels',511,1201,{n:2});put('crates',2155,824);put('trough',1383,1502);
+ put('logpile',1389,1483);put('henhouse',1537,486);put('cart',1114,450);
+ for(const [x,y,len] of [[416,620,60],[741,1001,90],[861,1011,74],[801,1494,49],[971,1501,85],[1176,1146,127],[1630,1117,42],[1766,973,84],[1510,392,78],[1935,855,39]])fence(x,y,len,'x',true);
+ for(const [x,y,len] of [[370,765,42],[962,1510,78],[1025,1050,74],[1780,1049,58],[1419,1511,75],[1285,1228,64]])fence(x,y,len,'y');
+ // Sagging overhead wires stop short of the square where a span has fallen.
+ const line=[[251,886],[467,874],[691,877],[863,964],[1032,973],[1246,963],[1485,970],[1715,960],[1912,954],[2111,975]];
+ line.forEach(([x,y],i)=>{
+  put('pole',x,y,{lean:i%3===0?4:-2,dead:true,lamp:i%2===0,sign:i===6,nest:i===1,strut:i===9?1:0},'wire'+i);
+  if(i&&i!==5&&i!==3)spans.push(['wire'+(i-1),'wire'+i]);
+ });
+ const tree=(x,y,t='birch',sz=1)=>objects.push({id:'tree-'+objects.length,x,y,t,sz,seed:1023+objects.length*7});
+ for(const [x,y] of [[786,461],[781,403],[1014,466],[1026,392],[770,331],[1015,302],[776,591],[830,611],[978,599],
+  [1094,438],[1092,475],[1065,513],[1297,649],[1003,779],[1410,788],[1406,848],[1260,785],[1571,826],[1605,795],
+  [1831,832],[1824,687],[1994,877],[450,813],[747,752],[279,772],[690,690],[683,666],[696,626],
+  [988,1320],[1004,1288],[1514,1362],[1489,1254],[1480,1191],[1904,1375],[1086,1124],[750,1272]])tree(x,y);
+ for(const [x,y] of [[378,976],[766,819],[1256,743],[869,752],[405,1264],[1001,1106],[1729,786],[1148,1067],[1202,1118],[1768,1485],[2129,892]])tree(x,y,'bare');
+ const groves=[[350,646],[755,707],[988,665],[1333,644],[1572,684],[1731,649],[1188,1044],[1314,1090],[2055,1052],[1687,1492],[759,1456],[535,517],[1901,688],[2023,1240],[591,1513],[1080,356],[1522,325],[1888,558],[948,1607],[933,989]];
+ const random=mulberry(799);
+ for(const [cx,cy] of groves)for(let i=0;i<11;i++){
+  const x=Math.round(cx+(random()-.5)*140),y=Math.round(cy+(random()-.5)*104);
+  if(objects.some(o=>Math.abs(o.x-x)<(o.p?63:25)&&Math.abs(o.y-y)<(o.p?62:25)))continue;
+  if(ground.some(L=>L.line&&lineDistance(L.line,x,y,false,false,null)<L.w+34))continue;
+  tree(x,y,['birch','aspen','decid','spruce'][i%4],.85+random()*.35);
+ }
+ const yards=[[1362,566,1442,625],[838,854,897,904],[1463,857,1546,903],[1098,1290,1186,1339],[509,833,595,889],[998,726,1411,917],[755,214,1052,514],[1642,763,1830,889]];
+ for(const o of objects){
+  if(o.p==='house')yards.push([o.x-o.w/2-13,o.y-o.d-14,o.x+o.w/2+32,o.y+26]);
+  if(o.p==='zBath'||o.p==='zBeds'||o.p==='zCellar')yards.push([o.x-36,o.y-49,o.x+48,o.y+14]);
+ }
+ return {id:'zales',name:'Залесье',mapAt:[99,1050],mapAnchor:[1170,912],
+  size:[2440,1830],margin:[240,220],base:'forest',spawn:{x:1170,y:912,heading:270},
+  trail:{side:['street','north','south']},ground,objects,power:{spans},
+  scatter:[{id:'weeds',in:'meadow',avoid:yards,n:3450,seed:457,clear:5,kinds:[['grass',8],['fern',2],['lowshrub',2],['branch',1],['mush',1]]},
+   {id:'thicket',in:'meadow',avoid:yards,n:510,seed:160,clear:16,kinds:[['rosehip',1],['barebush',2],['bush',2]]}],
+  forest:{clearing:'meadow',cell:22,zone:.003,reach:2400,stands:[
+   {id:'birches',share:.7,bt:'birch',keep:.56,size:1.1,kinds:[['birch',6],['aspen',3],['decid',2]],underKeep:.5,under:[['fern',3],['grass',3]]},
+   {id:'spruces',share:.3,keep:.5,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
+  ]},
+  npcs:[],poi:[
+   ['Площадь','У клуба ещё висят афиши. До храма ведёт дорога слева от площади.',1150,891,129],
+   ['Памятник','На потемневших плитах едва различимы фамилии.',1320,864,91],
+   ['Храм','В пустой звоннице остался один колокол.',900,491,145],
+   ['Сельмаг','За прилавком темно. У крыльца так и стоят два бидона.',1742,870,108],
+   ['Старая улица','За изгородью напротив колодца сохранился яблоневый сад.',532,873,92],
+   ['Старый сад','Между яблонями можно проехать к баням.',514,1045,103],
+   ['Банный проезд','На двери ещё висит сухой веник.',461,1201,93],
+   ['Садовая','Вдоль улицы за заборами тянутся огороды.',1220,1350,117],
+   ['Берёзовая','Из-за крыш виднеется старая телевизионная антенна.',1573,548,102]
+  ].map(([name,hint,x,y,r],i)=>({id:'poi-'+i,name,hint,x,y,r})),
+  exits:[{id:'east',road:'street',to:'Дубовый холм',x:2440,y:1052,km:2.2},
+   {id:'north',road:'north',to:'Кордон лесника',x:1425,y:0,km:4.2},{id:'south',road:'south',to:'Метеостанция',x:1472,y:1830,km:3}]
+ };
+})();
+
+// Concrete tiles surviving under the gravel. The same noise damages the
+// joints and the surface, leaving some rows nearly buried under grass.
+function zSquare(c,x,y){
+ const u=x-OX,v=y-OY,a=Math.floor(u/14),b=Math.floor(v/11);
+ if(v>905||v<822||u<1035||u>1384)return c;
+ const moss=vn(u*.047,v*.066,345),wear=h2(a,b,24),chip=h2(x,y,652);
+ if(wear>.94||moss>.79)return c;
+ const seam=(v%11===0||u%14===0);
+ if(seam&&chip<.64)return moss>.52?[105,103,54]:cmul(c,.68);
+ if(wear<.16&&Math.abs(u%14-v%11-Math.sin(v*1.4))<.8)return cmul(c,.62);
+ const base=cmul([141,128,107],.85+wear*.15+chip*.09);
+ return cmix(c,moss>.6?[117,113,75]:base,.65);
+}

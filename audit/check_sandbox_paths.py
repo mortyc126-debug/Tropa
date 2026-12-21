@@ -34,13 +34,23 @@ CHECK = """scene => {
         for (let dy = -25; dy <= 23; dy++)
             if (blocked(oak.x + 40, oak.y + dy, 2.4)) throw Error('Gazebo passage ' + dy);
     } else {
-        for (const id of ['west-ruin', 'blue-house', 'east-ruin']) solid(id, 0, -10);
+        for (const [type, count] of Object.entries({house:12, zChurch:1, zClub:1, zShop:1,
+                                                     zMemorial:1, zBath:4, zCellar:6, loo:8})) {
+            const group = OBJS.filter(o => o.p === type);
+            if (group.length !== count) throw Error('Wrong count for ' + type);
+            for (const o of group) solid(o.id, 0, -8);
+        }
+        for (const [name, x, y] of __SB.zStops) {
+            for (let a = 0; a < 2*Math.PI; a += Math.PI/8) {
+                if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
+            }
+        }
         solid('sweep', 0, 0);
         solid('sweep', 22, 0);
         solid('pales-6', 45, 0);
     }
     const paths = hill ? ['spiral', 'west', 'south', 'east', 'steps']
-                       : ['street', 'north', 'south', 'orchard', 'yard'];
+                       : __SB.PL.ground.filter(l => l.line).map(l => l.id);
     for (const key of paths) {
         const line = LAYER[key].line;
         for (let i = 1; i < line.length; i++) {
@@ -48,7 +58,9 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
-                const hit = key === 'steps' || key === 'yard' ? blocked(px, py, 2.4)
+                const walk = ['steps', 'yard', 'chapel'].includes(key) ||
+                    key.startsWith('home-') || key.endsWith('door');
+                const hit = walk ? blocked(px, py, 2.4)
                     : bikeBlocked(px, py, angle) || bikeBlocked(px, py, angle + Math.PI);
                 if (hit) throw Error('Blocked path ' + [key, px, py, hit.id]);
             }
@@ -61,6 +73,8 @@ def check(browser, scene):
     html = (ROOT / f'Песочница «{SCENES[scene]}»' / 'index.html').read_text(encoding="utf-8")
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
+    if scene == 'village':
+        html = html.replace("window.__SB = {", "window.__SB = {zStops, PL, OX, OY,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -69,6 +83,17 @@ def check(browser, scene):
     page.goto(URL)
     page.wait_for_function('document.getElementById("loading").hidden', timeout=120000)
     page.evaluate(CHECK, scene)
+    if scene == 'village':
+        page.keyboard.press('m')
+        page.locator('#zSurvey nav button').nth(1).click()
+        assert page.evaluate("""() => {
+            const {R, zStops, OX, OY} = __SB;
+            return !document.querySelector('#zSurvey').open &&
+                R.x === OX + zStops[1][1] && R.y === OY + zStops[1][2];
+        }""")
+        page.click('#zMapBtn')
+        page.keyboard.press('Escape')
+        page.wait_for_selector('#zSurvey', state='hidden')
     assert not errors, errors
     page.close()
     print(SCENES[scene], 'OK', flush=True)

@@ -28,7 +28,7 @@ rep("const PL = PLACES[(new URLSearchParams(location.search)).get('place') || 'k
 def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
-rep("const PL = PLACES.zales;", local("village.js") + "\nconst PL = PLACES.zales;")
+rep("const PL = PLACES.zales;", local("landmarks.js") + local("yards.js") + local("village.js") + "\nconst PL = PLACES.zales;")
 # A tree species available to both renderers, including the default worker.
 import json
 apple=local("apple.js")
@@ -40,13 +40,22 @@ rep("function newKind(o) {", "function newKind(o) { if(o.hint?.bt==='apple')retu
 rep("T.BER) sp.push({ c: p, R: .75", "T.BER) sp.push({ c: p, R: T.fruitRadius || .75",2)
 rep("const NEW_LSP = { oak:", "const NEW_LSP = { apple:'oak', oak:")
 rep("TREE_N = { spruce:", "TREE_N = { apple:8, spruce:")
-# Both damaged roofs use the original house walls, weathering and projection.
-rep("shutBad = [], fallen = 0,", "shutBad = [], collapse = null, fallen = 0,")
+# The damaged roofs use the original house walls, weathering and projection.
+rep("shutBad = [], fallen = 0,", "shutBad = [], form = null, collapse = null, fallen = 0,")
 rep("    // the roof: two slopes, a ridge, the gables", """    if(collapse) brokenRoof(M,HW,D,WALL,RIDGE,roofCol,roofP,collapse,seed);
     else {
     // the roof: two slopes, a ridge, the gables""")
 rep("    // the chimney: brick, or a tin pipe with a cap","    }\n    // the chimney: brick, or a tin pipe with a cap")
-# Cold stoves and unlit windows in all three empty cottages.
+rep("    return M };\n  const sp = t3sprite(build, [0]), ax = sp[0].ax, ay = sp[0].ay;\n  const P = (x, n, z) => t3p([x, n, z]);\n  const L = [], WINS = []; wins.forEach",
+    """    if(form)zHouseDetails(M,form,HW,D,WALL,RIDGE,col,trim,roofCol,seed,wins);
+    return M };
+  const sp = t3sprite(build, [0]), ax = sp[0].ax, ay = sp[0].ay;
+  const P = (x, n, z) => t3p([x, n, z]);
+  const L = [], WINS = []; wins.forEach""")
+rep("  // the things set about it are in the way too", """  if(form==='porch')solids.push([-35,0,9,13]);
+  if(form==='shed')solids.push([HW,-D+4,HW+21,0]);
+  // the things set about it are in the way too""")
+# Cold stoves and unlit windows throughout the village.
 rep("smoke: chim === 'none' ? [] : [[ch[0], ch[1]]]", "smoke: []")
 rep("lights: L, wins: WINS, drip: [[e0[0], e0[1], e1[0], e1[1], eave]]",
     "lights: [], wins: [], drip: [[e0[0], e0[1], e1[0], e1[1], eave]]")
@@ -61,6 +70,16 @@ rep("last = performance.now(); resetFrameTiming() });", "last = performance.now(
 
 rep("DAY.h = 10.2; { const w = wxNow();", "DAY.h = 10.2; WX.mode = 'clear'; { const w = {...wxNow(), ...STATES.clear, name:'clear'};")
 rep('Погода: <b>авто</b>', 'Погода: <b>Ясно</b>')
+rep("SC = Math.max(2, Math.round(Math.min(cw, ch * .62) / 180))", "SC = Math.max(2, Math.floor(ch / 355))")
+rep("<button id=\"bDev\"", "<button id=\"zMapBtn\" type=\"button\">Карта <b>M</b></button><button id=\"bDev\"")
+rep("bDev.onclick = toggleDev;", "bDev.onclick = toggleDev;\n" + local("map.js"))
+rep("    // the shoulders: loose and lighter", """    if (u < .25 && vn(x*.038,y*.05,53)>.43 && h2(x,y,26)>.23+u*2.7)
+      c=cmix(c,G.grass[1],.68);
+    // the shoulders: loose and lighter""")
+
+rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2]; if (L.id === 'square') c=zSquare(c,x,y) }")
+rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - zalesLookUp(R.x-OX,R.y-OY,H);")
+rep("if (L.mat === 'path' || L.mat === 'road' && L.id !== 'road') o.line", "if (!L.fixed && (L.mat === 'path' || L.mat === 'road' && L.id !== 'road')) o.line")
 s = "\n".join(line.rstrip() for line in s.split("\n"))
 os.makedirs(out_dir, exist_ok=True)
 open(os.path.join(out_dir, 'index.html'), 'w', encoding='utf-8').write(s)

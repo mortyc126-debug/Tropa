@@ -75,7 +75,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   <button id="bTime" type="button">Время: <b>цикл</b></button>
   <button id="bWind" type="button">Ветер: <b>авто</b></button>
   <button id="bHero" type="button">Герой: <b>Рома</b></button>
-  <button id="bDev" type="button">Сетка: <b>выкл</b></button>
+  <button id="zMapBtn" type="button">Карта <b>M</b></button><button id="bDev" type="button">Сетка: <b>выкл</b></button>
   <button id="bBack" type="button" title="держать, чтобы откатить велосипед назад (клавиша X)" hidden>◀ Назад</button>
 </div>
 <button id="bAct" type="button" hidden></button>
@@ -5030,7 +5030,7 @@ const fvShingle = (c, seed = 1) => (x, n, z) => { const row = Math.floor(n / 2.4
 // w, d, h: width, depth, wall height; wall: 'board' or 'log'; col: the paint of the boards (the logs' own colour); roof: 'tin' or 'shingle';
 // wins: the x of the front windows; door: its x; shut: the colour of shutters; deco: things about it
 PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], trim = [236, 232, 216], roof = 'tin', roofCol = [120, 74, 56], porch = true, pw = 10, chim = 'brick', chimX = -16, loft = null,
-    wins = [-18, 18], door = 0, shut = null, deco = [], seed = 3, sideWin = true, gate = 0, decay = .5, shutBad = [], collapse = null, fallen = 0, lampC = '255,214,160', lampFlick = false, tarp = null, dishAt = null, meter = null, lampX = null } = {}) => {
+    wins = [-18, 18], door = 0, shut = null, deco = [], seed = 3, sideWin = true, gate = 0, decay = .5, shutBad = [], form = null, collapse = null, fallen = 0, lampC = '255,214,160', lampFlick = false, tarp = null, dishAt = null, meter = null, lampX = null } = {}) => {
   const HW = w / 2, D = d, WALL = h, OVR = 3, RISE = Math.round(d * .3), RIDGE = WALL + RISE, eave = WALL - OVR * RISE / (D / 2), PD = 14, PZ = 4;
   const wallC = wall === 'log' ? col : col, wallT = wall === 'log' ? fvLogs(col, 3.2, seed) : fvBoards(col, 3.4, seed), roofT = roof === 'tin' ? fvTin(roofCol, seed) : fvShingle(roofCol, seed);
   const winZ0 = 9, winH = 11, winW = 9;
@@ -5133,6 +5133,7 @@ PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], tri
       t3box(M, mx + 3.6, -1.7, 14, mx + 5.8, -.3, 17.2, [118, 120, 120]); t3box(M, mx - .6, -2.5, 19.2, mx + .6, -2.1, 19.8, [64, 64, 68], { clean: true });
       t3line(M, [mx, -1, 19.2], [mx, -1, WALL - 1.6], [30, 30, 32]); t3line(M, [mx + 4.7, -1, 17.2], [mx + 4.7, -1, 20.5], [30, 30, 32]); t3line(M, [mx + 4.7, -1, 20.5], [mx + 9, -1, 21.5], [30, 30, 32]);
       t3box(M, mx - .8, -1.5, WALL - 2.8, mx + .8, -.2, WALL - 1.2, [236, 232, 220], { clean: true }) }
+    if(form)zHouseDetails(M,form,HW,D,WALL,RIDGE,col,trim,roofCol,seed,wins);
     return M };
   const sp = t3sprite(build, [0]), ax = sp[0].ax, ay = sp[0].ay;
   const P = (x, n, z) => t3p([x, n, z]);
@@ -5141,6 +5142,8 @@ PF.house = ({ w = 56, d = 44, h = 24, wall = 'board', col = [118, 150, 168], tri
   if (deco.includes('lamp')) { const q = P(lampX ?? door + 8, -4.4, 20.6); L.push({ x: q[0], y: q[1], r: 8, c: lampC, a: .9, k: 'lamp', glare: true, flick: lampFlick }); L.push({ x: q[0] - 8, y: 14, r: 44, sy: .6, c: lampC, a: .6, k: 'lamp', fall: 'sq', flick: lampFlick }) }
   const ch = P(chimX, D * .55, RIDGE + (chim === 'brick' ? 11 : 14)), e0 = P(-HW - 3, -OVR, eave), e1 = P(HW + 3, -OVR, eave);
   const solids = [[-HW - 2, -D - 1, HW + 2, 0]]; if (porch && !gate) solids.push([door - pw, 0, door + pw, PD + 3]);
+  if(form==='porch')solids.push([-35,0,9,13]);
+  if(form==='shed')solids.push([HW,-D+4,HW+21,0]);
   // the things set about it are in the way too (plan y = -n: in front of the wall is +y)
   if (gate) for (const sx of [-1, 1]) for (let q = 0; q < 3; q++) { const xa = door + sx * (gate / 2 + 4 * q / 3), xb = door + sx * (gate / 2 + 4 * (q + 1) / 3); solids.push([Math.min(xa, xb) - 1, .5 + 8.5 * q / 3, Math.max(xa, xb) + 1, .5 + 8.5 * (q + 1) / 3]) } // (the leaves of the gates swung open: three boxes along each)
   if (deco.includes('barrel')) solids.push([-HW + .9, .9, -HW + 8.1, 8.1]);
@@ -7595,7 +7598,7 @@ const SIGNN = ['ЗАИМКА', 'КОРДОН', 'ОЗЕРО', 'ГАРЬ', 'ПАС
 const PLW = []; // the places in the world: { P, ox, oy, pre, toW, toL, C: its clearing, n }
 function addPlace(P, ox, oy, pre = '') { const toWp = (x, y) => [x + ox, y + oy], W = { P, ox, oy, pre, toW: toWp, toL: (x, y) => [x - ox, y - oy], n: PLW.length };
   P.ground.forEach((L, i) => { const o = Object.assign({}, L); if (L.id) o.id = pre + L.id; o.sd = hashStr(L.id || 'L' + i) % 9973; o.W = W;
-    if (L.line) { o.line = L.line.map(p => toWp(p[0], p[1])); if (L.mat === 'path' || L.mat === 'road' && L.id !== 'road') o.line = wanderLine(o.line, L.mat === 'path' ? 2.6 : 3, o.sd) }
+    if (L.line) { o.line = L.line.map(p => toWp(p[0], p[1])); if (!L.fixed && (L.mat === 'path' || L.mat === 'road' && L.id !== 'road')) o.line = wanderLine(o.line, L.mat === 'path' ? 2.6 : 3, o.sd) }
     if (L.ellipse) { const [cx, cy, rx, ry] = L.ellipse, [wx, wy] = toWp(cx, cy); o.ellipse = [wx, wy, rx, ry] }
     if (L.rect) { const [x0, y0, x1, y1] = L.rect, a = toWp(x0, y0), b = toWp(x1, y1); o.rect = [a[0], a[1], b[0], b[1]] }
     addLayer(o, 1e6 + W.n * 1e4 + i) });
@@ -8196,6 +8199,425 @@ const segD = (pts, x, y) => lineDistance(pts, x, y, false, false, null);
 const hashStr = s => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0 };
 
 // ================= the place =================
+// Local construction kit. Model axes are east, north, height, in decimetres.
+const ZV = (() => {
+ const ink=[49,41,38], iron=[62,68,65], chalk=[209,194,157], stone=[133,128,112],
+       pine=[139,103,67], timber=[87,64,46], copper=[71,112,103], brass=[191,147,70];
+ const wall=(base,seed)=>({tex:(x,n,z)=>{
+  const u=x+n, course=Math.floor(z/2.1);
+  const scar=vn(u*.096,z*.13,seed)+.26*vn(u*.33,z*.43,seed+7);
+  if(scar>.89||z<4&&scar>.66){
+   const b=u/5.3+course*.5;
+   return z/2.1-course<.19||b-Math.floor(b)<.15?[124,102,84]:
+     cmul([161,88,60],.86+.25*h2(Math.floor(b),course,seed));
+  }
+  return cmul(base,.86+.18*vn(u*.24,z*.04,seed+1)-(z<7?.14:0));
+ }});
+ const sheet=(col,seed)=>({tex:fvTin(col,seed)});
+ const slab=(m,x,n,w,d,z,h,c,tex)=>t3box(m,x-w/2,n,z,x+w/2,n+d,z+h,c,tex);
+ function model(m,foot,signs=[]){
+  const sp=t3sprite(()=>m,[0]);
+  for(const [text,x,n,z,c] of signs)t3text(sp,text,[x,n,z],c);
+  return {...sp[0],solids:foot.map(t3w)};
+ }
+ function roof(m,x,n,w,d,h,rise,c,seed,hip=0){
+  const l=x-w/2,r=x+w/2, mid=n+d/2,top=h+rise;
+  const a=[l,n,h],b=[r,n,h],e=[r,n+d,h],f=[l,n+d,h],u=[l+hip,mid,top],v=[r-hip,mid,top];
+  const face=pts=>t3face(m,pts,c,[x,mid,h-2],{both:true,...sheet(c,seed)});
+  face([a,b,v,u]);face([f,u,v,e]);face([a,u,f]);face([b,e,v]);
+  t3limb(m,u,v,.88,.88,cmul(c,.68));
+  for(const [p,q] of [[a,b],[a,u],[b,v],[u,f],[v,e]])t3line(m,p,q,cmul(c,.56));
+ }
+ function steps(m,x,w,n,count,c=stone){
+  for(let i=0;i<count;i++){
+   const depth=n-2.6*(count-i),width=w-i*1.2,z=1.3*(i+1);
+   slab(m,x,depth,width,2.7,0,z,c);
+   t3line(m,[x-width/2,depth,z],[x+width/2,depth,z],cmul(c,.68));
+  }
+ }
+ function arch(m,x,n,z,w,h,trim,open=false){
+  const rad=w/2;
+  for(const [pad,d,c] of [[2.3,0,trim],[.8,.4,timber],[0,.8,open?[34,30,27]:[57,67,65]]]){
+   const r=rad+pad,q=n-d;
+   const pts=[[x-r,q,z-pad],[x+r,q,z-pad]];
+   for(let j=0;j<=12;j++)pts.push([x+r*Math.cos(j*Math.PI/12),q,z+h-rad+r*Math.sin(j*Math.PI/12)]);
+   t3face(m,pts,c,null,{both:true,zb:.3});
+  }
+  if(!open){
+   for(const a of [-.42,.42])t3line(m,[x+rad*a,n-1,z],[x+rad*a,n-1,z+h-1],trim);
+   for(const y of [z+h-rad,z+h*.43])t3line(m,[x-rad,n-1,y],[x+rad,n-1,y],trim);
+   slab(m,x,n-1.6,w+5,2,z-2.4,1.5,trim);
+  }
+ }
+ function pane(m,x,n,z,w,h,trim,seed,bars=3){
+  slab(m,x,n-1,w+3,1.3,z-1, h+2,trim);
+  const glass=(a,b,k)=>{
+   const u=(a-x+w/2)/w,v=(k-z)/h,cell=Math.floor(u*bars)+Math.floor(v*3)*bars;
+   if(h2(cell,seed,23)<.24 && v*3%1<.62+.3*Math.sin(a*2))return [43,38,33];
+   return glassAt(a-x,k-z,w,h,.33);
+  };
+  slab(m,x,n-1.6,w,.8,z,h,iron,{tex:glass});
+  for(let j=1;j<bars;j++)slab(m,x+w*(j/bars-.5),n-2,1,1,z,h,trim);
+  for(const v of [.33,.68])slab(m,x,n-2,w,1,z+h*v,.92,trim);
+  slab(m,x,n-2.5,w+5,3,z-2,1.5,trim);
+ }
+ function boarded(m,x,n,z,w,flip){
+  for(const a of [-1,1]){
+   const u=flip?-1:1;
+   t3face(m,[[x-w,n,z+a*3-u*2],[x+w,n,z+a*3+u*2],[x+w,n,z+a*3+u*2+2],[x-w,n,z+a*3-u*2+2]],a>0?pine:timber,null,{both:true});
+   for(const k of [-1,1])m.dots.push([[x+k*(w-1),n-.4,z+a*3+u*k*2+1],ink]);
+  }
+ }
+ function door(m,x,n,z,w,h,c=timber){
+  slab(m,x,n-1,w+3,2,z,h+2,ink);
+  for(const i of [-1,1]){
+   const cx=x+i*w*.25;
+   slab(m,cx,n-1.7,w*.5-.5,1,z,h,c,{tex:fvBoards(c,2,123)});
+   for(const y of [z+2,z+h-4])slab(m,cx,n-2,w*.5-1,.5,y,1.4,cmul(c,1.35));
+   slab(m,x+i*1.9,n-2.4,.95,1,z+h*.47,3,brass);
+  }
+ }
+ function star(m,x,n,z,r,c){
+  const pts=Array.from({length:10},(_,i)=>{
+   const a=i*Math.PI/5,k=i%2?r*.42:r;
+   return [x+k*Math.sin(a),n,z+k*Math.cos(a)];
+  });
+  t3face(m,pts,c,null,{both:true,flat:true});
+ }
+ // Turn a series of circles into individually shaded ribs and copper panels.
+ function lathe(m,x,n,z,profile,col,segments=16){
+  const point=([r,h],i)=>[x+r*Math.cos(i*TAU/segments),n+r*Math.sin(i*TAU/segments),z+h];
+  for(let j=1;j<profile.length;j++)for(let i=0;i<segments;i++){
+   const a=point(profile[j-1],i),b=point(profile[j-1],i+1),c=point(profile[j],i+1),d=point(profile[j],i);
+   t3face(m,[a,b,c,d],cmul(col,.93+.1*(i%2)),[x,n,z-1],{both:true});
+   if(i%2===0)t3line(m,a,d,cmul(col,.62));
+  }
+ }
+ function cupola(m,x,n,z,r,col){
+  const top=z+r*2.15;
+  lathe(m,x,n,z,[[.68,0],[.96,.38],[1,.69],[.85,1.06],[.48,1.47],[.16,1.86],[.055,2.15]].map(([u,v])=>[r*u,r*v]),col);
+  t3ball(m,[x,n,top],2,2,2,brass);
+  const line=(u,v)=>t3limb(m,[x+u[0],n,top+u[1]],[x+v[0],n,top+v[1]],.88,.8,brass);
+  line([0,1],[0,20]);line([-6,12],[6,12]);line([-3,17],[3,17]);line([-3,7],[3,4]);
+ }
+ PF.zChurch=()=>{
+  const m=T3(),lime=[211,195,158],white=[229,216,184],base=[135,113,91],patina=[65,103,92];
+  m.seed=821;
+  function nave(x,n,w,d,h,sd){
+   slab(m,x,n,w,d,0,h,lime,wall(lime,sd));
+   for(const [z,t,c,ext] of [[0,5,base,2],[5,1.8,chalk,3],[h-9,1.7,white,2],[h-5,2,base,2],[h-3,3,white,5]]){
+    slab(m,x,n-ext/2,w+ext,d+ext,z,t,c);
+   }
+   for(let u=x-w/2+3;u<=x+w/2-2;u+=6)slab(m,u,n-2.2,3,3,h-8,4,white);
+   for(const u of [x-w/2+2,x+w/2-2])slab(m,u,n-1.5,5,2,6,h-15,white);
+  }
+  // Refectory and chancel step back from the southern entrance.
+  nave(-31,11,67,40,39,42);roof(m,-31,8,72,46,39,14,patina,7,9);
+  for(const x of [-50,-33,-16])arch(m,x,10,12,7,17,white);
+  nave(70,13,34,41,36,31);roof(m,70,10,39,47,36,16,patina,8,15);
+  arch(m,78,12,10,7,17,white);
+  nave(27,0,67,62,64,18);
+  for(const x of [6,27,48])arch(m,x,-1,18,10,27,white);
+  roof(m,27,-3,74,68,64,19,patina,39,28);
+  t3cyl(m,27,31,16,76,103,lime,wall(lime,39));
+  for(const z of [81,100,103])t3cyl(m,27,31,17.4,z,z+2,white);
+  for(let i=0;i<12;i++){
+   const a=TAU*i/12;
+   t3limb(m,[27+15.7*Math.cos(a),31+15.7*Math.sin(a),86],[27+15.7*Math.cos(a),31+15.7*Math.sin(a),97],1.65,1.65,iron);
+  }
+  cupola(m,27,31,105,19,patina);
+  // West belfry with a surviving bell, timber louvers and a small spire.
+  nave(-70,1,34,36,74,113);
+  arch(m,-70,0,6,14,24,white,true);door(m,-70,-1.1,5,12,17);
+  arch(m,-70,0,42,7,17,white);
+  for(const x of [-83,-57])for(const n of [4,34])slab(m,x,n-3,6,6,74,23,white,wall(lime,27));
+  t3limb(m,[-82,10,93],[-58,10,93],1.8,1.8,timber);
+  lathe(m,-70,10,78,[[6,0],[4,2],[3,9],[1,11]],brass);
+  t3line(m,[-70,10,86],[-70,10,76],ink);
+  slab(m,-70,0,37,38,96,4,chalk);
+  lathe(m,-70,19,100,[[26,0],[21,4],[7,35],[6,37]],patina,8);
+  cupola(m,-70,19,137,8,copper);
+  steps(m,-70,27,0,4);
+  // South porch beneath a small triangular pediment.
+  slab(m,27,-9,26,10,0,26,lime,wall(lime,61));door(m,27,-9,5,14,18);
+  roof(m,27,-13,32,16,26,7,patina,19);
+  steps(m,27,31,-9,4);
+  zVines(m,-83,-2,39,71,1);zVines(m,51,-2.5,35,102,-1);
+  return model(m,[[-87,-37,-53,0],[-54,-51,-6,-11],[-7,-62,61,0],[60,-54,87,-13],
+    [-83,0,-57,11],[12,0,42,19]]);
+ };
+
+
+ PF.zClub=()=>{
+  const m=T3(),ochre=[191,139,92],tin=[125,74,52],cream=[222,205,166],blue=[61,95,101];
+  m.seed=492;
+  slab(m,0,0,164,82,0,50,ochre,wall(ochre,44));
+  for(const [z,h,w,c] of [[0,5,166,stone],[5,1.5,168,cream],[40,2,166,cream],[47,3,169,cream]])
+   slab(m,0,-1,w,84,z,h,c);
+  roof(m,0,-3,173,88,50,19,tin,48,31);
+  for(const x of [-80,-60,-40,40,60,80])slab(m,x,-2,4,3,5,42,cream,wall(cream,18));
+  for(const x of [-70,-50,50,70]){
+   pane(m,x,-.5,11,11,24,chalk,x+90);
+   if(x===50||x===-70)boarded(m,x,-3,17,8,x>0);
+  }
+  for(const n of [16,36,56]){
+   slab(m,82,n,1,11,12,22,iron);
+   for(const z of [11,23,34])slab(m,82,n-1,2,13,z,1.4,chalk);
+  }
+  slab(m,0,-14,81,15,0,7,stone);
+  steps(m,0,72,-14,5);
+  for(const x of [-16,0,16]){
+   door(m,x,-1,7,12,21,blue);
+   pane(m,x,-1,30,10,5,cream,x+30);
+  }
+  for(const x of [-33,-25,25,33]){
+   for(const [r,z,h,c] of [[3.3,7,10,stone],[2.25,10,39,cream],[3,39,41,stone],[3.6,41,43,cream]])
+    t3cyl(m,x,-11,r,z,h,c);
+  }
+  slab(m,0,-16,78,17,42,11,cream);
+  slab(m,0,-17,80,2,52,2,chalk);
+  const a=[-41,-17,54],b=[41,-17,54],top=[0,-17,68];
+  t3face(m,[a,b,top],ochre,null,{both:true,...wall(ochre,98)});
+  for(const p of [a,b]){
+   t3face(m,[p,top,[0,27,68],[p[0],14,54]],tin,[0,0,32],sheet(tin,72));
+   t3limb(m,p,top,1.55,1.55,cream);
+  }
+  star(m,0,-17.5,59,5,[147,53,36]);
+  for(let x=-35;x<37;x+=4)slab(m,x,-17.3,2,1.4,51,2,cream);
+  // Torn movie bills on either side of the doors.
+  for(const x of [-38,38]){
+   slab(m,x,-3,8,2,12,14,ink);
+   slab(m,x,-3.6,7,1,13,12,chalk,{tex:(a,b,z)=>vn(a*.74,z*.29,34)>.55?chalk:[176,67,48]});
+  }
+  const flue=[146,81,60];
+  slab(m,53,51,9,10,53,20,flue,wall(flue,78));slab(m,53,50,11,12,73,2,stone);
+  zVines(m,-80,-3.3,46,61,1);zVines(m,74,-3.4,28,916,-1);
+  return model(m,[[-82,-82,82,0],[-41,0,41,14],[-36,14,36,27]],
+    [['ДОМ КУЛЬТУРЫ',0,-16,47,[99,49,32]]]);
+ };
+ PF.zMemorial=()=>{
+  const m=T3(),granite=[95,85,78],gran=(x,n,z)=>cmul(granite,.78+h2(Math.round(x+n),Math.round(z),19)*.42);
+  for(const [z,w,d,c] of [[0,62,28,stone],[1.8,56,25,granite],[3.5,50,22,stone],[5,23,16,iron],[7,19,14,granite]])
+   slab(m,0,-d/2,w,d,z,2,c);
+  for(const dx of [-17,17]){
+   slab(m,dx,-3,14,5,5,15,iron,{tex:gran});
+   for(let z=8;z<19;z+=2)for(let i=0;i<9;i++)
+    if(h2(i,z,dx+18)>.27)m.dots.push([[dx-4+i,-3.5,z],chalk]);
+  }
+  const ring=(i,w,z)=>[i===0||i===3?-w:w,i<2?-w:w,z];
+  for(let i=0;i<4;i++){
+   const j=(i+1)%4;
+   t3face(m,[ring(i,7,9),ring(j,7,9),ring(j,3.8,48),ring(i,3.8,48)],stone,[0,0,10],wall([185,164,139],29));
+   t3face(m,[ring(i,3.8,48),ring(j,3.8,48),[0,0,53]],brass,[0,0,40]);
+  }
+  star(m,0,-5,40,4.2,[160,38,27]);
+  slab(m,0,-8,14,3,12,14,iron);
+  for(let j=0;j<20;j++){
+   const a=j*TAU/20;
+   t3ball(m,[10+4*Math.cos(a),-9+Math.sin(a),6+3*Math.sin(a)],1.2,1.3,1.35,
+    j%4===0?[161,41,28]:[56,78,47]);
+  }
+  return model(m,[[-31,-14,31,14]],[['1941',0,-8,22,chalk],['1945',0,-8,15,chalk]]);
+ };
+ PF.zShop=()=>{
+  const m=T3(),mint=[84,126,116],ox=[137,67,46];
+  slab(m,0,0,110,56,0,35,mint,{tex:fvBoards(mint,3.1,45)});
+  slab(m,0,-1,112,58,0,4,stone);
+  roof(m,0,-3,118,62,35,13,[97,99,88],53,22);
+  for(const x of [-35,35]){
+   pane(m,x,0,9,30,15,chalk,48+x,4);
+   boarded(m,x,-2.8,14,16,x<0);
+  }
+  door(m,0,0,4,14,20,[89,75,56]);
+  slab(m,0,-13,108,13,0,4,pine,{tex:fvBoards(pine,3,83)});
+  steps(m,0,30,-13,3);
+  for(const x of [-50,-17,17,50]){
+   t3cyl(m,x,-9,1.25,3,30,mint);
+   t3limb(m,[x,-9,24],[x+(x<0?6:-6),-9,30],.9,.9,chalk);
+  }
+  t3face(m,[[-56,-11,30],[56,-11,30],[56,1,33],[-56,1,33]],ox,[0,0,0],sheet(ox,46));
+  slab(m,0,-11,113,1,28,3,chalk);
+  slab(m,0,-11,52,2,31,10,ox);
+  for(const x of [-22,22])slab(m,x,-12,1,2,33,6,brass);
+  // A pair of battered milk churns and a crate behind the porch rail.
+  for(const x of [-37,-30]){
+   lathe(m,x,-8,4,[[2.6,0],[2.8,6],[1.65,7],[1.6,8]],stone,10);
+   t3cyl(m,x,-8,1.9,12,13,iron);
+  }
+  for(let i=0;i<3;i++)slab(m,42,-10,12,7,4+2*i,1.5,pine);
+  for(const x of [37,47])slab(m,x,-11,1.7,2,4,6,timber);
+  zVines(m,48,-12,28,41,-1);
+  return model(m,[[-55,-56,55,0],[-54,0,54,13],[-15,13,15,21]],[['МАГАЗИН',0,-11,36,chalk]]);
+ };
+ return {model,roof,slab,steps,door,pane,boarded,wall,iron,stone,chalk,pine,timber,ink};
+})();
+// Additions share a depth buffer with the house. The shed, raised attic
+// and glazed porch all use the same material palette as the old cottages.
+function zHouseDetails(m,form,w,d,h,peak,col,trim,roof,seed,wins){
+ const {slab,pane,boarded,iron,timber,pine,stone}=ZV;
+ if(form==='sealed'||form==='radio'||form==='shed')zVines(m,-w+1,-2.8,h-3,seed,1);
+ if(form==='attic'||form==='bower'){
+  const x=form==='attic'?-6:9,r=form==='attic'?14:10;
+  slab(m,x,1,r*2,d*.4,h,15,col,{tex:fvBoards(col,2.1,seed)});
+  pane(m,x,0,h+3,r,9,trim,seed,2);
+  const a=[x-r-2,-2,h+15],b=[x+r+2,-2,h+15],c=[x,-2,h+25];
+  t3face(m,[a,b,c],col,null,{both:true,tex:fvBoards(col,3,seed)});
+  for(const p of [a,b]){
+   t3face(m,[p,c,[x,d*.51,h+25],[p[0],d*.51,h+15]],roof,[x,4,h],{tex:fvTin(roof,seed),both:true});
+   t3limb(m,p,c,1,1,trim);
+  }
+  t3ball(m,[x,-2.7,h+18],1.6,.6,1.6,timber);
+ }
+ if(form==='porch'){
+  slab(m,-13,-13,44,13,0,22,col,{tex:fvBoards(col,3,seed)});
+  for(const x of [-27,-13,1])pane(m,x,-13,9,11,10,trim,x+40,2);
+  t3face(m,[[-37,-15,21],[11,-15,21],[11,1,27],[-37,1,27]],roof,[0,0,0],{tex:fvTin(roof,seed)});
+ }
+ if(form==='shed'){
+  slab(m,w+10,1,21,d-4,0,18,timber,{tex:fvBoards(timber,2.5,seed)});
+  for(const u of [4,14])t3limb(m,[w+u,0,1],[w+u,0,17],1,1,pine);
+  t3face(m,[[w-2,-1,25],[w+24,-1,18],[w+24,d,18],[w-2,d,25]],iron,[w+11,5,0],{tex:fvShingle(iron,seed)});
+  t3line(m,[w+4,0,3],[w+14,0,15],pine);
+ }
+ if(form==='sealed'||form==='shed')for(const x of wins)boarded(m,x,-2,13,6,x<0);
+ if(form==='attic'||form==='porch'||form==='carved'){
+  for(let i=-w+2;i<w;i+=3)slab(m,i,-4.1,1.5,1.3,h-5-(i%2===0?1:0),3,trim);
+  for(const x of wins){
+   for(const a of [-1,1])t3limb(m,[x+a*7,-2,21],[x,-2,24],.8,.8,trim);
+   m.dots.push([[x,-2.1,22],pine]);
+  }
+ }
+ if(form==='radio'||form==='sealed'){
+  const x=w-9,n=d*.6;
+  t3limb(m,[x,n,peak-6],[x+2,n,peak+23],.63,.43,iron);
+  for(let i=0;i<4;i++)t3line(m,[x-4+i,n,peak+22-i*3],[x+8-i,n,peak+22-i*3],stone);
+  t3line(m,[x+1,n,peak+12],[x-17,n,peak],iron);
+ }
+}
+(()=>{
+ const {model,slab,roof,pane,steps,door,pine,stone,timber,iron,chalk,ink}=ZV;
+ PF.zBath=({seed,wide=false})=>{
+  const m=T3(),c=wide?[114,79,56]:[99,76,58],w=wide?26:21,d=wide?40:32;
+  m.seed=seed;
+  slab(m,0,0,w*2,d,0,21,c,{tex:fvLogs(c,2.5,seed)});
+  for(const a of [-1,1])for(let i=0;i<8;i++){
+   const x=a*(w-1.6);
+   t3limb(m,[x,-2,1.4+i*2.5],[x,1,1.4+i*2.5],1.2,1.2,c,{capCol:pine});
+  }
+  roof(m,0,-3,w*2+6,d+6,21,10,wide?[112,68,46]:[79,75,65],seed);
+  door(m,7,0,2,9,16);steps(m,7,15,0,2);
+  pane(m,-9,0,10,7,5,pine,seed,2);
+  t3cyl(m,-9,d*.55,2.1,26,40,iron);t3cyl(m,-9,d*.55,3,40,41,stone);
+  const x=-w-6;
+  t3cyl(m,x,-1,5,0,9,pine,{topCol:[58,66,61]});
+  for(const z of [1,7])t3cyl(m,x,-1,5.25,z,z+.9,iron);
+  t3limb(m,[x-3,0,10],[x+6,-1,10],.7,.7,pine);
+  for(let i=0;i<6;i++)t3limb(m,[w-3,-2,17],[w-4+i*.7,-2,11+i%2],.4,1,[101,93,51]);
+  return model(m,[[-w,-d,w,1],[0,0,14,6],[x-5,-4,x+5,6]]);
+ };
+ PF.zCellar=({seed})=>{
+  const m=T3(),rnd=mulberry(seed),soil=[107,88,60];
+  m.seed=seed;
+  const turf=(x,n,z)=>vn(x*.18,n*.19,seed)>.39?[103,105,54]:soil;
+  t3ball(m,[0,14,0],21,16,14,soil,{tex:turf,seg:14,vs:7,from:.5});
+  slab(m,0,-3,20,11,0,12,soil,{tex:fvLogs(soil,2.4,seed)});
+  door(m,0,-3,0,12,10);
+  for(const x of [-8,8])slab(m,x,-5,2.1,3,0,13,pine);
+  slab(m,0,-6,23,9,12,2.3,timber);
+  for(let i=0;i<22;i++){
+   const x=rnd()*20-10,n=rnd()*6-4;
+   t3line(m,[x,n,14],[x+rnd()*3-1,n,15+rnd()*4],[136,124,62]);
+  }
+  t3cyl(m,6,16,1.5,10,20,iron);t3cyl(m,6,16,2.6,20,21,stone);
+  return model(m,[[-11,-30,11,5],[-19,-23,19,-3]]);
+ };
+ PF.zBeds=({seed})=>{
+  const m=T3(),rnd=mulberry(seed);
+  m.seed=seed;
+  for(let j=0;j<4;j++){
+   const x=j*10;
+   slab(m,x,0,8,35,0,1,[89,65,41],{tex:(x,n)=>cmul([86,60,37],.8+vn(x*.47,n*.51,seed)*.5)});
+   for(const edge of [x-4,x+4])slab(m,edge,0,.8,34,0,1.4,timber);
+   for(let i=0;i<11;i++){
+    const u=x+rnd()*6-3,n=rnd()*31+1;
+    for(const a of [-1,1])t3line(m,[u,n,1],[u+a*rnd()*3,n,2+rnd()*3],[114,107,48]);
+    if(rnd()<.18)t3ball(m,[u,n,2.1],1.9,1.6,1.4,[174,91,36]);
+   }
+  }
+  return {...model(m,[]),flat:true};
+ };
+ PF.zNotice=({seed})=>{
+  const m=T3(),rnd=mulberry(seed);
+  for(const x of [-12,12])slab(m,x,0,2,2,0,24,timber);
+  slab(m,0,0,29,2,7,17,[65,91,86]);
+  slab(m,0,-2,33,6,24,1.8,iron);
+  for(let i=0;i<6;i++){
+   const x=i%3*8-8,z=9+Math.floor(i/3)*7;
+   if(i===2)continue;
+   slab(m,x,-.6,5+rnd()*2,1,z,4+rnd()*2,i===4?[172,83,56]:chalk);
+   for(let j=0;j<2;j++)t3line(m,[x-2,-1,z+1+2*j],[x+rnd()*2,-1,z+1+2*j],timber);
+  }
+  return model(m,[[-14,-2,14,1]]);
+ };
+})();
+
+// Twining wild grapes. Stems pass in front of the masonry but behind the
+// projecting cornices. Sparse leaves stay on the tips of the stems.
+function zVines(m,x,n,height,seed,side){
+ const rand=mulberry(seed);
+ const reds=[[111,52,30],[139,56,28],[173,65,35],[187,96,39],[129,92,44],[87,87,41]];
+ const leaf=(cx,z)=>{
+  const c=reds[Math.floor(rand()*reds.length)],d=rand()>.5?1:-1,k=1.5+rand()*1.25;
+  const p=(u,v)=>[cx+d*u*k,n-.5,z+v*k];
+  t3face(m,[p(0,0),p(.2,.8),p(.9,.6),p(1,0),p(.6,-.9),p(.1,-.4)],c,null,{both:true,zb:.32});
+  m.dots.push([p(.65,.48),cmul(c,1.27)]);
+ };
+ for(let i=0;i<4;i++){
+  const len=height*(.45+rand()*.55);
+  let u=x+i;
+  for(let z=1;z<len;z+=2){
+   const b=u+(rand()-.49)*3+side*.27;
+   t3line(m,[u,n,z],[b,n,z+2],[68,59,32]);
+   if(rand()>.26)leaf(b,z+2);
+   if(rand()<.21){
+    const end=b+side*(4+rand()*6);
+    t3line(m,[b,n,z+2],[end,n,z+3],[91,61,32]);
+    for(let j=0;j<5;j++)leaf(end+rand()*4-2,z+rand()*4);
+   }
+   u=b;
+  }
+ }
+}
+
+// Model the long side rails slightly askew. Short consecutive solids follow
+// their bend instead of blocking the empty part of the bounding rectangle.
+PF.zHedge=({len,seed})=>{
+ const r=mulberry(seed),m=T3(),solids=[],count=Math.ceil(len/13);
+ let prev;
+ for(let i=0;i<=count;i++){
+  const u=len*i/count,x=Math.sin(i*.68)*2.1,h=10+r()*4,lean=r()*2-1;
+  const post=z=>[x-.3*u+lean*z,u,h*z];
+  t3limb(m,post(0),post(1),1.6,1.4,ZV.timber,{capCol:ZV.pine});
+  if(i){
+   const last=prev(0),lx=last[0]+last[1]*.3;
+   solids.push([Math.min(x,lx)-1.4,-u,Math.max(x,lx)+1.4,-last[1]]);
+   for(const a of [-1,1]){
+    if(a===1&&r()<.32)continue;
+    const p=prev(a===1?.83:.44),q=post(a===1?.83:.44);
+    p[0]+=a*1.6;q[0]+=a*1.6;
+    t3limb(m,p,q,.65,.68,ZV.pine);
+   }
+   if(i%2===0){
+    for(let j=0;j<8;j++){
+     const a=post(.05);
+     t3line(m,a,[a[0]+r()*9-4,a[1]+r()*7,2+r()*6],[114,111,52]);
+    }
+   }
+  }
+  prev=post;
+ }
+ return {...t3sprite(()=>m,[0])[0],solids};
+};
 function muteVillageMaster(){
  const gain=SND.master.gain;
  gain.setTargetAtTime(0,SND.ctx.currentTime,.1);
@@ -8320,41 +8742,183 @@ const cottages=[
   roof:'shingle',roofCol:[91,78,56],collapse:[11,44],chim:'none',porch:false,door:-22,wins:[0,24],
   shut:[100,56,40],shutBad:[2,1,1,2],fallen:1,decay:1.1,seed:15}
 ];
-const yards=[[479,388,565,444],[278,340,367,427],[431,281,536,383],[645,355,744,434]];
-PLACES.zales={
- id:'zales',name:'Брошенная деревня',mapAt:[99,1050],mapAnchor:[500,450],
- size:[1000,880],margin:[240,220],base:'forest',spawn:{x:499,y:467,heading:270},
- trail:{side:['street','north','south']},
- ground:[
-  {id:'meadow',mat:'glade',ellipse:[504,450,409,322],rough:.13},
-  {id:'square',mat:'trodden',ellipse:[504,429,60,30],rough:.21},
-  {id:'street',mat:'road',w:11,line:[[-20,408],[204,473],[317,466],[417,472],[499,467],[610,462],[751,486],[895,527],[1010,616]]},
-  {id:'north',mat:'path',w:9,line:[[610,462],[583,405],[581,288],[474,181],[352,100],[304,-20]]},
-  {id:'south',mat:'path',w:9,line:[[610,462],[622,508],[612,597],[674,711],[672,891]]},
-  {id:'orchard',mat:'path',w:7,line:[[317,466],[380,506],[362,593],[454,604],[550,610],[612,597]]},
-  {id:'yard',mat:'path',w:6,line:[[499,467],[463,438],[490,393],[484,376]]}
- ],
- objects:[...cottages,...orchards,...palings,
-  {id:'sweep',p:'sweepWell',x:506,y:419},
-  {id:'logs',p:'logpile',x:265,y:384,seed:67},
-  {id:'east-stump',t:'stump',x:751,y:431,seed:73},
-  {id:'old-road',p:'signpost2',left:'ЗАЛЕСЬЕ',right:'ХОЛМ',x:802,y:470},
-  {id:'birch',t:'birch',x:439,y:356,seed:714},
-  {id:'birch2',t:'birch',x:747,y:376,seed:721},
-  {id:'deadwood',t:'bare',x:308,y:534,seed:782},
-  {id:'old-aspen',t:'aspen',x:221,y:383,seed:129}],
- scatter:[{id:'weeds',in:'meadow',avoid:yards,n:730,seed:457,clear:5,kinds:[['grass',8],['fern',2],['lowshrub',2],['branch',1],['mush',1]]},
-  {id:'thicket',in:'meadow',avoid:yards,n:108,seed:160,clear:16,kinds:[['rosehip',1],['barebush',2],['bush',2]]}],
- forest:{clearing:'meadow',cell:22,zone:.003,reach:2400,stands:[
-  {id:'birches',share:.7,bt:'birch',keep:.56,size:1.1,kinds:[['birch',6],['aspen',3],['decid',2]],underKeep:.5,under:[['fern',3],['grass',3]]},
-  {id:'spruces',share:.3,keep:.5,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
- ]},
- npcs:[],poi:[
-  {id:'well',name:'Залесье',hint:'За старой изгородью сохранился яблоневый сад. Въезд слева от колодца.',x:503,y:428,r:86},
-  {id:'fruit',name:'Старый сад',hint:'Тропинка между яблонями возвращается на деревенскую улицу.',x:484,y:597,r:97}],
- exits:[{id:'east',road:'street',to:'Дубовый холм',x:1000,y:611,km:2.2},{id:'north',road:'north',to:'Кордон лесника',x:310,y:0,km:4.2},
- {id:'south',road:'south',to:'Метеостанция',x:672,y:880,km:3}]
-};
+
+// Preserve the original western yards and the track through the orchard.
+for(const o of [...orchards,...palings,...cottages]){o.x+=30;o.y+=445}
+function zalesLookUp(x,y,h){
+ const frame=(u,v)=>smst(clamp(1-Math.hypot((x-u)/280,(y-v)/165),0,1));
+ return Math.min(h*.195,77)*frame(912,521)+Math.min(h*.12,44)*frame(1170,902);
+}
+const zStops=[
+ ['Площадь',1170,912],['Храм',925,522],['У колодца',529,912],['Магазин',1742,922],
+ ['Яблоневый сад',502,1052],['Берёзовая',1480,568],['Банный проезд',482,1229],
+ ['Садовая',1410,1408],['Окраина',1935,1320]
+];
+PLACES.zales=(()=>{
+ const objects=[...cottages,...orchards,...palings],spans=[];
+ const put=(p,x,y,extra={},id=p+'-'+objects.length)=>objects.push({id,p,x,y,seed:objects.length*97+21,...extra});
+ const ground=[{id:'meadow',mat:'glade',ellipse:[1220,915,1088,784],rough:.07}];
+ const ellipse=(id,mat,x,y,a,b)=>ground.push({id,mat,ellipse:[x,y,a,b],rough:.15});
+ const lane=(id,w,line,mat='road',fixed=false)=>ground.push({id,w,line,mat,fixed});
+ const path=(id,w,line)=>lane(id,w,line,'path',true);
+ ellipse('square','gravel',1214,881,205,64);
+ ellipse('porch','trodden',1740,878,94,50);
+ ellipse('parish','trodden',898,514,109,48);
+ ellipse('green','trodden',527,874,60,30);
+ lane('street',15,[[-25,853],[234,918],[347,911],[447,917],[529,912],[640,907],[781,931],
+  [915,920],[1050,908],[1170,912],[1360,915],[1510,919],[1742,922],[1900,911],[2140,937],[2450,1056]]);
+ lane('north',10,[[1452,917],[1440,758],[1480,568],[1453,375],[1380,193],[1430,-20]]);
+ lane('south',10,[[1452,917],[1484,1064],[1432,1190],[1410,1408],[1490,1587],[1472,1840]]);
+ lane('birch',12,[[610,597],[740,553],[900,540],[1095,557],[1266,572],[1480,568],[1662,574],[1835,630],[1900,759],[1900,911]]);
+ lane('church-road',10,[[915,920],[905,790],[934,683],[900,540]]);
+ lane('well-road',8,[[640,907],[613,850],[611,733],[610,597]],'path');
+ lane('garden',12,[[650,1350],[863,1374],[1090,1360],[1250,1385],[1410,1408],[1655,1400],[1814,1368],[1950,1290]]);
+ lane('east',9,[[1900,911],[1886,1100],[1950,1290],[2104,1389]],'path');
+ lane('mill-lane',9,[[640,907],[652,953],[642,1042],[710,1167],[650,1350],[579,1498]],'path');
+ lane('grove',8,[[1050,908],[1074,1052],[1036,1200],[1090,1360]],'path');
+ path('orchard',7,[[347,911],[410,951],[392,1038],[484,1049],[580,1055],[642,1042]]);
+ path('yard',6,[[529,912],[493,883],[520,838],[514,821]]);
+ path('chapel',6,[[900,540],[926,520],[927,472]]);
+ path('church-door',5,[[860,543],[834,521],[830,463]]);
+ path('store-door',9,[[1742,922],[1740,869]]);
+ path('kiln',6,[[610,597],[507,651],[399,679],[312,730]]);
+ path('back',6,[[1095,557],[1132,649],[1250,681],[1440,758]]);
+ path('bath-way',7,[[650,1350],[532,1314],[477,1299],[482,1229],[467,1208]]);
+ path('pond-way',6,[[1484,1064],[1599,1091],[1726,1072],[1886,1100]]);
+ path('fields',6,[[1090,1360],[1114,1478],[1214,1550],[1367,1549],[1490,1587]]);
+ path('corn',6,[[1510,919],[1557,798],[1665,748],[1812,725],[1900,759]]);
+ put('zChurch',900,445,{},'church');
+ put('zClub',1134,829,{},'club');
+ put('zMemorial',1320,846,{},'memorial');
+ put('zShop',1740,842,{},'shop');
+ put('sweepWell',536,864,{},'sweep');
+ put('logpile',289,829);put('woodshed',410,763);
+ put('zNotice',1011,852);put('zNotice',1818,870);
+ put('bench',1020,878);put('bench',1238,860);
+ put('urn',1220,860);put('urn',1838,861);
+ put('oldcar',978,875,{rods:false,color:[140,90,54]});
+ put('cart',1602,858);put('crates',1664,844);put('barrels',1664,814,{n:2});
+ put('oldcar',1851,800,{flip:true,rods:false,color:[86,112,103]});
+ put('signpost2',1510,883,{left:'КЛУБ',right:'ХОЛМ'});
+ put('signpost2',865,894,{left:'САД',right:'ЦЕНТР'});
+ put('signpost2',1403,601,{left:'ХРАМ',right:'КОРДОН'});
+ put('signpost2',1144,1323,{left:'БАНИ',right:'САДОВАЯ'});
+ put('signpost2',2187,904,{left:'ЗАЛЕСЬЕ',right:'ХОЛМ'});
+ // Fenced churchyard, avenues and the memorial garden.
+ const fence=(x,y,len,axis='x',old=false)=>put(axis==='y'?'zHedge':old?'wattle':'fence',x,y,{len,axis});
+ for(const [x,w] of [[748,60],[855,46],[950,98],[1272,97]])fence(x,x===1272?793:499,w);
+ fence(748,499,117,'y');fence(1048,499,136,'y');
+ for(const x of [815,848,910,944])put('bollard',x,501);
+ for(const x of [1264,1377]){
+  fence(x,846,53,'y');
+  put('bench',x,877);
+ }
+ for(const x of [1290,1350])put('urn',x,872);
+ // Residential lots. The path joins the actual porch, with a different
+ // gate position and return fence for each plot.
+ const homes=[
+  ['mansard',1248,488,98,61,31,'attic',-28,[-7,14,34],[84,115,124],[117,64,43],['bucket']],
+  ['schoolmaster',1642,491,87,53,30,'radio',20,[-27,-5],[142,103,71],[81,87,82],['bench']],
+  ['post',2060,846,102,64,31,'porch',27,[-27,-7,8],[124,127,99],[117,65,41],['barrel']],
+  ['smoke',552,1265,70,44,25,'sealed',-20,[0,20],[96,76,61],[76,68,58],[]],
+  ['lace',858,1284,96,60,31,'carved',0,[-32,-17,18,33],[78,112,102],[101,73,55],['kennel']],
+  ['gable',1220,1297,90,52,29,'bower',-24,[-2,20],[131,82,60],[106,104,86],['bucket','logs']],
+  ['lean',1588,1317,65,43,26,'shed',12,[-18],[97,85,69],[82,75,60],['barrel']],
+  ['red',1788,1274,92,58,31,'sealed',27,[-30,-12,6],[129,80,54],[90,85,71],['logs']],
+  ['farmer',839,1113,91,49,26,'radio',-26,[-4,19],[121,109,77],[114,66,48],['bucket']]
+ ];
+ const roadY=[571,573,928,1314,1374,1380,1402,1373,1173];
+ path('farm-road',7,[[710,1167],[839,1173],[961,1158],[1042,1167]]);
+ homes.forEach(([id,x,y,w,d,h,form,door,wins,col,roofCol,deco],i)=>{
+  const seed=158+i*39,log=[1,3,5,6,8].includes(i),broken=i===7;
+  put('house',x,y,{w,d,h,form,door,wins,col,roofCol,deco,seed,wall:log?'log':'board',
+   trim:i===4?[223,202,158]:i%2?[166,153,119]:[187,181,151],shut:i===2?null:i%2?[79,97,77]:[68,85,95],
+   shutBad:[i%3,i===6?2:0,1,i%2,0,1],fallen:i===6?-1:0,decay:.64+(seed%7)*.07,
+   roof:[3,4,6].includes(i)?'shingle':'tin',chim:i===3?'none':i%3?'pipe':'brick',chimX:door>0?-23:19,
+   collapse:broken?[-21,34]:null,porch:i!==3&&i!==6,pw:i===4?8:9},id);
+  const gate=x+door,east=x+(broken?84:71),fy=i===3?y+26:y+35+(i%3)*3;
+  path('home-'+id,4.6,[[gate+3,roadY[i]],[gate,fy],[gate,y+23]]);
+  fence(x-70,fy,gate-14-(x-70),'x',i%3!==1);
+  fence(gate+14,fy,east-gate-14,'x',i%2===1);
+  if(i!==3)fence(i%2?east:x-70,fy,70+i*5,'y');
+ });
+ // Back lanes, bathhouse yards and kitchen gardens.
+ for(const [x,y,wide] of [[450,1187,true],[470,713,false],[1726,1027,true],[1323,1500,false]])put('zBath',x,y,{wide});
+ for(const [x,y] of [[266,743],[1363,420],[964,1121],[1154,1458],[1649,1183],[1987,773]])put('zCellar',x,y);
+ for(const [x,y] of [[546,683],[1141,407],[1741,450],[2071,715],[590,1176],[922,1187],[1310,1192],[1804,1135]])put('loo',x,y);
+ for(const [x,y] of [[390,711],[1530,430],[764,1047],[940,1250],[1168,1205],[1540,1177],[1826,1190],[2011,744],[1216,1513]])put('zBeds',x,y);
+ put('scarecrow',790,1059);put('scarecrow',1171,1216);
+ put('henhouse',968,1196);put('henhouse',1702,1128);
+ put('woodshed',1248,1185);put('woodshed',1739,1151);
+ put('trough',878,1500);put('cart',946,1540);put('logpile',1805,1033);
+ put('haystack',991,1467);put('haystack',834,1545,{H:22,R:12});
+ put('barrels',511,1201,{n:2});put('crates',2155,824);put('trough',1383,1502);
+ put('logpile',1389,1483);put('henhouse',1537,486);put('cart',1114,450);
+ for(const [x,y,len] of [[416,620,60],[741,1001,90],[861,1011,74],[801,1494,49],[971,1501,85],[1176,1146,127],[1630,1117,42],[1766,973,84],[1510,392,78],[1935,855,39]])fence(x,y,len,'x',true);
+ for(const [x,y,len] of [[370,765,42],[962,1510,78],[1025,1050,74],[1780,1049,58],[1419,1511,75],[1285,1228,64]])fence(x,y,len,'y');
+ // Sagging overhead wires stop short of the square where a span has fallen.
+ const line=[[251,886],[467,874],[691,877],[863,964],[1032,973],[1246,963],[1485,970],[1715,960],[1912,954],[2111,975]];
+ line.forEach(([x,y],i)=>{
+  put('pole',x,y,{lean:i%3===0?4:-2,dead:true,lamp:i%2===0,sign:i===6,nest:i===1,strut:i===9?1:0},'wire'+i);
+  if(i&&i!==5&&i!==3)spans.push(['wire'+(i-1),'wire'+i]);
+ });
+ const tree=(x,y,t='birch',sz=1)=>objects.push({id:'tree-'+objects.length,x,y,t,sz,seed:1023+objects.length*7});
+ for(const [x,y] of [[786,461],[781,403],[1014,466],[1026,392],[770,331],[1015,302],[776,591],[830,611],[978,599],
+  [1094,438],[1092,475],[1065,513],[1297,649],[1003,779],[1410,788],[1406,848],[1260,785],[1571,826],[1605,795],
+  [1831,832],[1824,687],[1994,877],[450,813],[747,752],[279,772],[690,690],[683,666],[696,626],
+  [988,1320],[1004,1288],[1514,1362],[1489,1254],[1480,1191],[1904,1375],[1086,1124],[750,1272]])tree(x,y);
+ for(const [x,y] of [[378,976],[766,819],[1256,743],[869,752],[405,1264],[1001,1106],[1729,786],[1148,1067],[1202,1118],[1768,1485],[2129,892]])tree(x,y,'bare');
+ const groves=[[350,646],[755,707],[988,665],[1333,644],[1572,684],[1731,649],[1188,1044],[1314,1090],[2055,1052],[1687,1492],[759,1456],[535,517],[1901,688],[2023,1240],[591,1513],[1080,356],[1522,325],[1888,558],[948,1607],[933,989]];
+ const random=mulberry(799);
+ for(const [cx,cy] of groves)for(let i=0;i<11;i++){
+  const x=Math.round(cx+(random()-.5)*140),y=Math.round(cy+(random()-.5)*104);
+  if(objects.some(o=>Math.abs(o.x-x)<(o.p?63:25)&&Math.abs(o.y-y)<(o.p?62:25)))continue;
+  if(ground.some(L=>L.line&&lineDistance(L.line,x,y,false,false,null)<L.w+34))continue;
+  tree(x,y,['birch','aspen','decid','spruce'][i%4],.85+random()*.35);
+ }
+ const yards=[[1362,566,1442,625],[838,854,897,904],[1463,857,1546,903],[1098,1290,1186,1339],[509,833,595,889],[998,726,1411,917],[755,214,1052,514],[1642,763,1830,889]];
+ for(const o of objects){
+  if(o.p==='house')yards.push([o.x-o.w/2-13,o.y-o.d-14,o.x+o.w/2+32,o.y+26]);
+  if(o.p==='zBath'||o.p==='zBeds'||o.p==='zCellar')yards.push([o.x-36,o.y-49,o.x+48,o.y+14]);
+ }
+ return {id:'zales',name:'Залесье',mapAt:[99,1050],mapAnchor:[1170,912],
+  size:[2440,1830],margin:[240,220],base:'forest',spawn:{x:1170,y:912,heading:270},
+  trail:{side:['street','north','south']},ground,objects,power:{spans},
+  scatter:[{id:'weeds',in:'meadow',avoid:yards,n:3450,seed:457,clear:5,kinds:[['grass',8],['fern',2],['lowshrub',2],['branch',1],['mush',1]]},
+   {id:'thicket',in:'meadow',avoid:yards,n:510,seed:160,clear:16,kinds:[['rosehip',1],['barebush',2],['bush',2]]}],
+  forest:{clearing:'meadow',cell:22,zone:.003,reach:2400,stands:[
+   {id:'birches',share:.7,bt:'birch',keep:.56,size:1.1,kinds:[['birch',6],['aspen',3],['decid',2]],underKeep:.5,under:[['fern',3],['grass',3]]},
+   {id:'spruces',share:.3,keep:.5,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
+  ]},
+  npcs:[],poi:[
+   ['Площадь','У клуба ещё висят афиши. До храма ведёт дорога слева от площади.',1150,891,129],
+   ['Памятник','На потемневших плитах едва различимы фамилии.',1320,864,91],
+   ['Храм','В пустой звоннице остался один колокол.',900,491,145],
+   ['Сельмаг','За прилавком темно. У крыльца так и стоят два бидона.',1742,870,108],
+   ['Старая улица','За изгородью напротив колодца сохранился яблоневый сад.',532,873,92],
+   ['Старый сад','Между яблонями можно проехать к баням.',514,1045,103],
+   ['Банный проезд','На двери ещё висит сухой веник.',461,1201,93],
+   ['Садовая','Вдоль улицы за заборами тянутся огороды.',1220,1350,117],
+   ['Берёзовая','Из-за крыш виднеется старая телевизионная антенна.',1573,548,102]
+  ].map(([name,hint,x,y,r],i)=>({id:'poi-'+i,name,hint,x,y,r})),
+  exits:[{id:'east',road:'street',to:'Дубовый холм',x:2440,y:1052,km:2.2},
+   {id:'north',road:'north',to:'Кордон лесника',x:1425,y:0,km:4.2},{id:'south',road:'south',to:'Метеостанция',x:1472,y:1830,km:3}]
+ };
+})();
+
+// Concrete tiles surviving under the gravel. The same noise damages the
+// joints and the surface, leaving some rows nearly buried under grass.
+function zSquare(c,x,y){
+ const u=x-OX,v=y-OY,a=Math.floor(u/14),b=Math.floor(v/11);
+ if(v>905||v<822||u<1035||u>1384)return c;
+ const moss=vn(u*.047,v*.066,345),wear=h2(a,b,24),chip=h2(x,y,652);
+ if(wear>.94||moss>.79)return c;
+ const seam=(v%11===0||u%14===0);
+ if(seam&&chip<.64)return moss>.52?[105,103,54]:cmul(c,.68);
+ if(wear<.16&&Math.abs(u%14-v%11-Math.sin(v*1.4))<.8)return cmul(c,.62);
+ const base=cmul([141,128,107],.85+wear*.15+chip*.09);
+ return cmix(c,moss>.6?[117,113,75]:base,.65);
+}
 
 const PL = PLACES.zales;
 // (the place the ride starts in: its frame is the one these give; every place has its own, P.W.toW and P.W.toL)
@@ -8456,6 +9020,8 @@ function groundColor0(x, y) {
     const tk = clamp(1 - Math.abs(u - .48) / .16, 0, 1); if (tk > 0) { c = cmix(c, G.road[0], tk * .5); if (tk > .5 && vn(x * .09, y * .09, SEED + 591) > .76) c = G.rut }
     // grass down the middle of a forest road (none near a village, where more goes along it)
     if (L.grassy && u < .26) { const g = (1 - u / .26) * clamp((vn(x * .04, y * .04, SEED + 590) - .3) * 2.5, 0, 1) * clamp((edgeD(x, y) - 20) / 80, 0, 1); if (h2(x, y, SEED + 592) < g) c = G.grass[quant(.25 + vn(x * .2, y * .2, SEED + 593) * .55, x, y, 5, .7)] }
+    if (u < .25 && vn(x*.038,y*.05,53)>.43 && h2(x,y,26)>.23+u*2.7)
+      c=cmix(c,G.grass[1],.68);
     // the shoulders: loose and lighter, the grass coming in over the edge (no dark rim: a dirt road has no kerb)
     if (u > .74) { const e = Math.min(1, (u - .74) / .26); if (h2(x, y, SEED + 594) < e * e * (.6 + .5 * vn(x * .12, y * .12, SEED + 595))) c = G.grass[quant(.3 + vn(x * .2, y * .2, SEED + 596) * .5, x, y, 5, .7)]; else c = cmix(c, G.road[4], .25 * e) } }
   else if (mat === 'path') { if (d > -1.1) c = G.edge[h2(x, y, 12) < .5 ? 0 : 1]; else c = G.road[quant(fbm(x * .1, y * .1, SEED + 11) * .8 + .15 + (d < -L.w * .6 ? .08 : 0), x, y, 5, .7)] }
@@ -8464,7 +9030,7 @@ function groundColor0(x, y) {
     else c = GW.str[quant(clamp(.25 + (-d / L.w) * .5 + (vn(x * .2, y * .2, SEED + 34) - .5) * .4, 0, 1), x, y, 5, .6)] }
   else if (mat === 'gravel') { // packed gravel: an even grey-brown, lighter where it is loose, darker where wheels and feet press it; a few stones
     const v = .55 + (fbm(x * .05, y * .05, SEED + 9) - .5) * .3 + (vn(x * .18, y * .18, SEED + 12) - .5) * .1; c = PAL.stone[quant(clamp(v, 0, 1), x, y, 5, .35)];
-    if (vn(x * .03, y * .03, SEED + 18) > .66) c = cmix(c, G.road[3], .22); const st = h2(x, y, SEED + 10); if (st < .012) c = PAL.stone[4]; else if (st < .03) c = PAL.stone[2] }
+    if (vn(x * .03, y * .03, SEED + 18) > .66) c = cmix(c, G.road[3], .22); const st = h2(x, y, SEED + 10); if (st < .012) c = PAL.stone[4]; else if (st < .03) c = PAL.stone[2]; if (L.id === 'square') c=zSquare(c,x,y) }
   else if (mat === 'track') { // wheel tracks pressed into the gravel: darker, smoother
     c = cmix(PAL.stone[quant(.3 + vn(x * .2, y * .2, SEED + 19) * .2, x, y, 5, .5)], G.road[1], .4) }
   else if (mat === 'dirt') { // bare trodden earth before a door or a board
@@ -9264,7 +9830,7 @@ const npcBlocks = (x, y, rad) => { for (const P of NPCS) if (Math.hypot(P.x - x,
 
 // ================= camera =================
 const CAM = { x: 0, y: 0 };
-function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2, ty = R.y - Math.cos(R.psi) * lead - H * .55;
+function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2, ty = R.y - Math.cos(R.psi) * lead - H * .55 - zalesLookUp(R.x-OX,R.y-OY,H);
   if (snap) { CAM.x = tx; CAM.y = ty } else { const k = Math.min(1, dt * 2.6); CAM.x += (tx - CAM.x) * k; CAM.y += (ty - CAM.y) * k } }
 // world transform: whole screen pixels, so everything glides by single screen pixels
 const worldT = () => ctx.setTransform(1, 0, 0, 1, -Math.floor(CAM.x), -Math.floor(CAM.y));
@@ -9926,6 +10492,133 @@ function hintUpdate() { let best = null, bd = 1e9, bw = null; for (const W of PL
 const DEV = { on: false, pick: null, fps: 60 };
 function toggleDev() { DEV.on = !DEV.on; elDev.hidden = !DEV.on; bDev.innerHTML = 'Сетка: <b>' + (DEV.on ? 'вкл' : 'выкл') + '</b>'; if (!DEV.on) DEV.pick = null }
 bDev.onclick = toggleDev;
+// The survey uses the actual footprints and road polylines. It is an
+// overlay in the sandbox only, so no transitions affect the campaign.
+(()=>{
+ const dialog=document.createElement('dialog');
+ dialog.id='zSurvey';
+ dialog.setAttribute('aria-label','План Залесья');
+ dialog.innerHTML=`<style>
+ #zSurvey{padding:0;border:2px solid #6c492e;background:#271c14;color:#f8dfaf;font:14px var(--pixel);width:min(1120px,96vw);max-height:94dvh;overflow:auto;touch-action:pan-y}
+ #zSurvey::backdrop{background:#160f09bb}
+ #zSurvey header,#zSurvey footer{display:flex;align-items:center;justify-content:space-between;padding:11px 16px;gap:8px;flex-wrap:wrap}
+ #zSurvey header{font-size:19px;letter-spacing:2px}
+ #zSurvey footer{font-size:13px;color:#dcbd89}
+ #zSurvey section{display:grid;grid-template-columns:1fr 194px;align-items:center;background:#39281b}
+ #zSurvey canvas{width:100%;height:auto;max-height:72dvh;object-fit:contain;display:block;cursor:pointer;background:#271c14}
+ #zSurvey nav{display:grid;gap:6px;padding:8px}
+ #zSurvey nav button{display:flex;align-items:center;gap:9px;text-align:left;background:#2c1e14;padding:8px;border:1px solid #65472d;font-size:13px}
+ #zSurvey nav b{color:#efb570}
+ #zSurvey button:hover,#zSurvey button:focus-visible{background:#68472a}
+ #zSurvey button:disabled{opacity:.6;cursor:default}
+ @media(max-width:740px),(max-height:570px){#zSurvey section{grid-template-columns:1fr}#zSurvey nav{grid-template-columns:repeat(3,1fr);gap:3px}#zSurvey nav button{font-size:11px;padding:4px;gap:3px}#zSurvey header,#zSurvey footer{padding:6px 9px}}
+ </style>
+ <header><strong>ЗАЛЕСЬЕ</strong><button type="button" id="zClose">Закрыть · Esc</button></header>
+ <section><canvas width="1464" height="1008" aria-label="Улицы деревни и ваше положение"></canvas><nav></nav></section>
+ <footer><span id="zNote"></span><span style="color:#ffa376">Вы здесь</span></footer>`;
+ document.body.appendChild(dialog);
+ const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
+ let resume=false;
+ function draw(){
+  const ink='#533a27',paper='#e0c493',rust='#9a4829',green='#727345',rnd=mulberry(52);
+  g.setTransform(.6,0,0,.6,0,-45);
+  function circle(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}
+  function label(str,x,y,size,c=ink){
+   g.font='bold '+size+'px monospace';g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';
+   g.fillText(str,x,y);
+  }
+  g.fillStyle=paper;g.fillRect(0,75,2440,1680);
+  for(let i=0;i<19000;i++)circle(rnd()*2440,rnd()*1830,rnd()*4,'#6441180e');
+  for(let i=0;i<5300;i++){
+   const x=rnd()*2440,y=rnd()*1830;
+   if(Math.hypot((x-1220)/1088,(y-915)/784)>1+rnd()*.16)circle(x,y,10+rnd()*17,'#74723b42');
+  }
+  for(const o of PL.objects)if(o.t&&o.t!=='stump'){
+   circle(o.x,o.y,19,'#77733f65');circle(o.x-4,o.y-4,9,green);
+  }
+  g.fillStyle='#be9f70';g.fillRect(1010,820,395,102);
+  g.lineJoin='round';g.lineCap='round';
+  for(const color of ['#886243','#f6dfa7'])for(const L of PL.ground){
+   if(!L.line)continue;
+   const line=LAYER[L.id].line;
+   g.beginPath();for(const [x,y] of line)g.lineTo(x-OX,y-OY);
+   g.lineWidth=L.w*1.4+(color==='#886243'?5:0);g.strokeStyle=color;g.stroke();
+  }
+  const footprints={zClub:[164,82],zChurch:[174,60],zShop:[110,56],zMemorial:[62,28],
+   zBath:[45,36],zCellar:[34,28],loo:[15,14],sweepWell:[25,21]};
+  for(const o of PL.objects){
+   if(o.p==='fence'||o.p==='zHedge'||o.p==='wattle'){
+    g.fillStyle='#8c6f49';g.fillRect(o.x,o.y,o.axis==='y'?3:o.len,o.axis==='y'?-o.len:3);
+   }
+   const dims=o.p==='house'?[o.w,o.d]:footprints[o.p];
+   if(!dims)continue;
+   const [w,d]=dims;
+   g.fillStyle=ink;g.fillRect(o.x-w/2-2,o.y-d-2,w+4,d+4);
+   g.fillStyle=o.p==='zChurch'?'#477067':o.p==='house'?'#ad6844':rust;
+   g.fillRect(o.x-w/2,o.y-d,w,d*.5);
+  }
+  for(const [text,x,y] of [['ДК',1134,787],['Храм',885,325],['Памятник',1334,754],
+   ['Старая улица',538,974],['Садовая',1540,1483],['К холму →',2210,1100],['↑ Кордон',1425,139],
+   ['Метеостанция ↓',1430,1695],['Бани',432,1127]])label(text,x,y,32,text==='ДК'?paper:ink);
+  for(const [i,[name,x,y]] of zStops.entries()){
+   circle(x,y,43,'#f8eaca');circle(x,y,37,'#573826');label(i+1,x,y+1,42,'#ffe5ac');
+  }
+  const marker=(obj,c)=>{
+   const x=clamp(obj.x-OX,20,2420),y=clamp(obj.y-OY,95,1735);
+   g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle='#fff7dd';g.fillRect(-18,-18,36,36);
+   g.fillStyle=c;g.fillRect(-13,-13,26,26);g.restore();
+  };
+  if(BIKE)marker(BIKE,'#305d74');
+  const here=zStops.some(([,x,y])=>Math.hypot(x+OX-R.x,y+OY-R.y)<37);
+  dialog.querySelector('footer span:last-child').textContent=(here?'◯':'◆')+' Вы здесь';
+  if(here){
+   g.strokeStyle='#c13b16';g.lineWidth=8;g.beginPath();g.arc(R.x-OX,R.y-OY,51,0,TAU);g.stroke();
+  }else marker(R,'#d03212');
+  g.fillStyle=ink;g.fillRect(115,1612,250,6);
+  for(const x of [115,240,365])g.fillRect(x,1595,6,25);
+  label('25 м',240,1564,36);
+  label('С',2230,205,44);label('↑',2230,280,84);
+ }
+ function close(){
+  dialog.close();if(resume&&paused)togglePause();
+  $('zMapBtn').blur();
+ }
+ function jump(i){
+  if(R.foot||R.dm||R.mountReq||R.offReq)return;
+  const [,x,y]=zStops[i];
+  Object.assign(R,{x:x+OX,y:y+OY,v:0,steer:0,autoRev:0,forceTurn:0});
+  stepCam(0,true);
+  close();
+ }
+ function open(){
+  if(!$('loading').hidden||!$('heroPick').hidden||INTRO.on)return;
+  resume=!paused;if(resume)togglePause();
+  KEYS.clear();STICK.on=false;elStick.hidden=true;
+  const canRide=!(R.foot||R.dm||R.mountReq||R.offReq);
+  for(const btn of nav.children)btn.disabled=!canRide;
+  $('zNote').textContent=canRide?'Выберите точку на карте или в списке, чтобы переместиться.':
+    'Для перемещения сядьте на велосипед. Синий ромб показывает, где он стоит.';
+  draw();dialog.showModal();
+ }
+ for(const [i,[name]] of zStops.entries()){
+  const b=document.createElement('button');b.innerHTML='<b>0'+(i+1)+'</b>'+name;
+  b.onclick=()=>jump(i);nav.appendChild(b);
+ }
+ map.onclick=e=>{
+  const box=map.getBoundingClientRect(),s=Math.min(box.width/2440,box.height/1680);
+  const x=(e.clientX-box.left-box.width/2)/s+1220,y=(e.clientY-box.top-box.height/2)/s+915;
+  const i=zStops.findIndex(([,u,v])=>Math.hypot(u-x,v-y)<68);
+  if(i>=0)jump(i);
+ };
+ $('zMapBtn').onclick=open;$('zClose').onclick=close;
+ dialog.oncancel=e=>{e.preventDefault();close()};
+ addEventListener('keydown',e=>{
+  if(e.code==='KeyM'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)(dialog.open?close:open)();
+  }else if(dialog.open)e.stopImmediatePropagation();
+ },true);
+})();
+
 $('bHero').innerHTML = 'Герой: <b>' + HERO.name + '</b>'; $('bHero').onclick = () => heroPick(false);
 $('intro').onpointerdown = e => { if (e.target.closest('button')) return; introPress(e) }; for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('intro').addEventListener(ev, introRelease);
 $('introSkip').onclick = e => { e.stopPropagation(); introEnd() }; $('introSnd').onclick = introSndToggle;
@@ -9982,7 +10675,7 @@ function drawDev() { if (!DEV.on) { if (devCv.hidden === false) { dctx.clearRect
   const X = sx(R.x), Y = sy(R.y); ctx.strokeStyle = '#7dff9a'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, TAU); ctx.moveTo(X, Y); ctx.lineTo(X + Math.sin(R.psi) * 22, Y - Math.cos(R.psi) * 22); ctx.stroke() }
 
 // ================= sizing =================
-function resize() { const cw = innerWidth, ch = innerHeight; { const hb = document.querySelector('.hud.bottom'); if (hb) document.documentElement.style.setProperty('--hudH', hb.offsetHeight + 'px') } SC = Math.max(2, Math.round(Math.min(cw, ch * .62) / 180)); W = Math.ceil(cw / SC) + 1; H = Math.ceil(ch / SC) + 1;
+function resize() { const cw = innerWidth, ch = innerHeight; { const hb = document.querySelector('.hud.bottom'); if (hb) document.documentElement.style.setProperty('--hudH', hb.offsetHeight + 'px') } SC = Math.max(2, Math.floor(ch / 355)); W = Math.ceil(cw / SC) + 1; H = Math.ceil(ch / SC) + 1;
   cvs.width = W; cvs.height = H; cvs.style.width = W * SC + 'px'; cvs.style.height = H * SC + 'px'; ctx.imageSmoothingEnabled = false; devCv.width = W * SC; devCv.height = H * SC; fxSize(W * SC, H * SC); drops = []; buildFog(); stepCam(0, true) }
 addEventListener('resize', resize);
 
