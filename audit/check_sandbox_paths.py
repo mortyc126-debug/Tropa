@@ -1,4 +1,4 @@
-"""Regression checks for the hill, village, weather station, oxbow, ranger outpost and approach trails."""
+"""Regression checks for the hill, village, weather station, oxbow, ranger outpost, lookout and approach trails."""
 from pathlib import Path
 import shutil
 import sys
@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция",
-          "oxbow": "Стоянка у старицы", "ranger": "Кордон лесника"}
+          "oxbow": "Стоянка у старицы", "ranger": "Кордон лесника", "lookout": "Пожарная вышка"}
 URL = "http://localhost/index.html"
 
 CHECK = """scene => {
@@ -44,7 +44,9 @@ CHECK = """scene => {
                oxRail:2,oxPost:4,oxBasket:1,oxRod:1,oxMarker:2,oxCreel:2,oxDry:1}
             : scene === 'ranger'
             ? {frHouse:1,frRails:10,frKennel:1,frMail:1,frSaw:1,frPails:2,frRack:1,frSalt:1,frBed:6,barrier:1,
-               frTools:1,frTea:1}
+               frTools:1,frTea:1,fireboard:1}
+            : scene === 'lookout'
+            ? {mtTower:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
@@ -56,7 +58,23 @@ CHECK = """scene => {
                 else if (type === 'oxDry') {
                     for (const dx of [-21,21]) solid(o.id, dx, 0);
                 } else if (type === 'oxRail') solid(o.id, 100, 0);
-                else if (type === 'frRails') solid(o.id, 36, 0);
+                else if (type === 'fireboard') {
+                    solid(o.id, 0, 0);
+                    solid(o.id, 32, -4);
+                    // The five-letter stencil must be inset in the red front panel.
+                    const {s, ax, ay} = o.sp;
+                    const pixels = [];
+                    for (let y=0;y<s.h;y++) for (let x=ax+11;x<s.w;x++) {
+                        const [r,g,b,a] = s.get(x,y);
+                        if (a && r>200 && g>180 && b>150) pixels.push([x-ax,y-ay]);
+                    }
+                    const xs=pixels.map(([x])=>x), ys=pixels.map(([,y])=>y);
+                    if (Math.min(...xs)!==14 || Math.max(...xs)!==32 ||
+                        Math.min(...ys)!==-6 || Math.max(...ys)!==-2) throw Error('Sand stencil');
+                } else if (type === 'mtTower') {
+                    for (const x of [-39,39]) solid(o.id,x,0);
+                    solid(o.id,-18,3);
+                } else if (type === 'frRails') solid(o.id, 36, 0);
                 else if (type === 'frHouse') {
                     solid(o.id, 0, -32);
                     solid(o.id, 30, 21);
@@ -68,7 +86,7 @@ CHECK = """scene => {
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
         fixtures.forEach(o => __SB.stage1(o));
         const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-') ||
-            (['oxbow','ranger'].includes(scene) && /^(birch|aspen|rowan|spruce)-/.test(o.id)));
+            (['oxbow','ranger','lookout'].includes(scene) && /^(birch|aspen|rowan|spruce|pine)-/.test(o.id)));
         const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence', 'wxFence'].includes(o.p);
         for (const a of fixtures) {
             if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
@@ -107,6 +125,22 @@ CHECK = """scene => {
             for (let a = 0; a < 2*Math.PI; a += Math.PI/8) {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
+        }
+    }
+    if (scene === 'lookout') {
+        const {OX,OY,terrH,escarpment} = __SB;
+        const path = LAYER.switchback.line;
+        if (terrH(...path[0])!==315 || terrH(...path[path.length-1])!==0) throw Error('Wrong ascent');
+        for (let i=0;i<4;i++) {
+            for(let x=850;x<1250;x+=13){
+                const {top,base} = escarpment(i,x);
+                const y = OY+(top+base)/2;
+                if (blocked(OX+x,y,2.4)?.id!=='cliff' || !bikeBlocked(OX+x,y,0))
+                    throw Error('Open ledge '+[i,x]);
+            }
+        }
+        for(const [x,y] of path) {
+            if (blocked(x,y,2.4)) throw Error('Footpath '+[x,y]);
         }
     }
     if (scene === 'ranger') {
@@ -260,12 +294,14 @@ def check(browser, scene):
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
-        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr'}[scene]
+        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr', 'lookout': 'mt'}[scene]
         extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
         if scene == 'oxbow':
             extra = "FIRES,bWater,"
         if scene == 'ranger':
             extra = "NPCS,SMOKERS,LIGHTS,stepNpcs,stepDogs,"
+        if scene == 'lookout':
+            extra = "terrH,escarpment,"
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
                             f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
@@ -278,6 +314,14 @@ def check(browser, scene):
     page.wait_for_function('window.sceneError || document.getElementById("loading").hidden', timeout=120000)
     assert not errors, errors
     page.evaluate(CHECK, scene)
+    if scene == 'lookout':
+        page.keyboard.press('v')
+        page.wait_for_selector('#mtSky[open]')
+        bearing = page.locator('#mtSky span').text_content()
+        page.click('#mtR')
+        page.wait_for_function("old => document.querySelector('#mtSky span').textContent !== old", arg=bearing)
+        page.keyboard.press('Escape')
+        page.wait_for_selector('#mtSky', state='hidden')
     if scene != 'hill':
         page.keyboard.press('m')
         page.locator(f'#{prefix}Survey nav button').nth(1).click()
