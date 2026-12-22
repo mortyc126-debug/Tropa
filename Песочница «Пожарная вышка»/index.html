@@ -75,7 +75,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   <button id="bTime" type="button">Время: <b>цикл</b></button>
   <button id="bWind" type="button">Ветер: <b>авто</b></button>
   <button id="bHero" type="button">Герой: <b>Рома</b></button>
-  <button id="mtView" type="button" hidden>С вышки <b>V</b></button><button id="mtMapBtn" type="button">Карта <b>M</b></button><button id="bDev" type="button">Сетка: <b>выкл</b></button>
+  <button id="mtMapBtn" type="button">Карта <b>M</b></button><button id="bDev" type="button">Сетка: <b>выкл</b></button>
   <button id="bBack" type="button" title="держать, чтобы откатить велосипед назад (клавиша X)" hidden>◀ Назад</button>
 </div>
 <button id="bAct" type="button" hidden></button>
@@ -8227,90 +8227,259 @@ function towerShadow(o,v){
  function finish(m,solids,extra={}){
   return {...t3sprite(()=>m,[0])[0],shadowModel:m,solids:solids.map(t3w),...extra};
  }
- PF.mtTower=()=>{
-  const m=T3(),rnd=mulberry(568);
-  const post=(s,d,z)=>[s*(39-z*.119),21+d*(21-z*.036),z];
-  const beam=(a,b,w,c)=>rod(m,a,b,w,w,c,{seg:6});
-  const footings=[];
-  for(const s of [-1,1])for(const d of [-1,1]){
-   const [x,n]=post(s,d,0);
-   box(m,x-5,n-5,0,x+5,n+5,5,tin);
-   footings.push([x-5,-n-5,x+5,-n+5]);
-   beam([x,n,5],post(s,d,143),2.65,pine);
-   for(const z of [6,10,38,72,106,138]){
-    const [u,v]=post(s,d,z);
-    box(m,u-3,v-3,z,u+3,v+3,z+1.6,iron);
-    line(m,[u-1,v-3,z+1],[u,v-3,z+1],white);
-   }
+ // The fire watch is built as one open structure. Depth, night lighting
+ // and cast shadows use the same beams and landings as the daytime sprite.
+ const ochre=[194,128,56],teal=[49,87,83],coal=[43,39,37],amber=[247,179,73];
+ const beam=(m,a,b,w,c)=>rod(m,a,b,w,w,c,{seg:6});
+ function lamp(m,lights,x,n,z,r){
+  box(m,x-2,n-2,z,x+2,n+2,z+5,amber,{inside:true});
+  for(const a of [z-1,z+5])t3cyl(m,x,n,3,a,a+1,iron);
+  for(const dx of [-2,2])line(m,[x+dx,n-2,z],[x+dx,n-2,z+5],dark);
+  const [u,v]=t3p([x,n,z+2]);
+  lights.push({x:u,y:v,r:12,a:.86,c:'255,198,112',k:'lamp',glare:true},
+   {x:u,y:v+10,r,sy:.75,a:.65,c:'255,161,67',k:'lamp',fall:'sq'});
+ }
+ function rail(m,x0,n0,x1,n1,z,count){
+  for(let i=0;i<=count;i++){
+   const x=x0+(x1-x0)*i/count,n=n0+(n1-n0)*i/count;
+   box(m,x-1,n-1,z,x+1,n+1,z+12,pine);
+   box(m,x-1.3,n-1.3,z+11,x+1.3,n+1.3,z+12.6,cut);
   }
-  for(let i=0;i<4;i++){
-   const z=4+i*34,h=z+34,dir=i%2?-1:1;
-   for(const s of [-1,1]){
-    for(const d of [-1,1])beam(post(s,d,z),post(s,-d,h),1.25,dark);
-    beam(post(s,1,h),post(s,-1,h),1.8,pine);
-    beam(post(-1,s,h),post(1,s,h),1.9,pine);
-    beam(post(s,1,z),post(-s,1,h),1.4,dark);
-   }
-   // Clear the front opening for the stairs. Gussets brace each landing.
-   for(const s of [-1,1]){
-    const [u,v]=post(s,-1,h);
-    beam(post(s,-1,h-15),[u-s*14,v,h],1.7,cut);
-   }
-   for(const n of [10,22]){
-    beam([-dir*17,n,z-1],[dir*17,n,h],1.6,dark);
-    beam([-dir*17,n,z+8],[dir*17,n,h+9],.85,cut);
-    for(let k=0;k<=4;k++){
-     const x=dir*(-17+k*8.5),a=z+k*8.5;
-     line(m,[x,n,a],[x,n,a+9],pine);
+  for(const h of [5,11])beam(m,[x0,n0,z+h],[x1,n1,z+h],h===5?.77:1.26,h===5?dark:cut);
+ }
+ function stairs(m){
+  // Three flights outside the frame, braced back to the four main legs.
+  for(let i=0;i<3;i++){
+   const z=4+i*42,s=i%2?-1:1;
+   const at=(u,n,h)=>[s*(u*62-31),n,z+u*42+h];
+   for(const n of [-17,-4]){
+    beam(m,at(0,n,-1),at(1,n,-1),2,dark);
+    beam(m,at(0,n,10),at(1,n,10),1.1,cut);
+    for(let k=0;k<=6;k++){
+     beam(m,at(k/6,n,0),at(k/6,n,10),.75,pine);
+     line(m,at(k/6,n,3),at(k/6,n,4),white);
     }
    }
-   for(let j=0;j<16;j++){
-    const x=dir*(-16+j*2.125);
-    box(m,x-1.6,9,z+j*2.125-1,x+1.6,23,z+j*2.125,j%3?pine:cut);
+   for(let j=0;j<21;j++){
+    const [x,n,h]=at((j+.5)/21,-17,0);
+    box(m,x-1.65,n,h-1.35,x+1.65,-4,h,j%4?pine:cut);
    }
-   for(let j=0;j<5;j++)box(m,dir*18-6,7+j*3.5,h-2,dir*18+6,10+j*3.5,h,pine);
+   if(i===2)continue;
+   const x=s*42,h=z+42;
+   for(let j=0;j<6;j++)box(m,x-11,-19+j*4,h-2,x+11,-15.3+j*4,h,cmul(pine,1.08+j*.04));
+   for(const a of [x-10,x+10])beam(m,[a,-18,h-2],[s*34,1,h-22],1.6,dark);
+   rail(m,x-10,-18,x+10,-18,h,2);
+   rail(m,s*52,-18,s*52,3,h,2);
+   box(m,x-11,-20,h-3,x+11,-18,h-1,red);
   }
-  // Wraparound observation gallery and handrails.
-  for(let j=0;j<19;j++)box(m,-34,-10+j*3.3,140,34,-7+j*3.3,143,cmul(pine,1+rnd()*.4));
-  for(const n of [-10,52])for(let x=-33;x<=33;x+=11)box(m,x-1,n-1,143,x+1,n+1,155,pine);
-  for(const x of [-33,33])for(let n=0;n<50;n+=10)box(m,x-1,n-1,143,x+1,n+1,155,pine);
-  for(const z of [148,154])for(const s of [-1,1]){
-   box(m,-34,20+s*31,z,34,22+s*31,z+1.3,cut);
-   box(m,s*33-1,-10,z,s*33+1,52,z+1.3,cut);
+ }
+ function cabin(m,lights){
+  // Projecting wraparound deck, with an open bay for the last stair.
+  for(let i=0;i<21;i++){
+   const n=-21+4*i;
+   box(m,-58,n,127,i<5?30:58,n+3.8,130,cmul(pine,1.14+.24*h2(i,1,55)));
+   if(i<5)box(m,44,n,127,58,n+3.8,130,cut);
   }
-  box(m,-23,4,143,23,39,173,pine,{tex:plankX(pine,3)});
-  box(m,-24,3,155,24,40,170,blue);
-  for(let i=-23;i<=23;i+=8){
-   box(m,i-1,2,154,i+1,4,171,white);
-   line(m,[i+1,2,164],[i+6,2,167],tin);
-   line(m,[i+1,2,161],[i+4,2,163],tin);
+  for(const n of [-21,61])box(m,-59,n,124,59,n+2,130,dark);
+  for(const x of [-57,57]){
+   box(m,x-1,-21,124,x+1,63,130,pine);
+   rail(m,x,-20,x,62,130,7);
+   for(const n of [2,43])beam(m,[Math.sign(x)*31,n,101],[x,n,126],2.35,pine);
+   beam(m,[Math.sign(x)*32,1,102],[Math.sign(x)*46,-20,125],2,cut);
   }
-  for(let n=4;n<=38;n+=7)box(m,23,n,154,25,n+1,171,white);
-  for(const z of [154,168])box(m,-25,2,z,25,40,z+1.5,cut);
-  // Hipped standing-seam roof, lightning conductor and signal mast.
-  const corners=[[-29,-2,173],[29,-2,173],[29,44,173],[-29,44,173]];
+  rail(m,-57,-20,57,-20,130,10);
+  rail(m,-57,62,57,62,130,9);
+  rail(m,44,-18,44,0,130,2);
+  // Tongue-and-groove cladding, a deep sill and banks of reflective glazing.
+  box(m,-41,-2,130,41,44,172,ochre,{tex:plankX(ochre,3)});
+  box(m,-42,-3,142,42,45,165,teal);
+  for(const z of [132,141,164,170])box(m,-42,-3.6,z,42,45,z+1.8,z===141?white:dark);
+  const glass=(x,n,z,c,lit)=>{
+   const u=x+n*1.8;
+   if(lit){
+    const glow=vn(u*.055,z*.11,4);
+    if(z<149&&Math.sin(u*.32)>.35)return [102,67,48];
+    if(u< -24||u>48)return cmix([108,76,58],[215,132,62],glow);
+    return cmix([210,113,51],[255,227,144],glow);
+   }
+   const band=(u-z*.76+320)%31;
+   const sky=cmix([38,68,76],[115,162,165],smst((z-146)/20));
+   if(z<149+vn(u*.25,1,31)*5)return [44,68,66];
+   return band<2||band>26?cmix(sky,white,.28):sky;
+  };
+  for(let x=-38;x<38;x+=13){
+   box(m,x,-3.8,144,x+11,-3,163,blue,{tex:glass,flat:true});
+   box(m,x-1.9,-4,143,x,-3,165,white);
+   line(m,[x,-4.2,158],[x+11,-4.2,158],dark);
+  }
+  for(let n=0;n<41;n+=10){
+   box(m,42,n,144,42.6,n+8.6,163,blue,{tex:glass,flat:true});
+   box(m,42.6,n,143,43.5,n+1,165,white);
+  }
+  // Recessed door at the stair end, with a glazed upper panel.
+  box(m,24,-4.6,130,39,-4,161,white);
+  box(m,25,-5,130,38,-4.6,160,teal);
+  box(m,27,-5.3,146,36,-5,158,blue,{tex:glass,flat:true});
+  for(const z of [133,141,152])line(m,[26,-5.5,z],[37,-5.5,z],iron);
+  box(m,35,-6,140,37,-5,142,amber);
+  box(m,23,-8,130,40,-4,131.5,cut);
+  // Folded storm shutters and the gallery equipment.
+  for(const x of [-42,41])box(m,x-1,-4,131,x+1,0,172,white);
+  for(let x=-38;x<38;x+=13){
+   face(m,[[x,-4,166],[x+12,-4,166],[x+12,-11,169],[x,-11,169]],teal,[0,0,140],{both:true});
+   line(m,[x,-3,161],[x,-11,169],iron);
+  }
+  for(const x of [-32,-12,8,28])lights.push({x,y:-150,r:22,sy:.86,a:.54,k:'lamp',c:'255,182,89'});
+  lamp(m,lights,39,-6,151,35);
+  // A spotting scope on a tripod at one end of the balcony.
+  for(const x of [-54,-49,-44])beam(m,[x,-13,130],[-49,-10,147],.8,iron);
+  rod(m,[-44,-10,146],[-61,-9,152],1.5,2.4,teal);
+  rod(m,[-60,-9,152],[-63,-9,153],2.8,2.8,coal);
+  // A woollen blanket drying over the rail.
+  for(let x=-28;x<-11;x++)box(m,x,-22,131+Math.sin(x),x+1,-19,143,x%6===0?white:x%3===0?ochre:red);
+  // Broad low hipped roof. Seams follow the pitch of each individual sheet.
+  const eaves=[[-48,-9,173],[48,-9,173],[48,51,173],[-48,51,173]];
+  const ends=[[-18,21,192],[18,21,192]];
   for(let k=0;k<4;k++){
-   const a=corners[k],b=corners[(k+1)%4],peak=[0,21,191];
-   face(m,[a,b,peak],red,[0,21,161],{tex:(x,n,z)=>cmul(red,.83+.27*vn(x*.18,n*.17,134))});
-   beam(a,b,1.4,dark);
-   for(let j=0;j<6;j++)line(m,[a[0]+(b[0]-a[0])*j/6,a[1]+(b[1]-a[1])*j/6,174],peak,j?dark:cut);
+   const a=eaves[k],b=eaves[(k+1)%4],q=ends[k===0||k===1?1:0];
+   const points=k%2?[a,b,q]:[a,b,q,ends[k/2]];
+   face(m,points,red,[0,20,145],{tex:(x,n,z)=>{
+    const u=(k%2?n:x)+60,f=u%6;
+    if(f<.85)return [92,48,35];
+    const v=.88+.23*h2(Math.floor(u/6),k,111)+.13*vn(x*.14,n*.17,168);
+    return cmul(red,v+(f<1.6?.18:0));
+   }});
+   beam(m,a,b,1.9,dark);line(m,[a[0],a[1],174],[b[0],b[1],174],cut);
+   beam(m,b,q,1.3,pine);
   }
+  beam(m,...ends,1.6,dark);
+  // Flue with a rain cap, radio aerial and a short pennant staff.
+  t3cyl(m,-29,26,2.3,178,204,iron);
+  for(const z of [189,199,204])t3cyl(m,-29,26,2.8,z,z+1,tin);
+  t3cyl(m,-29,26,4,206,208,dark);
   t3cyl(m,0,21,1,190,218,iron);
   t3cyl(m,0,21,2.1,216,220,red);
-  beam([31,6,141],[31,6,195],.86,iron);
-  for(let z=177;z<=194;z+=5)line(m,[25,6,z],[37,6,z],tin);
-  line(m,[30,6,171],[24,7,153],iron);
-  // Front steps and deck, separate from the projecting upper cabin.
-  for(let j=0;j<4;j++)box(m,-28,-8+j*4,0,-8,-4+j*4,j+1,cut);
-  box(m,-27,-1,0,-10,11,4,pine);
-  for(const x of [-27,-10]){
-   t3cyl(m,x,-7,1,0,9,dark);
-   beam([x,-7,9],[x,10,13],.9,cut);
+  beam(m,[52,8,131],[52,8,213],1,iron);
+  for(let j=0;j<5;j++)line(m,[41+j,8,190+5*j],[63-j,8,190+5*j],tin);
+  line(m,[52,8,183],[42,8,154],coal);
+  // A numbered enamel plate on the front beam.
+  box(m,-9,-22,119,10,-20,130,white);
+  box(m,-8,-22.6,120,9,-22,129,teal);
+ }
+ PF.mtTower=()=>{
+  const m=T3(),lights=[],footings=[];
+  const post=(s,d,z)=>[s*(39-z*.067),21+d*(21-z*.014),z];
+  for(const s of [-1,1])for(const d of [-1,1]){
+   const [x,n]=post(s,d,0);
+   box(m,x-5,n-5,0,x+5,n+5,6,tin);
+   footings.push([x-5,-n-5,x+5,-n+5]);
+   beam(m,[x,n,5],post(s,d,128),3,pine);
+   for(const z of [6,11,45,86,125]){
+    const [u,v]=post(s,d,z);
+    box(m,u-3.3,v-3.3,z,u+3.3,v+3.3,z+2,iron);
+    line(m,[u-1,v-3.3,z+1],[u,v-3.3,z+1],white);
+   }
   }
-  footings.push([-24,-24,24,-8],[-28,-8,-8,8]);
-  const wins=[-19,-11,-3,5,13].map(x=>({x0:x-3,x1:x+3,y0:-169,y1:-159,cx:x,cz:-164}));
-  const lights=wins.map(({cx,cz},win)=>({x:cx,y:cz,r:12,c:'255,189,102',a:.47,k:'window',win}));
-  return finish(m,footings,{lights,wins});
+  for(let i=0;i<3;i++){
+   const z=4+42*i;
+   for(const s of [-1,1]){
+    for(const d of [-1,1])beam(m,post(s,d,z),post(s,-d,z+40),1.6,dark);
+    beam(m,post(s,1,z+40),post(s,-1,z+40),2,pine);
+    beam(m,post(-1,s,z+40),post(1,s,z+40),2.3,pine);
+    beam(m,post(s,1,z),post(-s,1,z+40),1.6,dark);
+    beam(m,post(s,-1,z+40),post(-s,-1,z),1.35,pine);
+   }
+  }
+  stairs(m);cabin(m,lights);
+  // The aerial feed runs to the radio mast 120 east and 39 north.
+  const cable=u=>[57+(120+9-39*T3S-57)*u,38+11*u,124-71*u-4*23*u*(1-u)];
+  for(let j=0;j<18;j++)line(m,cable(j/18),cable((j+1)/18),coal);
+  t3cyl(m,57,38,2,122,126,white);
+  // First steps are scenery. Stop the player at the treads, not the overhanging deck.
+  for(let j=0;j<4;j++)box(m,-42,-25+j*4,0,-24,-21+j*4,j+1,cut);
+  box(m,-42,-12,0,-24,0,4,pine);
+  footings.push([-42,4,-24,25],[-30,3,7,17],[-31,-41,31,2]);
+  for(const x of [-41,-25])box(m,x-1,-18,2,x+1,-16,13,pine);
+  for(const x of [-41,-25])line(m,[x,-17,12],[-33,-17,9],iron);
+  box(m,-36,-18,7,-30,-16,11,red);
+  line(m,[-35,-18.3,9],[-31,-18.3,9],white);
+  lamp(m,lights,-39,-5,19,44);
+  const frames=t3sprite(()=>m,[0,1]);
+  t3text(frames,'07',[.5,-23,125],white);
+  return {...frames[0],night:frames[1].s,solids:footings.map(t3w),smoke:[t3p([-29,26,208])],lights,shadowModel:m};
+ };
+ // A field desk with the watchman's route on a folded survey map.
+ PF.mtDesk=()=>{
+  const m=T3(),paper=[221,204,154],moss=[118,141,87];
+  for(const x of [-19,19]){
+   for(const n of [1,13])box(m,x-1.6,n-1.5,0,x+1.6,n+1.5,10,dark);
+   box(m,x-1,0,3,x+1,14,5,pine);
+  }
+  for(let j=0;j<5;j++)box(m,-23,-2+j*4,9,23,1.8+j*4,11,cmul(cut,.81+.05*(j%3)));
+  box(m,-17,2,0,-5,12,7,pine);
+  for(const z of [1,4,6])box(m,-17,1.6,z,-5,2,z+1,cut);
+  for(let j=0;j<3;j++){
+   const x=-13+8*j;
+   box(m,x,0,11,x+8,15,11.4,j===1?white:paper,{tex:(x,n,z,c)=>vn(x*.4,n*.34,25)>.54?moss:c});
+  }
+  for(const x of [-5,3])line(m,[x,0,11.6],[x,15,11.6],[165,154,123]);
+  const route=[[-11,3],[-7,6],[-4,4],[1,11],[6,9],[9,13]];
+  for(let i=1;i<route.length;i++)line(m,[...route[i-1],12],[...route[i],12],red);
+  box(m,6,8,11.6,8,10,12.2,red);
+  // Radio receiver, speaker grille, telescopic aerial, flask and enamel mug.
+  box(m,12,9,11,21,14,18,iron);
+  for(let z=12;z<=16;z+=2)line(m,[13,8.8,z],[17,8.8,z],coal);
+  box(m,18,8.5,15,20,9,17,amber);
+  beam(m,[19,12,18],[21,12,29],.53,tin);
+  t3cyl(m,-18,11,2.4,11,20,teal);
+  t3cyl(m,-18,11,2,20,22,tin);
+  t3cyl(m,-18,4,2,11,14,white);
+  t3cyl(m,-18,4,1.5,14,14.4,dark);
+  line(m,[-20,4,13],[-21,4,12],white);
+  return finish(m,[[-22,-16,22,1]]);
+ };
+ // Split timber and fire equipment kept dry under a patched lean-to.
+ PF.mtStore=()=>{
+  const m=T3(),slate=[78,100,95];
+  for(let i=0;i<14;i++)box(m,-28+i*4,18,2,-24.3+i*4,20,37,cmul(pine,.7+.3*h2(i,4,27)));
+  for(const x of [-28,0,28]){
+   for(const n of [0,18])box(m,x-1.5,n-1,0,x+1.5,n+2,29+n*.43,dark);
+   beam(m,[x,0,28],[x,19,37],2,cut);
+  }
+  box(m,-29,-1,1,29,20,3,dark);
+  for(let j=0;j<4;j++)for(let i=0;i<5-j%2;i++){
+   const x=-24+i*5+2*(j%2),z=5+j*4.3,n=h2(i,j,53)*3;
+   beam(m,[x,n,z],[x,17,z],2.55,dark);
+   beam(m,[x,n-.5,z],[x,n+.35,z],2.06,cmul(cut,.77+.38*h2(i,j,25)));
+  }
+  for(const x of [6,13]){
+   t3cyl(m,x,4,3.2,3,15,red);t3cyl(m,x,4,3.3,9,12,white);
+   t3cyl(m,x,4,1.3,15,18,iron);
+   box(m,x-1,3,17,x+3,5,18,coal);
+   line(m,[x,4,17],[x-3,3,12],coal);
+  }
+  const rope=[198,147,67];
+  for(const r of [3,4.6,6.2])for(let i=0;i<16;i++){
+   const p=j=>[20+r*Math.cos(j*TAU/16),10,20+r*Math.sin(j*TAU/16)];
+   beam(m,p(i),p(i+1),.92,rope);
+  }
+  beam(m,[24,-3,1],[29,-2,19],1,cut);
+  box(m,25,-3,17,33,-1,21,tin);
+  box(m,25,-3.3,17,30,-3,21,red);
+  for(let i=0;i<8;i++){
+   const x=-32+i*8,c=i===2||i===6?[122,88,66]:slate;
+   face(m,[[x,-4,28],[x+8,-4,28],[x+8,23,40],[x,23,40]],c,[0,8,4]);
+   beam(m,[x,-4,28],[x,23,40],.7,tin);
+  }
+  box(m,-32,-4,26,32,-3,28,pine);
+  // A water butt and two hoops, a dipper set across the rim.
+  t3cyl(m,-39,3,8.4,0,18,teal);
+  for(const z of [2,13,18])t3cyl(m,-39,3,8.7,z,z+1,tin);
+  t3cyl(m,-39,3,7.4,19,19.1,blue);
+  line(m,[-43,6,19.3],[-40,6,19.3],tin);
+  beam(m,[-37,0,20],[-28,-2,20],.9,cut);
+  t3cyl(m,-38,0,2.4,19,21,tin);
+  return finish(m,[[-29,-20,30,2],[-47,-11,-31,5]]);
  };
  PF.mtGranite=({size,seed})=>{
   const m=T3(),r=mulberry(seed),w=size*18,h=size*(9+r()*12);
@@ -8471,11 +8640,10 @@ function towerLook(x,y,h){
 }
 function ridgeReadout(){
  const h=ridgeHeight(R.x,R.y);
- $('mtView').hidden=!nearTower();
  return h>2?' · +'+(h/10).toFixed(1).replace('.',',')+' м':'';
 }
 const mtStops=[
- ['У вышки',1040,402,'Отсюда видны залив и лес. Нажмите V, чтобы осмотреться с вышки.'],
+ ['У вышки',1040,402,'Пост № 7. На столе у рации осталась карта с отметками последнего обхода.'],
  ['Верхний поворот',1567,510,'Под обрывом видна нижняя тропа. Дальше дорога огибает скалу.'],
  ['Гребень',987,Math.round(trackY(1,987)),'В расщелинах гранита цветёт вереск. На камнях растёт лишайник.'],
  ['Каменные туры',533,725,'Туры из плоских камней отмечают путь в тумане.'],
@@ -8506,7 +8674,7 @@ PLACES.gorny=(()=>{
  }
  ground.push({id:'summit',mat:'trodden',ellipse:[1040,353,122,57],rough:.31});
  path('switchback',12,line);
- path('landing',8,[[1040,402],[1040,369]]);
+ path('landing',8,[[1040,402],[1040,382]]);
  path('top',7,[[1040,402],[916,377],[845,337],[786,278],[661,294]]);
  path('foot',11,[[1460,1262],[1587,1298],[1615,1356],[1552,1390],[1320,1408],[1080,1368],[862,1398]]);
  path('mill',10,[[862,1398],[669,1360],[480,1385],[290,1267],[205,1054],[189,823],[93,689],[-18,645]]);
@@ -8535,7 +8703,7 @@ PLACES.gorny=(()=>{
  };
  const clear=(x,y)=>!(x>873&&x<1220&&y>144&&y<457)&&!onRock(x,y,13)&&free(x,y,19)&&objects.every(o=>Math.hypot(x-o.x,y-o.y)>(o.p==='mtGranite'?56:o.p?43:32));
  for(const [x,y,t,sz] of [[1218,352,'pine',1.14],[853,286,'pine',.93],[956,226,'pine',.75],[1633,889,'pine',1.31],[469,756,'pine',1.09],[1370,1312,'birch',1.05],[787,1319,'pine',.86],[507,510,'aspen',.91]])grow(t,x,y,sz);
- for(const [x,y,size] of [[952,349,.82],[1124,331,.91],[1199,258,1.23],[871,320,.8]])put('mtGranite',x,y,{size});
+ for(const [x,y,size] of [[952,349,.82],[1124,231,.91],[1199,258,1.23],[871,320,.8]])put('mtGranite',x,y,{size});
  for(let i=0;i<880;i++){
   const x=Math.round(184+1732*rnd()),y=Math.round(134+1263*rnd());
   if(!clear(x,y)||Math.hypot((x-1050)/890,(y-760)/661)>1)continue;
@@ -8550,6 +8718,8 @@ PLACES.gorny=(()=>{
   if(onRock(x,y,1)||!free(x,y,5)||objects.some(o=>o.p&&Math.abs(o.x-x)<(o.p==='mtTower'?67:20)&&Math.abs(o.y-y)<48))continue;
   grow(rnd()<.42?'lowshrub':'grass',x,y,.7+rnd()*.42);
  }
+ put('mtDesk',1131,351);put('mtStore',916,266);
+ for(const [x,y,t,sz] of [[884,205,'birch',1.33],[928,183,'pine',1.56],[1176,191,'pine',1.41],[1240,249,'birch',1.12],[1143,199,'juniper',1.18]])grow(t,x,y,sz);
  return {id:'gorny',name:'Пожарная вышка',mapAt:[1182,1110],mapAnchor:[1040,402],
   size:[2100,1580],margin:[240,220],base:'forest',spawn:{x:1040,y:402,heading:90},
   trail:{side:['mill','quarry']},objects,ground,power:{spans:[]},npcs:[],
@@ -10304,175 +10474,9 @@ bDev.onclick = toggleDev;
  $('mtMapBtn').onclick=open;$('mtClose').onclick=close;
  dialog.oncancel=e=>{e.preventDefault();close()};
  addEventListener('keydown',e=>{
-  if($('mtSky').open)return;
   if(e.code==='KeyM'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
    e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)(dialog.open?close:open)();
   }else if(dialog.open)e.stopImmediatePropagation();
- },true);
-})();
-function nearTower(){return Math.hypot(R.x-OX-1040,R.y-OY-345)<120}
-(()=>{
- const sky=document.createElement('dialog');
- sky.id='mtSky';
- sky.setAttribute('aria-label','Панорама с пожарной вышки');
- sky.innerHTML=`<style>
- #mtSky{margin:auto;padding:0;background:#211d19;border:2px solid #8a6743;width:min(96vw,154dvh);font:14px var(--pixel);color:#f3dbb3}
- #mtSky::backdrop{background:#100f0ceb}
- #mtSky canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:grab;touch-action:none}
- #mtSky footer{display:flex;align-items:center;gap:12px;padding:8px 12px;flex-wrap:wrap}
- #mtSky span{flex:1;text-align:center;letter-spacing:1px}
- #mtSky button{font:inherit;color:inherit;background:#322618;border:1px solid #7e6043;padding:6px 12px}
- </style><canvas width="480" height="270" aria-label="Осенний лес и залив. Тяните в сторону, чтобы осмотреться."></canvas>
- <footer><button id="mtL" aria-label="Налево">←</button><span></span><button id="mtR" aria-label="Направо">→</button><button id="mtBack">Спуститься · Esc</button></footer>`;
- document.body.appendChild(sky);
- const canvas=sky.querySelector('canvas'),g=canvas.getContext('2d');
- const world=document.createElement('canvas'),p=world.getContext('2d');
- world.width=1200;world.height=270;
- let pan=360,target=360,resume=false,drag=null,raf,last;
- // Render the far view only when the gallery opens. The valley is a painted
- // interpretation of the map, independent of streamed ground chunks.
- function paint(){
-  const r=mulberry(488),night=LT.dark,over=WX.rain*.48,red=LT.warm;
-  const tone=([a,b,c])=>'rgb('+[a*(1-night*.83)+red*25-over*66,b*(1-night*.75)+red*4-over*35,c*(1-night*.56)-red*14+night*12].map(Math.round).join(',')+')';
-  function rect(x,y,w,h,c){p.fillStyle=c;p.fillRect(x|0,y|0,w|0,h|0)}
-  for(let y=0;y<129;y++)rect(0,y,1200,1,tone(cmix([100,157,187],[255,222,167],smst(y/117))));
-  if(night>.6)for(let i=0;i<320;i++)rect(r()*1200,r()*94,1,1,'#eedbb7a6');
-  const sun=night>.5?'#fff5d5':'#fff4c2';
-  for(let j=-13;j<=13;j++){
-   const w=Math.sqrt(170-j*j)|0;
-   rect(690-w,53+j,w*2,1,sun);
-  }
-  for(let i=0;i<36;i++){
-   const x=r()*1200,y=14+r()*70;
-   for(let j=0;j<20;j++){
-    const u=(r()-.5)*122,h=2+r()*13*(1-Math.abs(u)/64);
-    rect(x+u,y-h,8+r()*36,h,tone([229,211,183]));
-   }
-  }
-  for(let j=0;j<5;j++){
-   const c=tone(cmix([177,166,151],[70,100,98],j/4));
-   for(let x=0;x<1200;x++){
-    const y=68+12*j+vn(x*.008,j,137)*22+vn(x*.047,j,302)*6+Math.sin(.022*x+j*2)*4;
-    rect(x,y-r()*j,1,80,c);
-   }
-  }
-  for(let y=132;y<210;y++){
-   const base=cmix([166,187,172],[69,123,136],(y-132)/78);
-   rect(0,y,1200,1,tone(base));
-   for(let k=0;k<52;k++)rect(r()*1200,y,2+r()*14,1,tone(cmul(base,.89+r()*.21)));
-   rect(685+Math.sin(y)*9-r()*20,y,4+r()*22,1,tone([247,219,156]));
-  }
-  function tree(x,y,h,col,fir){
-   const shade=tone(cmul(col,.62)),light=tone(cmul(col,1.22)),mid=tone(col);
-   rect(x-h*.024,y-h*.74,1+h*.048,h*.74,shade);
-   if(!fir){
-    // Several staggered clusters per broadleaf crown.
-    for(let k=0;k<8;k++){
-     const a=k*2.4,rad=h*(.12+r()*.1),cx=x+Math.sin(a)*h*.18,cy=y-h*(.57+Math.cos(a)*.21);
-     for(let j=-Math.floor(rad);j<=rad;j++){
-      const w=1+Math.sqrt(rad*rad-j*j)*(.79+r()*.36);
-      rect(cx-w,cy+j,2*w,1,shade);
-      rect(cx-w,cy+j,w*1.62,1,j<0?mid:shade);
-      if(r()<.65)rect(cx-w+r()*w,cy+j,1+r()*w,1,j<0?light:mid);
-     }
-    }
-    return;
-   }
-   for(let j=0;j<h*.88;j++){
-    const w=1+j*.31*(.65+(j%5)/10)*(.77+r()*.4);
-    rect(x-w,y-h+j,2*w,1,shade);
-    rect(x-w+r()*w*.36,y-h+j,w*1.18,1,mid);
-    if(r()<.7)rect(x-w,y-h+j,1+r()*w*.44,1,light);
-   }
-  }
-  const ochre=[[183,98,40],[202,136,51],[167,59,32],[215,164,54],[114,119,51]];
-  // Two overlapping peninsulas and an island with reflections.
-  for(const [x0,span,y0] of [[-80,602,154],[857,412,158],[535,88,164]]){
-   for(let x=x0;x<x0+span;x++){
-    const d=Math.sin((x-x0)/span*Math.PI),y=y0+4*vn(x*.06,y0,99);
-    rect(x,y-11*d,1,12*d+1,tone([86,91,57]));
-    if(r()<.51)tree(x+r()*12-6,y-4*d,3+d*(8+r()*10),r()<.4?ochre[Math.abs(x%5)]:[61,91,71],r()<.8);
-    rect(x,y+1,1,r()*6*d,tone([99,130,114]));
-   }
-  }
-  // A fishing hamlet and its pier across the water.
-  for(const [x,y,w] of [[292,150,15],[352,153,13],[391,154,9],[410,154,11],[434,152,8],[938,155,14],[991,158,10]]){
-   rect(x,y-w*.5,w,w*.6,tone([158,105,66]));
-   for(let j=0;j<=w*.4;j++)rect(x-1+j,y-w*.5-j,w+3-2*j,1,tone([96,52,35]));
-   rect(x+2,y-4,2,2,night>.35?'#ffca76':tone([57,54,44]));
-  }
-  rect(396,159,27,2,tone([98,74,47]));
-  for(let i=0;i<4;i++)rect(398+i*7,158,1,7,tone([65,56,39]));
-  // Paint complete ridges first. Vary tree depth across the slope to break up rows.
-  for(let j=0;j<5;j++){
-   const height=x=>205+j*17-27*vn(x*.006,j,337)+Math.sin(x*.013+j)*7;
-   for(let x=0;x<1200;x++)rect(x,height(x),1,120,tone([62,76,45]));
-   for(let i=0;i<575;i++){
-    const x=r()*1200,y=height(x)+r()*16;
-    const fir=vn(x*.018,j,16)+r()*.47>.67;
-    const c=fir?[47,78,59]:ochre[Math.floor(vn(x*.04,j,25)*14)%5];
-    tree(x,y,10+j*3+r()*(8+j*4),cmul(c,.75+r()*.42),fir);
-   }
-  }
-  for(let i=0;i<43;i++){
-   const x=r()*1200;
-   if(Math.abs(x-599)>130)tree(x,277,49+r()*82,[32,55,47],true);
-  }
-  // Timber frame and iron fasteners on the near handrail.
-  for(const y of [0,248]){
-   rect(0,y,1200,22,tone([62,41,26]));
-   rect(0,y+1,1200,4,tone([160,103,54]));
-   for(let i=0;i<480;i++)rect(r()*1200,y+5+r()*16,3+r()*24,1,tone(r()<.5?[87,51,31]:[47,32,25]));
-  }
-  for(let x=180;x<1200;x+=277){
-   rect(x,0,14,270,tone([67,42,27]));rect(x,0,3,270,tone([124,74,40]));
-   for(let j=0;j<46;j++)rect(x+3+r()*11,r()*270,1,r()*18,tone([49,32,24]));
-   for(const y of [9,241]){
-    rect(x-2,y,18,8,tone([49,49,44]));
-    for(const k of [1,9])rect(x+k,y+2,3,3,tone([145,134,106]));
-   }
-  }
- }
- function update(now){
-  if(!sky.open)return;
-  pan+=(target-pan)*Math.min(1,(now-last)*.012);last=now;
-  const x=Math.round(pan);
-  g.drawImage(world,x,0,480,270,0,0,480,270);
-  for(let i=0;i<6;i++){
-   const u=Math.floor((now*.009+i*12)%1130)-x,v=Math.floor(84+Math.sin(now*.001+i)*2+Math.abs(i-3)*3);
-   if((u+x-180+277)%277<18)continue;
-   g.fillStyle='#372f29';g.fillRect(u,v,2,1);
-   const dy=Math.sin(now*.005+i)>0?-1:1;
-   g.fillRect(u-2,v+dy,2,1);g.fillRect(u+2,v+dy,2,1);
-  }
-  const angle=282+Math.round(x/720*104);
-  sky.querySelector('span').textContent=(angle<293?'З':angle<338?'СЗ':angle<383?'С':'СВ')+' · '+String(angle%360).padStart(3,'0')+'°';
-  raf=requestAnimationFrame(update);
- }
- function open(){
-  if(!nearTower()||sky.open||$('mtSurvey').open||!$('loading').hidden||INTRO.on||!$('heroPick').hidden)return;
-  resume=!paused;if(resume)togglePause();
-  KEYS.clear();STICK.on=false;elStick.hidden=true;
-  paint();sky.showModal();last=performance.now();update(last);
- }
- function close(){
-  cancelAnimationFrame(raf);drag=null;sky.close();
-  if(resume&&paused)togglePause();
-  $('mtView').blur();
- }
- const move=step=>{target=clamp(target+step,0,720)};
- $('mtView').onclick=open;$('mtBack').onclick=close;
- $('mtL').onclick=()=>move(-100);$('mtR').onclick=()=>move(100);
- sky.oncancel=e=>{e.preventDefault();close()};
- canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,pan]};
- canvas.onpointermove=e=>{if(drag)target=clamp(drag[1]+(drag[0]-e.clientX)*480/canvas.clientWidth,0,720)};
- canvas.onlostpointercapture=()=>{drag=null};
- addEventListener('keydown',e=>{
-  if(sky.open){
-   e.stopImmediatePropagation();
-   if(e.code==='Escape'||e.code==='KeyV'){e.preventDefault();if(!e.repeat)close()}
-   if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();move(e.code==='ArrowLeft'?-36:36)}
-  }else if(e.code==='KeyV'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat)open();
  },true);
 })();
 

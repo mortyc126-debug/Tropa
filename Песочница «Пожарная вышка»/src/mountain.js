@@ -81,11 +81,10 @@ function towerLook(x,y,h){
 }
 function ridgeReadout(){
  const h=ridgeHeight(R.x,R.y);
- $('mtView').hidden=!nearTower();
  return h>2?' · +'+(h/10).toFixed(1).replace('.',',')+' м':'';
 }
 const mtStops=[
- ['У вышки',1040,402,'Отсюда видны залив и лес. Нажмите V, чтобы осмотреться с вышки.'],
+ ['У вышки',1040,402,'Пост № 7. На столе у рации осталась карта с отметками последнего обхода.'],
  ['Верхний поворот',1567,510,'Под обрывом видна нижняя тропа. Дальше дорога огибает скалу.'],
  ['Гребень',987,Math.round(trackY(1,987)),'В расщелинах гранита цветёт вереск. На камнях растёт лишайник.'],
  ['Каменные туры',533,725,'Туры из плоских камней отмечают путь в тумане.'],
@@ -116,7 +115,7 @@ PLACES.gorny=(()=>{
  }
  ground.push({id:'summit',mat:'trodden',ellipse:[1040,353,122,57],rough:.31});
  path('switchback',12,line);
- path('landing',8,[[1040,402],[1040,369]]);
+ path('landing',8,[[1040,402],[1040,382]]);
  path('top',7,[[1040,402],[916,377],[845,337],[786,278],[661,294]]);
  path('foot',11,[[1460,1262],[1587,1298],[1615,1356],[1552,1390],[1320,1408],[1080,1368],[862,1398]]);
  path('mill',10,[[862,1398],[669,1360],[480,1385],[290,1267],[205,1054],[189,823],[93,689],[-18,645]]);
@@ -145,7 +144,7 @@ PLACES.gorny=(()=>{
  };
  const clear=(x,y)=>!(x>873&&x<1220&&y>144&&y<457)&&!onRock(x,y,13)&&free(x,y,19)&&objects.every(o=>Math.hypot(x-o.x,y-o.y)>(o.p==='mtGranite'?56:o.p?43:32));
  for(const [x,y,t,sz] of [[1218,352,'pine',1.14],[853,286,'pine',.93],[956,226,'pine',.75],[1633,889,'pine',1.31],[469,756,'pine',1.09],[1370,1312,'birch',1.05],[787,1319,'pine',.86],[507,510,'aspen',.91]])grow(t,x,y,sz);
- for(const [x,y,size] of [[952,349,.82],[1124,331,.91],[1199,258,1.23],[871,320,.8]])put('mtGranite',x,y,{size});
+ for(const [x,y,size] of [[952,349,.82],[1124,231,.91],[1199,258,1.23],[871,320,.8]])put('mtGranite',x,y,{size});
  for(let i=0;i<880;i++){
   const x=Math.round(184+1732*rnd()),y=Math.round(134+1263*rnd());
   if(!clear(x,y)||Math.hypot((x-1050)/890,(y-760)/661)>1)continue;
@@ -160,6 +159,8 @@ PLACES.gorny=(()=>{
   if(onRock(x,y,1)||!free(x,y,5)||objects.some(o=>o.p&&Math.abs(o.x-x)<(o.p==='mtTower'?67:20)&&Math.abs(o.y-y)<48))continue;
   grow(rnd()<.42?'lowshrub':'grass',x,y,.7+rnd()*.42);
  }
+ put('mtDesk',1131,351);put('mtStore',916,266);
+ for(const [x,y,t,sz] of [[884,205,'birch',1.33],[928,183,'pine',1.56],[1176,191,'pine',1.41],[1240,249,'birch',1.12],[1143,199,'juniper',1.18]])grow(t,x,y,sz);
  return {id:'gorny',name:'Пожарная вышка',mapAt:[1182,1110],mapAnchor:[1040,402],
   size:[2100,1580],margin:[240,220],base:'forest',spawn:{x:1040,y:402,heading:90},
   trail:{side:['mill','quarry']},objects,ground,power:{spans:[]},npcs:[],

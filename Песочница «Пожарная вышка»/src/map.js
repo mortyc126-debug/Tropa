@@ -125,7 +125,6 @@
  $('mtMapBtn').onclick=open;$('mtClose').onclick=close;
  dialog.oncancel=e=>{e.preventDefault();close()};
  addEventListener('keydown',e=>{
-  if($('mtSky').open)return;
   if(e.code==='KeyM'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
    e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)(dialog.open?close:open)();
   }else if(dialog.open)e.stopImmediatePropagation();

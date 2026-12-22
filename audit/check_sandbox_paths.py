@@ -46,7 +46,7 @@ CHECK = """scene => {
             ? {frHouse:1,frRails:10,frKennel:1,frMail:1,frSaw:1,frPails:2,frRack:1,frSalt:1,frBed:6,barrier:1,
                frTools:1,frTea:1,fireboard:1}
             : scene === 'lookout'
-            ? {mtTower:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
+            ? {mtTower:1,mtDesk:1,mtStore:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
@@ -73,7 +73,13 @@ CHECK = """scene => {
                         Math.min(...ys)!==-6 || Math.max(...ys)!==-2) throw Error('Sand stencil');
                 } else if (type === 'mtTower') {
                     for (const x of [-39,39]) solid(o.id,x,0);
-                    solid(o.id,-18,3);
+                    solid(o.id,-18,9);
+                    solid(o.id,-38,20);
+                } else if (type === 'mtStore') {
+                    solid(o.id,-39,-3);
+                    solid(o.id,0,-10);
+                } else if (type === 'mtDesk') {
+                    for (const x of [-17,17]) solid(o.id,x,-6);
                 } else if (type === 'frRails') solid(o.id, 36, 0);
                 else if (type === 'frHouse') {
                     solid(o.id, 0, -32);
@@ -315,13 +321,9 @@ def check(browser, scene):
     assert not errors, errors
     page.evaluate(CHECK, scene)
     if scene == 'lookout':
+        assert not page.locator('#mtView, #mtSky').count()
         page.keyboard.press('v')
-        page.wait_for_selector('#mtSky[open]')
-        bearing = page.locator('#mtSky span').text_content()
-        page.click('#mtR')
-        page.wait_for_function("old => document.querySelector('#mtSky span').textContent !== old", arg=bearing)
-        page.keyboard.press('Escape')
-        page.wait_for_selector('#mtSky', state='hidden')
+        assert not page.locator('dialog[open]').count()
     if scene != 'hill':
         page.keyboard.press('m')
         page.locator(f'#{prefix}Survey nav button').nth(1).click()
