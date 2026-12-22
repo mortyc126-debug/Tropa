@@ -1,4 +1,4 @@
-"""Regression checks for the hill, village, weather station, oxbow and approach trails."""
+"""Regression checks for the hill, village, weather station, oxbow, ranger outpost and approach trails."""
 from pathlib import Path
 import shutil
 import sys
@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция",
-          "oxbow": "Стоянка у старицы"}
+          "oxbow": "Стоянка у старицы", "ranger": "Кордон лесника"}
 URL = "http://localhost/index.html"
 
 CHECK = """scene => {
@@ -42,6 +42,9 @@ CHECK = """scene => {
             : scene === 'oxbow'
             ? {oxShelter:1,fire:1,oxSeat:5,oxChop:1,oxPack:2,oxBlind:1,oxHammock:1,
                oxRail:2,oxPost:4,oxBasket:1,oxRod:1,oxMarker:2,oxCreel:2,oxDry:1}
+            : scene === 'ranger'
+            ? {frHouse:1,frRails:10,frKennel:1,frMail:1,frSaw:1,frPails:2,frRack:1,frSalt:1,frBed:6,barrier:1,
+               frTools:1,frTea:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
                zStore:4,zGreenhouse:5,zCar:3,zStop:1};
         for (const [type, count] of Object.entries(counts)) {
@@ -53,7 +56,11 @@ CHECK = """scene => {
                 else if (type === 'oxDry') {
                     for (const dx of [-21,21]) solid(o.id, dx, 0);
                 } else if (type === 'oxRail') solid(o.id, 100, 0);
-                else if (type === 'fire') solid(o.id, 0, -5);
+                else if (type === 'frRails') solid(o.id, 36, 0);
+                else if (type === 'frHouse') {
+                    solid(o.id, 0, -32);
+                    solid(o.id, 30, 21);
+                } else if (type === 'fire') solid(o.id, 0, -5);
                 else solid(o.id, 0, scene === 'village' ? -8 : 0);
             }
         }
@@ -61,7 +68,7 @@ CHECK = """scene => {
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
         fixtures.forEach(o => __SB.stage1(o));
         const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-') ||
-            (scene === 'oxbow' && /^(birch|aspen|rowan)-/.test(o.id)));
+            (['oxbow','ranger'].includes(scene) && /^(birch|aspen|rowan|spruce)-/.test(o.id)));
         const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence', 'wxFence'].includes(o.p);
         for (const a of fixtures) {
             if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
@@ -101,6 +108,35 @@ CHECK = """scene => {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
         }
+    }
+    if (scene === 'ranger') {
+        const {NPCS, DOGS, HENS, SMOKERS, LIGHTS, stepNpcs, stepDogs, R, OX, OY} = __SB;
+        const house = OBJS.find(o => o.p === 'frHouse');
+        if (SMOKERS.length !== 1 || house.sp.wins.length !== 3 ||
+            !LIGHTS.some(s => s.o===house && s.k==='lamp')) throw Error('Cabin lighting or smoke');
+        if (DOGS.length !== 1 || HENS.length !== 5 || NPCS.length !== 1) throw Error('Inhabitants');
+        const dog = DOGS[0], ranger = NPCS[0];
+        const start = [R.x,R.y];
+        R.x = dog.hx + 38; R.y = dog.hy;
+        for (let i=0;i<180;i++) stepDogs(1/30);
+        if (!dog.bark || dog.state!=='wag') throw Error('Dog did not settle');
+        for (let a=0;a<Math.PI*2;a+=Math.PI/16) {
+            if (blocked(dog.hx+dog.r*Math.cos(a),dog.hy+dog.r*Math.sin(a),2))
+                throw Error('Dog range blocked');
+        }
+        R.x=OX+380; R.y=OY+934;
+        const visited=new Set();
+        for (let i=0;i<12000;i++) {
+            stepNpcs(1/30);
+            NPCS.pop(); // Exclude the walker himself from the collision query.
+            const hit=blocked(ranger.x,ranger.y,2);
+            NPCS.push(ranger);
+            if (hit) throw Error('Ranger route ' + [ranger.i,hit.id]);
+            visited.add(ranger.i);
+            if (visited.size===ranger.route.length && !ranger.i) break;
+        }
+        if (visited.size!==ranger.route.length || ranger.i) throw Error('Ranger did not return');
+        [R.x,R.y]=start;
     }
     if (scene === 'oxbow') {
         const {OX,OY,FIRES,bWater} = __SB;
@@ -193,6 +229,8 @@ CHECK = """scene => {
         solid('sweep', 22, 0);
         solid('pales-6', 45, 0);
     }
+    // Test permanent clearance independently of the ranger crossing the lane.
+    const walkers = scene === "ranger" ? __SB.NPCS.splice(0) : [];
     const paths = hill ? ['spiral', 'west', 'south', 'east', 'steps']
                        : __SB.PL.ground.filter(l => l.line).map(l => l.id);
     for (const key of paths) {
@@ -213,6 +251,7 @@ CHECK = """scene => {
             }
         }
     }
+    if (walkers.length) __SB.NPCS.push(...walkers);
 }"""
 
 
@@ -221,10 +260,12 @@ def check(browser, scene):
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
-        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z'}[scene]
+        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr'}[scene]
         extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
         if scene == 'oxbow':
             extra = "FIRES,bWater,"
+        if scene == 'ranger':
+            extra = "NPCS,SMOKERS,LIGHTS,stepNpcs,stepDogs,"
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
                             f"zStops:{prefix}Stops, PL, OX, OY, stage1, sceneOrder, outsidePose,")
     page = browser.new_page(viewport={"width": 1280, "height": 720})
@@ -245,6 +286,19 @@ def check(browser, scene):
             return !document.querySelector('dialog[open]') &&
                 R.x === OX + zStops[1][1] && R.y === OY + zStops[1][2];
         }""")
+        if scene == 'ranger':
+            page.keyboard.press('m')
+            page.evaluate("""() => {
+                const {NPCS,zStops,OX,OY} = __SB;
+                const [,x,y] = zStops[4];
+                Object.assign(NPCS[0],{x:x+OX,y:y+OY,wait:10});
+            }""")
+            page.locator('#frSurvey nav button').nth(4).click()
+            assert page.evaluate("""() => {
+                const {R,NPCS,bikeBlocked} = __SB;
+                const d = Math.hypot(R.x-NPCS[0].x,R.y-NPCS[0].y);
+                return d>0 && d<30 && !bikeBlocked(R.x,R.y,R.psi);
+            }""")
         if scene == 'weather':
             page.keyboard.press('m')
             page.evaluate("""() => {
