@@ -2500,7 +2500,8 @@ PF.bench = () => { const sp = t3sprite(() => { const M = T3(), W = 9, seat = [15
     return M }, [0]);
   return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-10, -5, 10, 0]].map(t3w) } };
 // ---- the fire board: a red shield with its cone bucket, axe, crowbar, shovel and hook; the sand box beside it ----
-PF.fireboard = () => { const sp = t3sprite(() => { const M = T3(), RED = [184, 44, 36];
+PF.fireboard = () => { const label = 'ПЕСОК', left = 12, right = left + pfTextW(label) + 4;
+  const sp = t3sprite(() => { const M = T3(), RED = [184, 44, 36];
     for (const x of [-9, 9]) t3box(M, x - .7, 1, 0, x + .7, 2.4, 20, [96, 70, 48]);
     t3box(M, -10, 0, 5, 10, 1, 19, RED, { tex: (x, n, z) => (z > 18.2 || z < 5.8 || Math.abs(x) > 9.2) ? [236, 232, 220] : RED });
     t3face(M, [[-8, -.3, 14], [-4, -.3, 14], [-6, -.3, 9]], [200, 50, 40], null, { both: true, zb: .4 });                 // the cone bucket
@@ -2508,9 +2509,13 @@ PF.fireboard = () => { const sp = t3sprite(() => { const M = T3(), RED = [184, 4
     t3line(M, [.5, -.3, 7], [.5, -.3, 17.5], [60, 60, 64]);                                                                 // the crowbar
     t3line(M, [3.5, -.3, 9], [3.5, -.3, 17.5], [120, 90, 58]); t3box(M, 2.4, -.6, 6.5, 4.6, -.2, 9.2, [70, 72, 74]);     // the shovel
     t3line(M, [7, -.3, 7], [7, -.3, 17.5], [120, 90, 58]); t3line(M, [7, -.3, 17.5], [8.4, -.3, 16], [60, 60, 64]);      // the hook
-    t3box(M, 12, -1, 0, 22, 6, 6, RED, { tex: (x, n, z) => (z > 5.6 ? cmul(RED, .85) : RED) }); return M }, [0]);
-  const sp2 = sp; t3text(sp2, 'ПЕСОК', [17, -1.1, 3.4], [236, 232, 220]);
-  return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-10, -3, 23, 1]].map(t3w) } };
+    // Two pixels of paint around the five-pixel stencil. Keep the lid clear of the lettering.
+    t3box(M, left, -1, 0, right, 7, 9, RED);
+    t3box(M, left - .6, -1.5, 9, right + .6, 7.5, 10, [144, 48, 36]);
+    for (const x of [left + 3, right - 4]) t3box(M, x, 6, 10, x + 2, 7, 10.6, [92, 83, 72]);
+    return M }, [0]);
+  t3text(sp, label, [(left + right) / 2, -1.1, 5], [229, 210, 178]);
+  return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-10, -3, 10, 1], [left, -7, right, 1]].map(t3w) } };
 // ---- the barrier at the gate: a post, the counterweight, the red and white boom raised for the day ----
 PF.barrier = ({ dir = -1 } = {}) => { const sp = t3sprite(() => { const M = T3(); t3box(M, -1.5, -1.5, 0, 1.5, 1.5, 11, [70, 72, 74]); t3box(M, -2.2, -2.2, 0, 2.2, 2.2, 1, [130, 128, 122]);
     t3box(M, 1.5, -1, 8, 5, 1, 12, [60, 60, 62]);
@@ -7065,7 +7070,7 @@ const PLACES = {};
     { id: 'bins', p: 'bins', x: 628, y: 532 },
     { id: 'urn-1', p: 'urn', x: 592, y: 394 }, { id: 'urn-2', p: 'urn', x: 300, y: 374 }, { id: 'urn-3', p: 'urn', x: 724, y: 314 }, { id: 'urn-4', p: 'urn', x: 560, y: 252 },
     { id: 'bench-1', p: 'bench', x: 652, y: 344 }, { id: 'bench-2', p: 'bench', x: 536, y: 296 },
-    { id: 'fireboard', p: 'fireboard', x: 827, y: 390 },
+    { id: 'fireboard', p: 'fireboard', x: 808, y: 390 },
     { id: 'stand', p: 'stand', x: 409, y: 432 },
     { id: 'sign-parking', p: 'roadsign', x: 516, y: 548 },
     // signposts where the trails leave
