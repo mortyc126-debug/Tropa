@@ -1,4 +1,4 @@
-"""Regression checks for the hill, village, weather station, oxbow, ranger outpost, lookout and approach trails."""
+"""Regression checks for the hill, village, weather station, oxbow, ranger outpost, lookout, quarry and approach trails."""
 from pathlib import Path
 import shutil
 import sys
@@ -7,7 +7,8 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = {"hill": "Дубовый холм", "village": "Брошенная деревня", "weather": "Метеостанция",
-          "oxbow": "Стоянка у старицы", "ranger": "Кордон лесника", "lookout": "Пожарная вышка"}
+          "oxbow": "Стоянка у старицы", "ranger": "Кордон лесника", "lookout": "Пожарная вышка",
+          "quarry": "Бирюзовый карьер"}
 URL = "http://localhost/index.html"
 
 CHECK = """scene => {
@@ -45,6 +46,8 @@ CHECK = """scene => {
             : scene === 'ranger'
             ? {frHouse:1,frRails:10,frKennel:1,frMail:1,frSaw:1,frPails:2,frRack:1,frSalt:1,frBed:6,barrier:1,
                frTools:1,frTea:1,fireboard:1}
+            : scene === 'quarry'
+            ? {azDigger:1,azPump:1,azIntake:1,azMarker:6,azWarning:1,azPile:6,azBelt:1,azSpoil:7,azGate:1}
             : scene === 'lookout'
             ? {mtTower:1,mtDesk:1,mtStore:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
@@ -54,6 +57,14 @@ CHECK = """scene => {
             if (group.length !== count) throw Error('Wrong count for ' + type);
             for (const o of group) {
                 if (type === 'wxPlane') solid(o.id, 0, -95);
+                else if (type === 'azDigger') {
+                    for (const x of [-21,24,91]) solid(o.id,x,-14);
+                    if (blocked(o.x+55,o.y-12,2.4)) throw Error('Blocked space under boom');
+                } else if (type === 'azBelt') {
+                    for (const x of [0,36,84,120]) solid(o.id,x,-8);
+                } else if (type === 'azPile' && o.y-__SB.OY<1050) {
+                    if (!blocked(o.x,o.y,2.4)) throw Error('Open mooring '+o.id);
+                } else if (type === 'azIntake') solid(o.id,0,-5);
                 else if (type === 'wxWing') solid(o.id, 0, -22);
                 else if (type === 'oxDry') {
                     for (const dx of [-21,21]) solid(o.id, dx, 0);
@@ -92,7 +103,7 @@ CHECK = """scene => {
         const fixtures = OBJS.filter(o => o.kind === 'prefab');
         fixtures.forEach(o => __SB.stage1(o));
         const trees = OBJS.filter(o => o.id?.startsWith('tree-') || o.id?.startsWith('apple-') ||
-            (['oxbow','ranger','lookout'].includes(scene) && /^(birch|aspen|rowan|spruce|pine)-/.test(o.id)));
+            (['oxbow','ranger','lookout','quarry'].includes(scene) && /^(birch|aspen|rowan|spruce|pine)-/.test(o.id)));
         const joint = o => ['zHedge', 'zGate', 'zRail', 'zPicket', 'wattle', 'fence', 'wxFence'].includes(o.p);
         for (const a of fixtures) {
             if (a.p === 'zCar' && (a.mw < 70 || a.solids[0].raw[2] < 30))
@@ -132,6 +143,30 @@ CHECK = """scene => {
                 if (bikeBlocked(x+__SB.OX, y+__SB.OY, a)) throw Error('Blocked stop ' + name);
             }
         }
+    }
+    if (scene === 'quarry') {
+        const {OX,OY,pitDistance,pitFaces,bWater,terrH} = __SB;
+        for (const [x,y] of [[701,799],[1026,754],[1393,770]]) {
+            if (!blocked(OX+x,OY+y,2.4) || !bikeBlocked(OX+x,OY+y,0) || !bWater(OX+x,OY+y))
+                throw Error('Open pit water '+[x,y]);
+        }
+        for(const o of OBJS.filter(o=>/^(birch|pine|rock|grass|juniper|lowshrub)-/.test(o.id))) {
+            const x=o.x-OX,y=o.y-OY;
+            if (pitDistance(x,y)<1 || pitFaces(x).some(b=>y>b.top&&y<b.base))
+                throw Error('Misplaced vegetation '+o.id);
+        }
+        for(let x=650;x<1460;x+=11) {
+            for(const {top,base} of pitFaces(x)) {
+                const y=OY+(top+base)/2;
+                if(blocked(x+OX,y,2.4)?.id!=='pit-wall'||!bikeBlocked(x+OX,y,0))
+                    throw Error('Open quarry ledge '+[x,y]);
+            }
+        }
+        if (terrH(OX+1030,OY+397)-terrH(OX+1032,OY+920)<95) throw Error('Flat quarry');
+        const walker = {x: OX+1400, y: OY+1010, v: 30};
+        for(let i=0;i<60;i++) moveFoot(walker,walker.x,walker.y-.5,2.4);
+        if(walker.y-OY<990||walker.y-OY>993||!bikeBlocked(OX+1400,OY+996,0))
+            throw Error('Jetty edge '+(walker.y-OY));
     }
     if (scene === 'lookout') {
         const {OX,OY,terrH,escarpment} = __SB;
@@ -282,6 +317,7 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
+                if (scene === 'quarry' && key === 'jetty' && py < __SB.OY+1003) continue;
                 if (scene === 'oxbow' && key === 'pier' && py < __SB.OY+924) continue;
                 const walk = ['steps', 'yard', 'chapel', 'instruments'].includes(key) ||
                     key.startsWith('home-') || key.endsWith('door');
@@ -300,12 +336,14 @@ def check(browser, scene):
     html = html.replace("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
-        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr', 'lookout': 'mt'}[scene]
+        prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr', 'lookout': 'mt', 'quarry': 'az'}[scene]
         extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
         if scene == 'oxbow':
             extra = "FIRES,bWater,"
         if scene == 'ranger':
             extra = "NPCS,SMOKERS,LIGHTS,stepNpcs,stepDogs,"
+        if scene == 'quarry':
+            extra = "pitDistance,pitFaces,bWater,terrH,"
         if scene == 'lookout':
             extra = "terrH,escarpment,"
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
