@@ -96,7 +96,8 @@
  function jump(i){
   if(R.foot||R.dm||R.mountReq||R.offReq)return;
   const [,x,y]=azStops[i];
-  Object.assign(R,{x:x+OX,y:y+OY,v:0,steer:0,autoRev:0,forceTurn:0});
+  Object.assign(R,{x:x+OX,y:y+OY,v:0,steer:0,autoRev:0,blockT:0,forceTurn:0});
+  Object.assign(SLOPE,{f:0,l:0,k:1,a:0,dx:0,dy:0});
   stepCam(0,true);hintUpdate();
   close();
  }

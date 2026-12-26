@@ -27,7 +27,7 @@ button:active{transform:translateY(2px);box-shadow:none}
 button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--hudH,58px) + 8px);text-align:center;pointer-events:none;max-width:calc(100vw - 32px)}
 #hint .val{font-size:15px}
-@media (max-width:640px){#hint{bottom:calc(var(--hudH,58px) + 62px)}}
+@media (max-width:640px){#hint{box-sizing:border-box;width:calc(100vw - 32px);bottom:calc(var(--hudH,58px) + 62px)}}
 #hint[hidden],#loading[hidden],#heroPick[hidden],#intro[hidden],#devPanel[hidden],#stick[hidden],#devCopy[hidden]{display:none}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:10}
 #loading .plate{font-size:15px;padding:10px 16px}
@@ -8323,6 +8323,35 @@ function pitShadow(o,v){
   }
   return finish(m,[[-1,-3,width+1,0]]);
  };
+ // Salvaged sheet-metal arrows at both entrances to the haul road.
+ PF.azArrow=({dir})=>{
+  const m=T3(),ink=[54,66,61];
+  box(m,-1,-1,0,1,1,26,iron);
+  box(m,-3,-3,0,3,3,4,tin,worn(tin,.23));
+  box(m,-14,-2,13,14,0,24,ink);
+  for(const z of [13,24])line(m,[-14,-2,z],[14,-2,z],cream);
+  line(m,[dir*7,-2.5,15],[dir*12,-2.5,19],yellow);
+  line(m,[dir*7,-2.5,23],[dir*12,-2.5,19],yellow);
+  line(m,[dir*6,-2.5,19],[dir*12,-2.5,19],yellow);
+  for(const sign of [-1,1])line(m,[sign*13,-2,14],[sign*13,-2,23],cream);
+  return finish(m,[[-3,-3,3,3]],['ЯРУС',[-4*dir,-2,18.5],cream]);
+ };
+ // A corroded drum on the shore above the old slipway.
+ PF.azWinch=()=>{
+  const m=T3();
+  for(const x of [-14,11]){
+   box(m,x-3,-4,0,x+3,12,4,tin,worn(tin,.22));
+   plate(m,[[x-3,4],[x+3,4],[x+1,17],[x-1,17]],0,6,rust,worn(teal));
+   beam(m,[x-1,3,12],[x+1,3,12],7,iron);
+  }
+  for(let i=0;i<20;i++)beam(m,[-11+i,3,12],[-10+i,3,12],4.6,i%2?wood:iron);
+  beam(m,[-17,3,12],[17,3,12],1.7,tin);
+  beam(m,[16,3,12],[16,-1,18],1.2,iron);
+  beam(m,[16,-1,18],[21,-1,18],1.6,rust);
+  for(const x of [-9,7])box(m,x-1,0,0,x+1,6,2,wood);
+  box(m,-17,-1,2,14,4,4,wood);
+  return finish(m,[[-17,-11,15,4]]);
+ };
  PF.azDigger=()=>{
   const m=T3(),paint=worn(yellow,.49);
   // Double crawler with individual shoes, drive sprockets and return rollers.
@@ -8641,7 +8670,7 @@ const pitDistance=(()=>{
 // The haul road runs along a bench between two cuts. Both rock faces
 // narrow to zero at the end ramps, where all three roads meet.
 const pitRim=[[611,570],[747,464],[932,317],[1142,270],[1253,320],[1365,458],[1469,555],[1545,575],[1677,546],[1830,366],[2060,263],[2270,371],[2409,612]];
-const pitBench=[[623,761],[711,697],[842,588],[996,523],[1146,489],[1227,520],[1376,687],[1500,790],[1592,807],[1678,769],[1791,632],[1904,528],[2080,477],[2208,490],[2350,652],[2464,745],[2619,921]];
+const pitBench=[[623,761],[711,697],[842,588],[996,523],[1146,489],[1227,520],[1376,687],[1500,790],[1592,807],[1678,769],[1791,632],[1904,528],[2080,477],[2208,490],[2350,652],[2410,780],[2520,891],[2619,921]];
 const pitBanks=Array.from({length:3151},(_,x)=>{
  const k=smst(Math.min(x-746,2410-x)/196);
  if(!k)return [];
@@ -8667,13 +8696,32 @@ function pitLevel(x,y){
  const w=PLACES.almaz.W;if(!w)return null;
  const X=x-w.ox,Y=y-w.oy;
  if(X<0||X>3150||Y<0||Y>2370)return null;
+ // The side tracks gain height over the whole approach. Keep the two
+ // landings level across the road and put the steep drops inside rock.
  const rim=pitEdge(pitRim,X),mid=pitEdge(pitBench,X),water=pitEdge(pitNorth,X);
- const k=smst(Math.min(X-568,2610-X)/620);
- const bench=smst((mid-27-Y)/Math.max(1,mid-rim-54));
- const shore=smst((water-26-Y)/Math.max(1,water-mid-53));
- const z=4+k*(133*bench+154*shore)+smst((Y-1560)/390)*37;
- const edge=smst(Math.min(X,3150-X,Y,2370-Y)/245);
+ const access=clamp((1320-Y)*.168,0,126);
+ const inland=smst(Math.min(X-675,2490-X)/476);
+ const rise=clamp(Math.min((X-754)/791,(2360-X)/815),0,1);
+ const upper=access+(126+161*rise-access)*smst(Math.min(X-625,2450-X)/138);
+ const lower=access+(154-access)*inland;
+ const above=smst((mid-27-Y)/Math.max(1,mid-rim-54));
+ const below=smst((water-27-Y)/Math.max(1,water-mid-54));
+ const shoulder=smst(Math.min(X-620,2530-X)/245);
+ const low=access*(1-shoulder)*smst((pitDistance(X,Y)-4)/69);
+ const z=4+low+(lower-low)*below+(upper-lower)*above+smst((Y-1650)/340)*32;
+ const edge=clamp(X/602,0,1)*smst(Math.min(3150-X,Y,2370-Y)/170);
  return edge*z+(1-edge)*(tLarge(x,y)+tMid(x,y));
+}
+function pitSlipway(c,x,y,depth){
+ const u=x-1101-(y-1586)*.31,dist=Math.abs(u),s=y-1477;
+ if(s<0||s>119||dist>24)return c;
+ const noise=vn(x*.18,y*.23,918);
+ const sleeper=Math.floor(s/10);
+ const tie=s%10<4&&sleeper!==3&&sleeper!==7&&sleeper!==10&&dist<21+noise*5;
+ const rail=Math.abs(dist-16)<1.9&&(u<0?s>9:s>27);
+ if(!tie&&!rail)return c;
+ const col=rail?[122,74,45]:[74,63,45];
+ return cmix(c,cmul(col,.74+.58*noise),(.82-.3*noise)*smst((s+4)/34)*smst((120-s)/14)*smst(1-depth/55));
 }
 function pitWater(x,y,d){
  const u=x-OX,v=y-OY,shimmer=vn(x*.046,y*.45,818),fleck=h2(x,y,85);
@@ -8683,6 +8731,7 @@ function pitWater(x,y,d){
  let c=cmix(chalk,blue,smst((depth-16)/42));
  const shade=smst(1-(v-pitEdge(pitNorth,u)+shimmer*18)/65);
  if(d>-11&&fleck>.84&&shelf>.49)c=cmix(c,[122,131,109],.6);
+ if(u>1040&&u<1140&&v>1476&&v<1598)c=pitSlipway(c,u,v,-d);
  return cmul(c,(.89+.15*shimmer+.10*shelf+.035*fleck)*(1-.45*shade));
 }
 // Fracture planes run down the rock, crossing tilted mineral veins.
@@ -8788,19 +8837,37 @@ function pitSurface(c,x,y){
   if(bank.base-bank.top>2&&Y>=bank.top-26&&Y<=bank.base+26)
    return quarryRock(X,Y,bank,floor,chip,grain,p);
  }
- // Twin imprints of the crawler shoes in the hardpan.
- const dx=X-1451,dy=Y-1326;
- if(dy>0&&dy<110){
-  const offset=Math.abs(dx+.004*dy*dy);
-  const t=smst((110-dy)/40)*smst((dy+3)/18);
-  if(Math.abs(offset-29)<8+v*5)floor=cmul(floor,1-t*(.08+(.22+grain*.08)*(Math.floor(Y+offset*.24)%6<3)));
+ // The old slipway runs between the pilings, just below the surface.
+ if(X>1040&&X<1140&&Y>1476&&Y<1598)floor=pitSlipway(floor,X,Y,0);
+ // A turning crawler leaves a pair of broken arcs behind the tracks.
+ const dx=X-1432,dy=Y-1366;
+ if(dx<0&&dx> -108&&dy<61&&dy> -102){
+  const radius=Math.hypot(dx,Math.min(0,dy)),delta=Math.abs(radius-64);
+  const trail=dy<0?Math.atan2(-dx,-dy)*64:101+dy;
+  const wear=smst((150-trail)/72)*smst((pitDistance(X,Y)-5)/20);
+  if(Math.abs(delta-17)<6+v*5){
+   const cleat=(trail+chip*1.7)%7<3.6;
+   floor=cmul(floor,1-wear*(.045+(cleat?.23:.04)*(.48+v)));
+  }
  }
  return floor;
 }
-function pitLook(x,y,h){
+let pitHudHeight=0;
+function pitLook(x,y,h,lead){
+ // On a northbound approach, the forward camera lead used to push
+ // the bicycle under the toolbar. Reserve space for the whole rider.
+ const margin=h*.19;
+ const ahead=lead*Math.cos(R.psi);
+
  const frame=(u,v)=>smst(1-Math.hypot((x-u)/238,(y-v)/194));
- return Math.min(112,h*.297)*Math.max(frame(1548,1380)*.93,frame(2100,1659)*.65,frame(2493,1281)*.34,frame(1580,1860)*1.01)
+ const focus=Math.min(112,h*.297)*Math.max(frame(1548,1380)*.93,frame(2100,1659)*.65,frame(1112,1664)*.69,frame(2493,1281)*.34,frame(1580,1860)*1.01)
   -Math.min(94,h*.258)*frame(1545,575);
+ // Keep the framing stable as hints appear. On narrow screens the action
+ // button has its own row (62 CSS pixels), plus up to three lines of text.
+ const bottom=innerWidth<=640
+  ?clamp((pitHudHeight+62+78)/SC+24,margin,h*.55)
+  :margin;
+ return clamp(focus,margin-h*.55-ahead,h*.45-bottom-ahead);
 }
 const azStops=[
  ['Экскаватор',1548,1380,'На кожухе ещё виден номер 24. В гусеницах уже растёт трава.'],
@@ -8809,7 +8876,7 @@ const azStops=[
  ['Верхний уступ',1545,575,'По светлым полосам на стенках можно проследить пласты известняка.'],
  ['Шлагбаум',611,570,'За поворотом начинается дорога к пожарной вышке.'],
  ['Берёзки',666,1184,'В трещинах щебня прижились первые берёзки.'],
- ['Затон',1112,1664,'Под прозрачной водой видна старая кромка выработки.'],
+ ['Затон',1112,1664,'Из воды торчат сваи старого спуска. На барабане ещё намотан трос.'],
  ['Отвалы',1580,1860,'За отвалами видна рама конвейера. Лента порвалась и свисает с роликов.'],
  ['Средний ярус',1500,790,'Здесь самосвалы вывозили породу. Из трещин над дорогой осыпается щебень.']
 ];
@@ -8833,18 +8900,18 @@ PLACES.almaz=(()=>{
  ground.push({id:'yard',mat:'trodden',ellipse:[1521,1334,148,63],rough:.27},
   {id:'jetty',mat:'bridge',line:[[2100,1485],[2100,1622]],w:24,bridge:{ux:0,uy:1},jetty:true,worn:true,fresh:[82,99]});
  put('azDigger',1451,1326);
- put('azWarning',1440,562);
+ put('azWarning',1434,567);
  put('azBelt',1488,1680);
- put('barrels',2573,1257,{n:3});put('crates',2778,1208);
- put('barrels',437,554,{n:2});
+ put('barrels',2573,1257,{n:3});put('crates',2801,1208);
+ put('barrels',415,554,{n:2});
  put('piling',1082,1517,{h:12,tire:true});put('piling',1125,1508,{h:7});
  put('piling',1136,1536,{h:5,tire:true});
- put('azPump',2664,1224);put('azIntake',2466,1202);
- put('azGate',492,536);put('barrier',683,576);
+ put('azPump',2687,1224);put('azIntake',2466,1202);
+ put('azGate',472,539);put('barrier',683,576);
  put('signpost2',534,593,{left:'ВЫШКА',right:'КАРЬЕР'});
  for(const y of [1490,1553,1604])for(const x of [2076,2124])put('azPile',x,y,{moored:x===2124&&y===1553,gauge:x===2124&&y===1490});
  put('coil',2151,1622);put('boat',2184,1533,{L:78,water:true,col:[122,75,47]});
- for(const x of [1406,1470,1527,1595,1650,1710])put('azMarker',x,Math.round(pitEdge(pitRim,x))+34);
+ for(const x of [1406,1470,1527,1595,1650,1710])put('azMarker',x,Math.round(pitEdge(pitRim,x))+(x>=1650?47:34));
  for(const [x,y,size] of [[1413,1743,1.14],[1644,1787,1.28],[1836,1730,.83],[1517,2019,.98],[971,182,.73],[1103,135,.52],[2283,219,.8]])put('azSpoil',x,y,{size:size*1.41});
  const lanes=ground.filter(l=>l.line);
  const clear=(x,y,r)=>!(x>1444&&x<1710&&y>1618&&y<1712)&&pitDistance(x,y)>r+2&&lanes.every(l=>segD(l.line,x,y)>l.w+r)
@@ -8863,7 +8930,10 @@ PLACES.almaz=(()=>{
   const f=rnd(),r=f<.1?28:f<.24?17:10;
   if(!clear(x,y,r)||azStops.some(([,a,b])=>Math.abs(a-x)<76&&y>b&&y<b+114))continue;
   if(f<.1)grow(rnd()<.84?'birch':'pine',x,y,.61+rnd()*.59);
-  else if(f<.24)put('azStone',x,y,{size:.52+rnd()*.82,radius:19});
+  else if(f<.24){
+   const room=Math.min(...lanes.map(l=>segD(l.line,x,y)-l.w));
+   put('azStone',x,y,{size:Math.min(.52+rnd()*.82,(room-7)/16),radius:19});
+  }
   else grow(f<.41?'rock':f<.53?'juniper':f<.75?'lowshrub':'grass',x,y,.64+rnd()*.65);
  }
  // Small equipment at the work sites. Keep the two road edges free.
@@ -8872,6 +8942,9 @@ PLACES.almaz=(()=>{
   const a=posts[i],b=posts[i+1];
   put('azWire',a.x,a.y,{dx:b.x-a.x,dy:b.y-a.y});
  }
+ put('azArrow',651,691,{dir:1});
+ put('azArrow',2550,934,{dir:-1});
+ put('azWinch',1101,1590);
  put('azTripod',1497,512);
  put('azRack',2051,1611);
  put('azFence',407,578,{width:66});
@@ -9847,7 +9920,7 @@ const npcBlocks = (x, y, rad) => { for (const P of NPCS) if (Math.hypot(P.x - x,
 
 // ================= camera =================
 const CAM = { x: 0, y: 0 };
-function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2 + Math.min(W*.18,82)*smst(1-Math.hypot((R.x-OX-2493)/310,(R.y-OY-1281)/260)), ty = R.y - Math.cos(R.psi) * lead - H * .55 - pitLook(R.x-OX,R.y-OY,H);
+function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2 + Math.min(W*.18,82)*smst(1-Math.hypot((R.x-OX-2493)/310,(R.y-OY-1281)/260)), ty = R.y - Math.cos(R.psi) * lead - H * .55 - pitLook(R.x-OX,R.y-OY,H,lead);
   if (snap) { CAM.x = tx; CAM.y = ty } else { const k = Math.min(1, dt * 2.6); CAM.x += (tx - CAM.x) * k; CAM.y += (ty - CAM.y) * k } }
 // world transform: whole screen pixels, so everything glides by single screen pixels
 const worldT = () => ctx.setTransform(1, 0, 0, 1, -Math.floor(CAM.x), -Math.floor(CAM.y));
@@ -10608,7 +10681,8 @@ bDev.onclick = toggleDev;
  function jump(i){
   if(R.foot||R.dm||R.mountReq||R.offReq)return;
   const [,x,y]=azStops[i];
-  Object.assign(R,{x:x+OX,y:y+OY,v:0,steer:0,autoRev:0,forceTurn:0});
+  Object.assign(R,{x:x+OX,y:y+OY,v:0,steer:0,autoRev:0,blockT:0,forceTurn:0});
+  Object.assign(SLOPE,{f:0,l:0,k:1,a:0,dx:0,dy:0});
   stepCam(0,true);hintUpdate();
   close();
  }
@@ -10698,7 +10772,7 @@ function drawDev() { if (!DEV.on) { if (devCv.hidden === false) { dctx.clearRect
   const X = sx(R.x), Y = sy(R.y); ctx.strokeStyle = '#7dff9a'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, TAU); ctx.moveTo(X, Y); ctx.lineTo(X + Math.sin(R.psi) * 22, Y - Math.cos(R.psi) * 22); ctx.stroke() }
 
 // ================= sizing =================
-function resize() { const cw = innerWidth, ch = innerHeight; { const hb = document.querySelector('.hud.bottom'); if (hb) document.documentElement.style.setProperty('--hudH', hb.offsetHeight + 'px') } SC = Math.max(2, Math.floor(ch / 355)); W = Math.ceil(cw / SC) + 1; H = Math.ceil(ch / SC) + 1;
+function resize() { const cw = innerWidth, ch = innerHeight; { const hb = document.querySelector('.hud.bottom'); if (hb) document.documentElement.style.setProperty('--hudH', (pitHudHeight = hb.offsetHeight) + 'px') } SC = Math.max(2, Math.floor(ch / 355)); W = Math.ceil(cw / SC) + 1; H = Math.ceil(ch / SC) + 1;
   cvs.width = W; cvs.height = H; cvs.style.width = W * SC + 'px'; cvs.style.height = H * SC + 'px'; ctx.imageSmoothingEnabled = false; devCv.width = W * SC; devCv.height = H * SC; fxSize(W * SC, H * SC); drops = []; buildFog(); stepCam(0, true) }
 addEventListener('resize', resize);
 

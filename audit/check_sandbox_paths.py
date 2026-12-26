@@ -48,7 +48,7 @@ CHECK = """scene => {
                frTools:1,frTea:1,fireboard:1}
             : scene === 'quarry'
             ? {azDigger:1,azPump:1,azIntake:1,azMarker:6,azWarning:1,azPile:6,azBelt:1,azSpoil:7,azGate:1,
-               azFence:3,azWire:3,azTripod:1,azRack:1}
+               azFence:3,azWire:3,azTripod:1,azRack:1,azArrow:2,azWinch:1}
             : scene === 'lookout'
             ? {mtTower:1,mtDesk:1,mtStore:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
@@ -166,6 +166,38 @@ CHECK = """scene => {
                     throw Error('Open quarry ledge '+[x,y]);
             }
         }
+        // A clear centre line can still be unrideable on a steep grade.
+        // Steer the real bike towards successive bends at 40 Hz.
+        const {R,ride,SLOPE,slopeStep,matAt,SURF,stepCam,CAM,viewHeight}=__SB;
+        const saved={...R},grade={...SLOPE};
+        for (const key of ['inlet','rim','terrace','west','east','heap']) {
+            const path=LAYER[key].line;
+            for (const route of [path,path.slice().reverse()]) {
+                const [[x,y],[u,v]]=route;
+                Object.assign(R,{x,y,psi:Math.atan2(u-x,y-v),v:0,steer:0,autoRev:0,forceTurn:0,blockT:0});
+                Object.assign(SLOPE,{f:0,l:0,k:1,a:0,dx:0,dy:0});
+                let goal=1,arrived=false;
+                for(let tick=0;tick<6000;tick++){
+                    const d=Math.hypot(route[goal][0]-R.x,route[goal][1]-R.y);
+                    if(goal===route.length-1 && d<6){arrived=true;break}
+                    if(goal<route.length-1 && d<20)goal++;
+                    const [tx,ty]=route[goal];
+                    slopeStep(1/40);
+                    if(Math.abs(SLOPE.f)>.30)throw Error('Steep approach '+[key,R.x,R.y,SLOPE.f]);
+                    ride(R,1/40,[tx-R.x,ty-R.y,1],false,false,(SURF[matAt(R.x,R.y)]||SURF.bor).v,SLOPE,0);
+                }
+                if (!arrived) throw Error('Stalled on '+[key,goal,R.x,R.y]);
+            }
+        }
+        for (const [,x,y] of __SB.zStops) for (const psi of [0,Math.PI]) {
+            Object.assign(R,{x:OX+x,y:OY+y,psi,v:45});
+            stepCam(0,true);
+            const screenY=(R.y-CAM.y)/viewHeight();
+            if (screenY<.18||screenY>.82) throw Error('Rider off screen '+[x,y,psi,screenY]);
+        }
+        Object.assign(R,saved);
+        Object.assign(SLOPE,grade);
+        stepCam(0,true);
         const elevations=[[1545,575],[1500,790],[1548,1380]].map(([x,y])=>terrH(OX+x,OY+y));
         if (elevations[0]-elevations[1]<125 || elevations[1]-elevations[2]<145) throw Error('Flat quarry');
         const walker = {x: OX+2100, y: OY+1505, v: 30};
@@ -322,7 +354,15 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
-                if (scene === 'quarry' && key === 'jetty' && py < __SB.OY+1498) continue;
+                if (scene === 'quarry') {
+                    if (key === 'jetty' && py < __SB.OY+1498) continue;
+                    // Piles occupy the outer edges of the jetty.
+                    const margin=LAYER[key].w*(key==='jetty'?.60:.83);
+                    for (const side of [-margin,margin]) {
+                        const obstacle=blocked(px+side*Math.cos(angle),py+side*Math.sin(angle),2.4);
+                        if(obstacle)throw Error('Narrow road '+[key,px,py,obstacle.id]);
+                    }
+                }
                 if (scene === 'oxbow' && key === 'pier' && py < __SB.OY+924) continue;
                 const walk = ['steps', 'yard', 'chapel', 'instruments'].includes(key) ||
                     key.startsWith('home-') || key.endsWith('door');
@@ -348,7 +388,7 @@ def check(browser, scene):
         if scene == 'ranger':
             extra = "NPCS,SMOKERS,LIGHTS,stepNpcs,stepDogs,"
         if scene == 'quarry':
-            extra = "pitDistance,pitFaces,bWater,terrH,"
+            extra = "pitDistance,pitFaces,bWater,terrH,ride,SLOPE,slopeStep,matAt,SURF,stepCam,CAM,viewHeight:()=>H,"
         if scene == 'lookout':
             extra = "terrH,escarpment,"
         html = html.replace("window.__SB = {", "window.__SB = {" + extra +
@@ -407,6 +447,21 @@ def check(browser, scene):
         page.click(f'#{prefix}MapBtn')
         page.keyboard.press('Escape')
         page.wait_for_selector(f'#{prefix}Survey', state='hidden')
+        if scene == 'quarry':
+            page.set_viewport_size({"width": 375, "height": 667})
+            page.wait_for_function("__SB.viewHeight() === Math.ceil(innerHeight / 2) + 1")
+            for i in range(9):
+                page.keyboard.press('m')
+                page.locator('#azSurvey nav button').nth(i).click()
+                page.evaluate("""i => {
+                    const {R, CAM, zStops, viewHeight} = __SB;
+                    const hint = document.getElementById('hint');
+                    const scale = document.getElementById('scene').clientHeight / viewHeight();
+                    const bottom = (R.y - CAM.y + 20) * scale;
+                    if (hint.hidden || document.getElementById('hintName').textContent !== zStops[i][0]
+                        || bottom > hint.getBoundingClientRect().top)
+                        throw Error('Rider obscured or wrong hint at ' + zStops[i][0]);
+                }""", i)
     assert not errors, errors
     page.close()
     print(SCENES[scene], 'OK', flush=True)

@@ -101,6 +101,35 @@
   }
   return finish(m,[[-1,-3,width+1,0]]);
  };
+ // Salvaged sheet-metal arrows at both entrances to the haul road.
+ PF.azArrow=({dir})=>{
+  const m=T3(),ink=[54,66,61];
+  box(m,-1,-1,0,1,1,26,iron);
+  box(m,-3,-3,0,3,3,4,tin,worn(tin,.23));
+  box(m,-14,-2,13,14,0,24,ink);
+  for(const z of [13,24])line(m,[-14,-2,z],[14,-2,z],cream);
+  line(m,[dir*7,-2.5,15],[dir*12,-2.5,19],yellow);
+  line(m,[dir*7,-2.5,23],[dir*12,-2.5,19],yellow);
+  line(m,[dir*6,-2.5,19],[dir*12,-2.5,19],yellow);
+  for(const sign of [-1,1])line(m,[sign*13,-2,14],[sign*13,-2,23],cream);
+  return finish(m,[[-3,-3,3,3]],['ЯРУС',[-4*dir,-2,18.5],cream]);
+ };
+ // A corroded drum on the shore above the old slipway.
+ PF.azWinch=()=>{
+  const m=T3();
+  for(const x of [-14,11]){
+   box(m,x-3,-4,0,x+3,12,4,tin,worn(tin,.22));
+   plate(m,[[x-3,4],[x+3,4],[x+1,17],[x-1,17]],0,6,rust,worn(teal));
+   beam(m,[x-1,3,12],[x+1,3,12],7,iron);
+  }
+  for(let i=0;i<20;i++)beam(m,[-11+i,3,12],[-10+i,3,12],4.6,i%2?wood:iron);
+  beam(m,[-17,3,12],[17,3,12],1.7,tin);
+  beam(m,[16,3,12],[16,-1,18],1.2,iron);
+  beam(m,[16,-1,18],[21,-1,18],1.6,rust);
+  for(const x of [-9,7])box(m,x-1,0,0,x+1,6,2,wood);
+  box(m,-17,-1,2,14,4,4,wood);
+  return finish(m,[[-17,-11,15,4]]);
+ };
  PF.azDigger=()=>{
   const m=T3(),paint=worn(yellow,.49);
   // Double crawler with individual shoes, drive sprockets and return rollers.
