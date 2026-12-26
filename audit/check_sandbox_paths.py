@@ -47,7 +47,8 @@ CHECK = """scene => {
             ? {frHouse:1,frRails:10,frKennel:1,frMail:1,frSaw:1,frPails:2,frRack:1,frSalt:1,frBed:6,barrier:1,
                frTools:1,frTea:1,fireboard:1}
             : scene === 'quarry'
-            ? {azDigger:1,azPump:1,azIntake:1,azMarker:6,azWarning:1,azPile:6,azBelt:1,azSpoil:7,azGate:1}
+            ? {azDigger:1,azPump:1,azIntake:1,azMarker:6,azWarning:1,azPile:6,azBelt:1,azSpoil:7,azGate:1,
+               azFence:3,azWire:3,azTripod:1,azRack:1}
             : scene === 'lookout'
             ? {mtTower:1,mtDesk:1,mtStore:1,mtRadio:1,mtBench:2,mtMarker:28,mtCairn:3,fireboard:1}
             : {house:12,zChurch:1,zClub:1,zShop:1,zMemorial:1,zBath:4,zCellar:6,loo:8,
@@ -58,11 +59,14 @@ CHECK = """scene => {
             for (const o of group) {
                 if (type === 'wxPlane') solid(o.id, 0, -95);
                 else if (type === 'azDigger') {
-                    for (const x of [-21,24,91]) solid(o.id,x,-14);
-                    if (blocked(o.x+55,o.y-12,2.4)) throw Error('Blocked space under boom');
+                    for (const x of [-29,36,128]) solid(o.id,x,-14);
+                    if (blocked(o.x+77,o.y-16,2.4)) throw Error('Blocked space under boom');
                 } else if (type === 'azBelt') {
-                    for (const x of [0,36,84,120]) solid(o.id,x,-8);
-                } else if (type === 'azPile' && o.y-__SB.OY<1050) {
+                    for (const x of [0,56,129,185]) solid(o.id,x,-8);
+                } else if (type === 'azWire') {
+                    const b = o.solids[2];
+                    solid(o.id,(b[0]+b[2])/2-o.x,(b[1]+b[3])/2-o.y);
+                } else if (type === 'azPile' && o.y-__SB.OY<1575) {
                     if (!blocked(o.x,o.y,2.4)) throw Error('Open mooring '+o.id);
                 } else if (type === 'azIntake') solid(o.id,0,-5);
                 else if (type === 'wxWing') solid(o.id, 0, -22);
@@ -146,7 +150,7 @@ CHECK = """scene => {
     }
     if (scene === 'quarry') {
         const {OX,OY,pitDistance,pitFaces,bWater,terrH} = __SB;
-        for (const [x,y] of [[701,799],[1026,754],[1393,770]]) {
+        for (const [x,y] of [[1052,1199],[1539,1183],[2090,1155]]) {
             if (!blocked(OX+x,OY+y,2.4) || !bikeBlocked(OX+x,OY+y,0) || !bWater(OX+x,OY+y))
                 throw Error('Open pit water '+[x,y]);
         }
@@ -155,17 +159,18 @@ CHECK = """scene => {
             if (pitDistance(x,y)<1 || pitFaces(x).some(b=>y>b.top&&y<b.base))
                 throw Error('Misplaced vegetation '+o.id);
         }
-        for(let x=650;x<1460;x+=11) {
+        for(let x=938;x<2220;x+=7) {
             for(const {top,base} of pitFaces(x)) {
                 const y=OY+(top+base)/2;
                 if(blocked(x+OX,y,2.4)?.id!=='pit-wall'||!bikeBlocked(x+OX,y,0))
                     throw Error('Open quarry ledge '+[x,y]);
             }
         }
-        if (terrH(OX+1030,OY+397)-terrH(OX+1032,OY+920)<95) throw Error('Flat quarry');
-        const walker = {x: OX+1400, y: OY+1010, v: 30};
+        const elevations=[[1545,575],[1500,790],[1548,1380]].map(([x,y])=>terrH(OX+x,OY+y));
+        if (elevations[0]-elevations[1]<125 || elevations[1]-elevations[2]<145) throw Error('Flat quarry');
+        const walker = {x: OX+2100, y: OY+1505, v: 30};
         for(let i=0;i<60;i++) moveFoot(walker,walker.x,walker.y-.5,2.4);
-        if(walker.y-OY<990||walker.y-OY>993||!bikeBlocked(OX+1400,OY+996,0))
+        if(walker.y-OY<1485||walker.y-OY>1488||!bikeBlocked(OX+2100,OY+1491,0))
             throw Error('Jetty edge '+(walker.y-OY));
     }
     if (scene === 'lookout') {
@@ -317,7 +322,7 @@ CHECK = """scene => {
             const count = Math.max(1, Math.ceil(Math.hypot(u-x, v-y)));
             for (let j = 0; j <= count; j++) {
                 const px = x + (u-x)*j/count, py = y + (v-y)*j/count;
-                if (scene === 'quarry' && key === 'jetty' && py < __SB.OY+1003) continue;
+                if (scene === 'quarry' && key === 'jetty' && py < __SB.OY+1498) continue;
                 if (scene === 'oxbow' && key === 'pier' && py < __SB.OY+924) continue;
                 const walk = ['steps', 'yard', 'chapel', 'instruments'].includes(key) ||
                     key.startsWith('home-') || key.endsWith('door');

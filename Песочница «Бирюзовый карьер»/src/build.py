@@ -44,6 +44,7 @@ rep("if (hh < p) { const lr", "if (hh < p && !pitHit(x,y,1) && hh < p*.25) { con
 rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = pitSurface(groundShade(groundColor(x, y), x, y, grid),x,y)")
 rep("function terrH(x, y, full = true) {", "function terrH(x, y, full = true) { const z=pitLevel(x,y); if(z!==null)return z;")
 rep("return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);", "return pitHit(x,y,rad) || deckBlocked(x,y,rad) || npcBlocks(x,y,rad);")
+rep("tx = R.x + Math.sin(R.psi) * lead - W / 2,", "tx = R.x + Math.sin(R.psi) * lead - W / 2 + Math.min(W*.18,82)*smst(1-Math.hypot((R.x-OX-2493)/310,(R.y-OY-1281)/260)),")
 rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - pitLook(R.x-OX,R.y-OY,H);")
 sys.path.insert(0, str(Path(HERE).parents[1] / 'engine'))
 import sandbox_motion

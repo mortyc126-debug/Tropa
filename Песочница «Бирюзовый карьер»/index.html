@@ -8226,7 +8226,17 @@ function pitShadow(o,v){
  const coal=[46,44,43],iron=[77,75,69],tin=[139,151,145],cream=[222,211,172],
   rust=[150,66,34],yellow=[220,145,48],red=[160,55,33],wood=[126,89,60],teal=[57,103,103];
  const beam=(m,a,b,r,c)=>rod(m,a,b,r,r,c,{seg:8});
- function finish(m,solids,text){
+ function finish(m,solids,text,scale=1){
+  // Resize in model space before rasterisation. Shared vertices occur on
+  // several faces, so transform each point once and keep texels at native size.
+  if(scale!==1){
+   const points=new Set(m.faces.flatMap(f=>f.pts));
+   for(const l of m.lines){points.add(l.a);points.add(l.b)}
+   for(const [p] of m.dots)points.add(p);
+   for(const p of points)for(let i=0;i<3;i++)p[i]*=scale;
+   solids=solids.map(a=>a.map(v=>v*scale));
+   if(text)text[1]=text[1].map(v=>v*scale);
+  }
   const frames=t3sprite(()=>m,[0]);
   if(text)t3text(frames,...text);
   return {...frames[0],solids:solids.map(t3w),shadowModel:m};
@@ -8237,7 +8247,7 @@ function pitShadow(o,v){
  }});
  const glazing={tex:(x,n,z)=>{
   const band=(x+80+n+z*.54)%13;
-  return band>10?[123,157,153]:cmix([33,57,58],[89,133,145],smst((z-30)/16));
+  return band>10?[123,157,153]:cmix([33,57,58],[89,133,145],smst((z-40)/22));
  }};
  function plate(m,points,n0,n1,c,opts={}){
   const ctr=[0,(n0+n1)/2,0];
@@ -8252,6 +8262,67 @@ function pitShadow(o,v){
  function disc(m,x,n,z,r,c){
   beam(m,[x,n,z],[x,n+1.5,z],r,c);
  }
+ function ring(m,x,n,z,r,life=false){
+  const pt=i=>[x+Math.cos(i*TAU/20)*r,n,z+Math.sin(i*TAU/20)*r];
+  for(let i=0;i<20;i++)beam(m,pt(i),pt(i+1),r*.3,life?(i%5<2?cream:red):coal);
+ }
+ // Low wire guards at the lip and a missing section at the warning sign.
+ PF.azWire=({dx,dy})=>{
+  const m=T3(),pt=u=>[u*(dx+dy*T3S),-dy*u,14-19*u*(1-u)];
+  for(let j=0;j<12;j++)line(m,pt(j/12),pt((j+1)/12),iron);
+  for(const u of [.04,.96]){
+   const [x,n,z]=pt(u);
+   beam(m,[x-1,n,z],[x+1,n,z],.83,rust);
+  }
+  // The posts are separate objects. The wire joins them in ground
+  // coordinates and should not be expanded to the end of the sprite.
+  const sp=finish(m,[]);
+  for(let i=0;i<12;i++){
+   const step=(dx-8.4)/dx/12,a=4.2/dx+i*step,b=a+step;
+   sp.solids.push([a*dx,Math.min(a*dy,b*dy)-1,b*dx,Math.max(a*dy,b*dy)+1]);
+  }
+  return sp;
+ };
+ PF.azTripod=()=>{
+  const m=T3();
+  for(const [x,n] of [[-8,2],[8,3],[-1,-6]]){
+   beam(m,[x,n,0],[0,0,15],1.2,yellow);
+   beam(m,[x,n,0],[x*.75,n*.75,4],1,iron);
+  }
+  t3cyl(m,0,0,3,14,16,iron);
+  box(m,-3,-2,16,3,2,21,teal);
+  beam(m,[-6,0,20],[6,0,20],2,teal);
+  beam(m,[4,0,20],[7,0,20],2.3,coal);
+  box(m,11,-3,0,22,4,7,[121,103,63]);
+  box(m,10,-4,6,23,5,8,teal);
+  for(const x of [12,20])box(m,x,-4,4,x+1,-3,8,tin);
+  return finish(m,[[-8,-4,8,6],[11,-4,22,3]]);
+ };
+ PF.azRack=()=>{
+  const m=T3();
+  for(const x of [-10,10])box(m,x-1,0,0,x+1,3,29,wood);
+  box(m,-13,-1,12,13,1,29,teal,worn(teal,.26));
+  box(m,-15,-4,29,15,4,31,iron);
+  ring(m,0,-3,19,7,true);
+  for(let i=0;i<4;i++)t3cyl(m,9,-3,4,i,i+1,i%2?wood:cream);
+  beam(m,[-16,-3,1],[-9,-3,26],.94,wood);
+  box(m,-17,-4,0,-14,-2,7,wood);
+  return finish(m,[[-13,-3,13,4]]);
+ };
+ PF.azFence=({width})=>{
+  const m=T3();
+  for(const x of [0,width/2,width]){
+   box(m,x-1,0,0,x+1,3,21,iron);
+   box(m,x-2,-1,0,x+2,4,5,tin);
+  }
+  for(const z of [4,18])beam(m,[0,1,z],[width,1,z],.9,rust);
+  for(let i=-12;i<width;i+=6)for(const d of [1,-1]){
+   const a=Math.max(i,0),b=Math.min(i+12,width);
+   const pt=x=>[x,1,11+d*(x-i-6)];
+   if(i<width*.68||d===1)line(m,pt(a),pt(b),iron);
+  }
+  return finish(m,[[-1,-3,width+1,0]]);
+ };
  PF.azDigger=()=>{
   const m=T3(),paint=worn(yellow,.49);
   // Double crawler with individual shoes, drive sprockets and return rollers.
@@ -8311,12 +8382,30 @@ function pitShadow(o,v){
   beam(m,[100,18,22],[94,18,13],2,rust);
   for(let n=6;n<32;n+=5)box(m,72,n,0,82,n+2,3,tin,worn(tin));
   line(m,[80,5,4],[101,5,5],tin);
+  // Walkway, guard rails, steps and the ventilated service hatch.
+  box(m,-36,-4,17,-4,2,18,iron);
+  for(const x of [-35,-24,-13]){
+   beam(m,[x,-3,18],[x,-3,28],.62,cream);
+   box(m,x-1,-3,18,x+1,-2,20,rust);
+  }
+  for(const z of [22,28])line(m,[-35,-3,z],[-13,-3,z],cream);
+  for(let i=0;i<5;i++)line(m,[-38,6+i*5,37],[-30,6+i*5,37],iron);
+  for(const z of [24,32])for(const x of [-28,-8])disc(m,x,-.4,z,.9,tin);
+  for(let i=0;i<6;i++)line(m,[-28+i*3,9,38.5],[-28+i*3,25,38.5],tin);
+  for(const n of [2,13]){
+   beam(m,[18,n,46],[22,n,47],.7,iron);
+   box(m,21,n-1.6,45,23,n+1.6,48,cream);
+  }
+  line(m,[10,-3,43],[15,-3,39],tin);
+  line(m,[15,-3,39],[12,-3,35],tin);
+  for(const x of [81,87,93,99])disc(m,x,4,6,1,iron);
+  for(const x of [-29,-22,-14,-6,2,10,18,26])disc(m,x,-3.3,6,.75,cream);
   // Tufts push up between links and a trail of smaller chips lies at the teeth.
   const r=mulberry(129);
-  for(const x of [-28,-19,8,22])for(let i=0;i<9;i++)
+  for(const x of [-28,-19,8,22])for(let i=0;i<6;i++)
    line(m,[x,-3,0],[x+r()*8-4,-3,2+6*r()],i%2?[97,111,55]:[156,138,69]);
   for(let j=0;j<12;j++)stone(m,r,68+r()*23,1+r()*6,0,r()*3.8+1);
-  return finish(m,[[-35,-34,33,2],[73,-31,106,-6]],['24',[7,-3,25.5],cream]);
+  return finish(m,[[-35,-34,33,2],[73,-31,106,-6]],['24',[7,-3,25.5],cream],1.39);
  };
  // Broken sorting conveyor. The belt lies slack between the last rollers.
  PF.azBelt=()=>{
@@ -8346,19 +8435,30 @@ function pitShadow(o,v){
   box(m,-16,-4,34,20,18,37,iron);box(m,-14,-2,37,18,16,37.4,coal);
   for(const x of [-12,0,12])line(m,[x,-3.6,34],[x*.45,-3.6,19],tin);
   for(const z of [21,29])line(m,[-8,-4,z],[11,-4,z],iron);
-  return finish(m,[[-13,-18,16,4],[16,-17,50,3],[69,-17,88,3],[106,-17,123,3]]);
+  // Catwalk above the drive, rusted ladder and reduction gear.
+  for(let j=0;j<=10;j++){
+   beam(m,track(j,-3,1),track(j,-3,12),.65,iron);
+   if(j===10)continue;
+   for(const z of [1,8,12])beam(m,track(j,-3,z),track(j+1,-3,z),.66,z===12?yellow:iron);
+  }
+  for(const x of [111,117])beam(m,[x,-4,1],[x,-4,52],.86,rust);
+  for(let z=3;z<52;z+=3)line(m,[111,-4,z],[117,-4,z],tin);
+  box(m,115,3,39,127,13,48,teal,worn(teal));
+  disc(m,121,-1,43,4,iron);disc(m,121,-2,43,2,rust);
+  for(let j=0;j<6;j++)line(m,[10+j,3,36],[-9+j,13,38],iron);
+  return finish(m,[[-13,-18,16,4],[16,-17,50,3],[69,-17,88,3],[106,-17,123,3]],null,1.54);
  };
  PF.azWarning=()=>{
   const m=T3();
   box(m,-1,-1,0,1,1,24,iron);
   box(m,-13,-2,13,13,0,24,red);
   box(m,-12,-2.5,14,12,-2,23,cream,worn(cream,.22));
-  return finish(m,[[-2,-2,2,2]],['ОБРЫВ',[0,-3,18.5],red]);
+  return finish(m,[[-2,-2,2,2]],['ОБРЫВ',[0,-3,18.5],red],1.14);
  };
  PF.azMarker=()=>{
   const m=T3();box(m,-2,-2,0,2,2,14,tin,worn(tin,.24));
   for(const z of [7,11])box(m,-2.2,-2.2,z,2.2,2.2,z+2,z===7?coal:cream);
-  return finish(m,[[-2,-2,2,2]]);
+  return finish(m,[[-2,-2,2,2]],null,1.17);
  };
  PF.azPile=({gauge,moored})=>{
   const m=T3();
@@ -8366,11 +8466,12 @@ function pitShadow(o,v){
   if(moored){
    line(m,[0,0,7],[6,5,3],wood);line(m,[6,5,3],[13,13,8],wood);
   }
+  if(moored)ring(m,2,-2,3,3.8);
   if(gauge){
    box(m,-1,-2,0,2,0,26,cream);
    for(let z=1;z<26;z+=2)line(m,[-1,-2.2,z],[z%4===1?1.5:0,-2.2,z],z<11?red:coal);
   }
-  return finish(m,[[-2,-2,2,2]]);
+  return finish(m,[[-2,-2,2,2]],null,1.5);
  };
  function stone(m,r,x,n,z,s){
   const ring=Array.from({length:7},(_,i)=>{
@@ -8395,9 +8496,16 @@ function pitShadow(o,v){
  };
  PF.azSpoil=({size,seed})=>{
   const m=T3(),r=mulberry(seed),s=size;
-  for(let i=0;i<69;i++){
-   const a=i*2.4,d=1-i/70,x=48*d*Math.cos(a),n=25*d*Math.sin(a);
-   stone(m,r,x*s,n*s,Math.max(0,29*(1-d)-8)*s,(6+r()*10)*s);
+  // Angular spoil over a flattened core with finer debris down the flanks.
+  const taper=.64+r()*.45,peak=r()*23-12;
+  for(let i=0;i<104;i++){
+   const a=i*2.4,d=1-i/104,x=48*d*Math.cos(a)+peak*(1-d),n=25*d*Math.sin(a);
+   stone(m,r,x*s,n*s,Math.max(0,40*taper*(1-d)-7)*s,(5+r()*8)*s);
+  }
+  for(let i=0;i<175;i++){
+   const a=i*2.4,d=r()**.65;
+   const x=54*d*Math.cos(a)+peak*(1-d),n=31*d*Math.sin(a);
+   stone(m,r,x*s,n*s,Math.max(0,38*taper*(1-d)+2-r()*7)*s,(1+r()*4)*s);
   }
   return finish(m,[[-46*s,-19*s,46*s,19*s],[-32*s,-28*s,32*s,28*s]]);
  };
@@ -8416,7 +8524,7 @@ function pitShadow(o,v){
   for(const x of [-46,-29,-11,0])beam(m,[x,6,9],[x+2,6,9],5,iron);
   t3cyl(m,-7,6,2,10,19,iron);handwheel(m,-7,3,18);
   beam(m,[6,6,9],[10,6,0],4,iron);
-  return finish(m,[[-48,-10,11,-1]]);
+  return finish(m,[[-48,-10,11,-1]],null,1.55);
  };
  PF.azPump=()=>{
   const m=T3(),brick=[166,93,64];
@@ -8452,7 +8560,25 @@ function pitShadow(o,v){
    beam(m,[-48,n,10],[-46,n,10],5,iron);
    t3cyl(m,-51,n,1.5,12,20,iron);handwheel(m,-51,n-2,20);
   }
-  return finish(m,[[-41,-36,41,1],[-12,0,10,6],[-63,-28,-39,-4]]);
+  // Roof access, lightning rod, power cutout, a boarded pane and rainwater stains.
+  for(const x of [-39,-33])beam(m,[x,-2,1],[x,-2,45],.74,iron);
+  for(let z=3;z<46;z+=3)line(m,[-39,-2,z],[-33,-2,z],tin);
+  for(const x of [-39,-33])beam(m,[x,-2,45],[x,4,45],.73,iron);
+  beam(m,[-34,28,45],[-34,28,69],.76,iron);
+  line(m,[-34,28,64],[-15,28,44],coal);
+  line(m,[-34,28,64],[-43,28,44],coal);
+  for(let i=0;i<3;i++)beam(m,[-34,-1,17+i*3],[-16,-1,20+i*3],1.25,wood);
+  box(m,32,-1,10,38,1,20,iron);box(m,33,-2,11,37,-1,19,teal);
+  line(m,[35,-1,19],[35,-1,36],coal);
+  box(m,-10,-9,30,8,-8,37,[49,76,88]);
+  for(const z of [5,14,25])line(m,[-11,-2,z],[-9,-2,z],tin);
+  for(const x of [14,21,31])line(m,[x,-4,38],[x,-3,35],rust);
+  for(let j=0;j<3;j++){
+   const n=14+6*j;
+   t3cyl(m,8,n,2,44,48,iron);
+   t3cyl(m,8,n,2.4,48,49,tin);
+  }
+  return finish(m,[[-41,-36,41,1],[-12,0,10,6],[-63,-28,-39,-4]],['НС-2',[-1,-9.2,33.5],cream],1.52);
  };
  PF.azGate=()=>{
   const m=T3();
@@ -8470,15 +8596,21 @@ function pitShadow(o,v){
   box(m,-21,-4,31,4,-3,40,red);
   t3cyl(m,24,17,1,37,64,iron);
   line(m,[17,17,61],[31,17,61],tin);
-  return finish(m,[[-29,-25,29,1],[4,0,22,10]],['КПП',[-8,-5,35],cream]);
+  for(let z=7;z<27;z+=3)line(m,[7,-1.3,z],[20,-1.3,z],wood);
+  box(m,-21,-3,14,-3,-1,16,tin);
+  for(const z of [18,25])beam(m,[-24,-2,z],[-6,-2,z+2],.83,wood);
+  box(m,5,-8,30,22,2,31,iron);
+  for(const x of [5,22])beam(m,[x,-7,30],[x,0,24],.76,rust);
+  for(let i=0;i<3;i++)box(m,-3+i*2,-1.5,20,-1+i*2,-1,25,i===1?cream:iron);
+  return finish(m,[[-29,-25,29,1],[4,0,22,10]],['КПП',[-8,-5,35],cream],1.42);
  };
 })();
 
 // North and south edges of the cut. In the middle, two rocky spurs leave
 // a narrow channel. Coordinates, including heights, are in decimetres.
-const pitBox=[400,408,1700,1136];
-const pitNorth=[[486,701],[537,596],[673,491],[794,490],[902,601],[962,660],[1090,684],[1160,634],[1250,520],[1406,474],[1515,523],[1580,607],[1636,770]];
-const pitSouth=[[486,701],[499,852],[542,887],[651,994],[745,1035],[787,991],[846,970],[896,913],[927,850],[999,815],[1091,821],[1171,878],[1248,994],[1334,1052],[1474,1057],[1575,981],[1636,770]];
+const pitBox=[600,612,2550,1704];
+const pitNorth=[[729,1052],[806,894],[1010,737],[1191,735],[1353,902],[1428,1023],[1487,1112],[1566,1140],[1652,1047],[1740,951],[1875,780],[2109,711],[2273,785],[2370,911],[2454,1155]];
+const pitSouth=[[729,1052],[749,1278],[813,1331],[977,1491],[1118,1553],[1181,1487],[1269,1455],[1344,1370],[1391,1275],[1499,1223],[1637,1232],[1757,1317],[1872,1491],[2001,1578],[2211,1586],[2363,1472],[2454,1155]];
 function pitEdge(points,x){
  for(let i=1;i<points.length;i++){
   const [u,v]=points[i], [a,b]=points[i-1];
@@ -8496,7 +8628,7 @@ const pitDistance=(()=>{
   for(let j=0;j<h;j++){
    const y=y0+j*2;
    let d=Math.min(segD(pitNorth,x,y),segD(pitSouth,x,y));
-   if(x>486&&x<1636&&y>top&&y<base)d=-d;
+   if(x>729&&x<2454&&y>top&&y<base)d=-d;
    field[i+j*w]=d+(vn(x*.024,y*.026,173)-.5)*24+(vn(x*.11,y*.1,62)-.5)*8+(vn(x*.3,y*.28,142)-.5)*3;
   }
  }
@@ -8506,13 +8638,20 @@ const pitDistance=(()=>{
   return (field[k]*(1-a)+field[k+1]*a)*(1-b)+(field[k+w]*(1-a)+field[k+w+1]*a)*b;
  };
 })();
-const pitBanks=Array.from({length:2101},(_,x)=>{
- const k=smst(Math.min(x-469,1646-x)/161);
- if(k<=0)return [];
- const y=pitEdge(pitNorth,x),v=vn(x*.014,3,118),a=vn(x*.031,1,73);
- const base=y-10-19*v-13*a,top=base-k*(66+28*vn(x*.019,1,63)+11*a);
- const upper=top-13-19*vn(x*.023,7,82)-21*v;
- return [{top,base},{top:upper-k*(42+31*vn(x*.02,2,37)),base:upper}];
+// The haul road runs along a bench between two cuts. Both rock faces
+// narrow to zero at the end ramps, where all three roads meet.
+const pitRim=[[611,570],[747,464],[932,317],[1142,270],[1253,320],[1365,458],[1469,555],[1545,575],[1677,546],[1830,366],[2060,263],[2270,371],[2409,612]];
+const pitBench=[[623,761],[711,697],[842,588],[996,523],[1146,489],[1227,520],[1376,687],[1500,790],[1592,807],[1678,769],[1791,632],[1904,528],[2080,477],[2208,490],[2350,652],[2464,745],[2619,921]];
+const pitBanks=Array.from({length:3151},(_,x)=>{
+ const k=smst(Math.min(x-746,2410-x)/196);
+ if(!k)return [];
+ const rim=pitEdge(pitRim,x),mid=pitEdge(pitBench,x),water=pitEdge(pitNorth,x);
+ const cut=(a,b,seed)=>{
+  const rough=(i)=>vn(x*.013,i,seed)*38+vn(x*.041,i,seed+20)*16+vn(x*.16,i,seed+7)*5;
+  const start=a+rough(17),end=b-rough(41)*.67;
+  return {top:start,base:start+k*Math.max(0,end-start),seed};
+ };
+ return [cut(mid+24,water-16,84),cut(rim+35,mid-22,53)];
 });
 function pitFaces(x){return pitBanks[Math.round(x)]||[]}
 function pitHit(x,y,r){
@@ -8527,10 +8666,13 @@ function pitHit(x,y,r){
 function pitLevel(x,y){
  const w=PLACES.almaz.W;if(!w)return null;
  const X=x-w.ox,Y=y-w.oy;
- if(X<0||X>2100||Y<0||Y>1580)return null;
- const north=pitEdge(pitNorth,X),ramp=smst((north-Y-6)/225);
- const z=4+106*ramp+smst((Y-1040)/265)*28;
- const edge=smst(Math.min(X,2100-X,Y,1580-Y)/175);
+ if(X<0||X>3150||Y<0||Y>2370)return null;
+ const rim=pitEdge(pitRim,X),mid=pitEdge(pitBench,X),water=pitEdge(pitNorth,X);
+ const k=smst(Math.min(X-568,2610-X)/620);
+ const bench=smst((mid-27-Y)/Math.max(1,mid-rim-54));
+ const shore=smst((water-26-Y)/Math.max(1,water-mid-53));
+ const z=4+k*(133*bench+154*shore)+smst((Y-1560)/390)*37;
+ const edge=smst(Math.min(X,3150-X,Y,2370-Y)/245);
  return edge*z+(1-edge)*(tLarge(x,y)+tMid(x,y));
 }
 function pitWater(x,y,d){
@@ -8543,53 +8685,136 @@ function pitWater(x,y,d){
  if(d>-11&&fleck>.84&&shelf>.49)c=cmix(c,[122,131,109],.6);
  return cmul(c,(.89+.15*shimmer+.10*shelf+.035*fleck)*(1-.45*shade));
 }
+// Fracture planes run down the rock, crossing tilted mineral veins.
+// Adjacent faces share some strata but each has its own joints and runoff.
+function quarryRock(X,Y,bank,soil,fine,grain,patch){
+ const {top,base,seed}=bank,h=base-top,dy=Y-top,t=Y-base;
+ const swell=vn(X*.012,Y*.018,seed),jag=vn(X*.095,Y*.08,seed+3);
+ const lip=dy-3-jag*5,depth=smst(dy/h);
+ const slant=X+Y*.24+13*vn(X*.022,Y*.014,37)+4*jag;
+ const vein=Y+.12*X+18*vn(X*.008,Y*.006,94)+5*jag+1.6*fine;
+ const grit=.81+.22*fine+.14*grain;
+ const grass=patch*.65+fine*.21+jag*.31;
+ let rock;
+ if(lip<0){
+  const pale=cmul([208,186,149],grit*(.8+.26*swell));
+  rock=cmix(soil,pale,smst((lip+24)/23));
+  if(grass>.72)rock=cmul([118,113,62],grit);
+ }else{
+  // Displace a small set of ridges at different scales. No tiled block grid.
+  const fissure=vn(slant*.031,vein*.004,seed+91);
+  const split=vn((slant+4*jag)*.075,vein*.012,seed+12);
+  const flange=vn(slant*.012,vein*.013,seed+26);
+  const layer=vn(X*.002,vein*.037,70),bed=vn(X*.004,vein*.014,177);
+  const wet=vn(slant*.09,vein*.003,76);
+  const gash=Math.abs(fissure-.49),hair=Math.abs(split-.51);
+  const crack=gash<.014+.012*fine&&jag>.24||hair<.019&&wet>.53;
+  const ledge=layer>.7&&flange>.32;
+  const face=(fissure>.5?.14:-.1)+(split>.52?.055:-.04)+Math.floor(flange*5)*.069;
+  const sun=(.66+face+swell*.24)*(1-.30*depth);
+  const warm=cmix([113,106,98],[185,160,129],smst((bed-.34)*2.5));
+  const stone=cmix(warm,[199,183,153],smst((layer-.54)*3)*.65);
+  let shade=grit*sun*(crack?.49:gash<.045?.72:gash<.076?1.13:1);
+  if(wet>.65&&depth>.19)shade*=.84;
+  if(ledge)shade*=layer<.75?1.17:.85;
+  if(lip<6&&swell>.33)shade*=.66;
+  rock=cmul(stone,shade);
+  if(grass>.69&&(ledge||gash<.08||lip<9))rock=cmul([95,105,55],grit*(.69+jag*.48));
+  // Talus obscures the base, then fades into the dusty track.
+  const toe=t+26*patch+17*swell+8*jag;
+  if(toe>0){
+   const chip=vn(X*.14,Y*.21,63);
+   const loose=cmul(cmix(soil,[133,115,91],.48),grit*(chip>.62?1.12:chip<.4?.53:.79));
+   rock=cmix(rock,loose,smst(toe/14));
+   rock=cmix(rock,soil,smst((t+5)/30));
+  }
+ }
+ return cmix(soil,rock,smst((dy+26)/21)*smst(h/30));
+}
+// Small scree fans collect at the foot of the wall. Paint these into
+// the terrain cache, including their contact shadows, once per chunk.
+const pitDebris=(()=>{
+ const pixels=new Map(),rnd=mulberry(8791);
+ const dot=(x,y,c)=>pixels.set(Math.round(y)*3150+Math.round(x),c);
+ function chips(x,y,s){
+  const c=cmix([98,89,80],[193,169,132],rnd()),skew=rnd()-.5;
+  for(let i=-s;i<=s;i++){
+   const h=Math.floor(s*(1-Math.abs(i)/(s+1))*.54+1);
+   const v=Math.floor(i*skew*.35);
+   for(let j=-h;j<=h;j++)dot(x+i,y+v+j,cmul(c,j===h?.44:j<0?1.12:i<0?.91:.72));
+  }
+ }
+ function tuft(x,y){
+  const size=.47+.79*h2(x,y,287),hue=h2(x,y,109);
+  for(let i=0;i<9;i++){
+   const dx=(rnd()*12-6)*size,h=(2+rnd()*8)*size;
+   const c=cmix([60,66,34],hue<.6?[133,139,70]:[173,131,72],rnd());
+   for(let j=0;j<h;j++)dot(x+dx*j/h,y-j,cmul(c,.7+.49*j/h));
+   if(rnd()<.16)dot(x+dx,y-h,[160,86,64]);
+  }
+ }
+ for(let x=812;x<2320;x+=3+Math.floor(rnd()*8)){
+  for(const f of pitFaces(x)){
+   if(f.base-f.top<36)continue;
+   if(rnd()<.6){
+    for(let i=0;i<12;i++)
+     chips(x+22*rnd()-11,f.base-7+17*rnd(),1+Math.floor(rnd()**3*5));
+   }
+   if(rnd()<.44)tuft(x,f.top+3);
+   if(rnd()<.29)tuft(x,f.base-5);
+   if(rnd()<.21){
+    const y=f.top+8+rnd()*(f.base-f.top-20);
+    const length=4+rnd()*9;
+    for(let j=-length;j<=length;j++){
+     const v=y+Math.round(1.7*Math.sin(j/5));
+     dot(x+j,v+1,[66,58,47]);dot(x+j,v,[116,108,66]);
+     if(rnd()<.26)tuft(x+j,v);
+    }
+   }
+  }
+ }
+ return pixels;
+})();
 function pitSurface(c,x,y){
  const X=x-OX,Y=y-OY;
- if(X<130||X>1960||Y<72||Y>1450||pitDistance(X,Y)<0)return c;
- const k=smst(Math.min(X-130,1960-X,Y-72,1450-Y)/210);
+ if(X<190||X>2940||Y<95||Y>2180||pitDistance(X,Y)<0)return c;
+ const k=smst(Math.min(X-190,2940-X,Y-95,2180-Y)/290);
+ const detail=pitDebris.get(Y*3150+X);
+ if(detail)return detail;
  const grain=h2(x,y,69),v=vn(X*.041,Y*.035,182),chip=vn(X*.25,Y*.27,177),p=vn(X*.013,Y*.017,136);
  const tint=111+v*34+p*27+grain*21+chip*23;
- const floor=cmix(c,[tint,tint*.94,tint*.84],k*clamp(.19+.58*v+.35*p-.22*chip,0,.93));
- // Beds of ochre, white limestone and slate, broken by near-vertical joints.
- for(const {top,base} of pitFaces(X)){
-  const dy=Y-top,h=base-top;
-  if(h<2||dy< -9||Y>base+21)continue;
-  const z=clamp(dy/h,0,1),t=Y-base;
-  let rock;
-  if(dy<2+v*3){
-   const b=162+38*chip+36*grain;
-   rock=p+v>.99?[b*.74,b*.7,b*.42]:[b,b*.95,b*.84];
-  }else if(t<=0){
-   const bed=(Y+.072*X+Math.sin(X*.022)*3+vn(X*.046,Y*.018,426)*6+grain+4*chip)/12;
-   const band=bed%1,idx=Math.floor(bed);
-   const slit=(X+Y*.23+v*6+Math.floor(bed*.45)*11)/21,cut=slit%1;
-   const b=h2(Math.floor(slit),idx,137),oxide=h2(idx,0,93);
-   const tone=(.89+.28*b+.23*chip+.16*grain)*(.99-z*.34)*
-    (cut<.068||band<.07?.51:band<.23?1.18:cut>.8?.77:1);
-   rock=cmul(oxide<.21?[168,113,72]:oxide<.43?[123,122,118]:[186,174,151],tone);
-   if(p+chip*.5>1.01&&(band<.29||cut<.19))rock=[84+grain*50,96+grain*42,52];
-  }else rock=cmul(floor,.5+.5*smst(t/(10+9*v)));
-  return cmix(floor,rock,smst((dy+9)/10)*smst(h/16));
+ let floor=cmix(c,[tint,tint*.92,tint*.8],k*clamp(.17+.47*v+.26*p-.2*chip,0,.84));
+ for(const bank of pitFaces(X)){
+  if(bank.base-bank.top>2&&Y>=bank.top-26&&Y<=bank.base+26)
+   return quarryRock(X,Y,bank,floor,chip,grain,p);
+ }
+ // Twin imprints of the crawler shoes in the hardpan.
+ const dx=X-1451,dy=Y-1326;
+ if(dy>0&&dy<110){
+  const offset=Math.abs(dx+.004*dy*dy);
+  const t=smst((110-dy)/40)*smst((dy+3)/18);
+  if(Math.abs(offset-29)<8+v*5)floor=cmul(floor,1-t*(.08+(.22+grain*.08)*(Math.floor(Y+offset*.24)%6<3)));
  }
  return floor;
 }
 function pitLook(x,y,h){
  const frame=(u,v)=>smst(1-Math.hypot((x-u)/238,(y-v)/194));
- return Math.min(112,h*.297)*Math.max(frame(1032,920),frame(1400,1106)*.65,frame(1662,854)*.34,frame(1067,1260)*.62)
-  -Math.min(83,h*.21)*frame(1030,397);
+ return Math.min(112,h*.297)*Math.max(frame(1548,1380)*.93,frame(2100,1659)*.65,frame(2493,1281)*.34,frame(1580,1860)*1.01)
+  -Math.min(94,h*.258)*frame(1545,575);
 }
 const azStops=[
- ['Экскаватор',1032,920,'На кожухе ещё виден номер 24. В гусеницах уже растёт трава.'],
- ['Старый причал',1400,1106,'Отсюда проверяли уровень воды. Нижние деления рейки давно под водой.'],
- ['Насосная',1662,854,'Труба уходит в затопленный забой. В насосной давно тихо.'],
- ['Верхний уступ',1030,397,'По светлым полосам на стенках можно проследить пласты известняка.'],
- ['Шлагбаум',407,380,'За поворотом начинается дорога к пожарной вышке.'],
- ['Берёзки',444,789,'В трещинах щебня прижились первые берёзки.'],
- ['Затон',741,1109,'Под прозрачной водой видна старая кромка выработки.'],
- ['Отвалы',1067,1260,'За отвалами видна рама конвейера. Лента порвалась и свисает с роликов.']
+ ['Экскаватор',1548,1380,'На кожухе ещё виден номер 24. В гусеницах уже растёт трава.'],
+ ['Старый причал',2100,1659,'Отсюда проверяли уровень воды. Нижние деления рейки давно под водой.'],
+ ['Насосная',2493,1281,'Труба уходит в затопленный забой. В насосной давно тихо.'],
+ ['Верхний уступ',1545,575,'По светлым полосам на стенках можно проследить пласты известняка.'],
+ ['Шлагбаум',611,570,'За поворотом начинается дорога к пожарной вышке.'],
+ ['Берёзки',666,1184,'В трещинах щебня прижились первые берёзки.'],
+ ['Затон',1112,1664,'Под прозрачной водой видна старая кромка выработки.'],
+ ['Отвалы',1580,1860,'За отвалами видна рама конвейера. Лента порвалась и свисает с роликов.'],
+ ['Средний ярус',1500,790,'Здесь самосвалы вывозили породу. Из трещин над дорогой осыпается щебень.']
 ];
 PLACES.almaz=(()=>{
- const ground=[{id:'bench',mat:'glade',ellipse:[1050,760,932,702],rough:.07},
+ const ground=[{id:'bench',mat:'glade',ellipse:[1575,1140,1398,1053],rough:.07},
   {id:'strand',mat:'beach',rect:pitBox,pit:true,bank:14},
   {id:'cut',mat:'lake',pal:'bay',rect:pitBox,pit:true,bank:0}];
  const objects=[],rnd=mulberry(723);
@@ -8598,56 +8823,72 @@ PLACES.almaz=(()=>{
  }
  function grow(t,x,y,sz=1){objects.push({id:t+'-'+objects.length,t,x,y,sz,seed:rnd()*1e8|0})}
  function path(id,w,line,mat='path'){ground.push({id,mat,line,w,fixed:true})}
- path('inlet',12,[[-12,122],[172,144],[312,224],[407,380]],'road');
- path('west',11,[[407,380],[415,507],[359,644],[393,756],[444,789],[451,901],[527,1007],[638,1094],[741,1109],[844,1068],[951,946],[1032,920]],'road');
- path('east',11,[[1032,920],[1126,921],[1254,1074],[1321,1103],[1400,1106],[1525,1110],[1633,1027],[1662,854],[1739,736],[1746,614],[1606,408]],'road');
- path('rim',9,[[407,380],[498,309],[621,211],[761,180],[835,213],[910,305],[979,386],[1030,397],[1118,364],[1220,244],[1373,175],[1513,247],[1606,408]]);
- path('heap',9,[[741,1109],[791,1187],[919,1231],[1067,1260],[1271,1243],[1400,1106]]);
- path('dip',7,[[1032,920],[1096,902],[1100,870]]);
- path('jetty-way',9,[[1400,1106],[1400,1078]]);
- ground.push({id:'yard',mat:'trodden',ellipse:[1014,889,99,42],rough:.27},
-  {id:'jetty',mat:'bridge',line:[[1400,990],[1400,1081]],w:16,bridge:{ux:0,uy:1},jetty:true,worn:true,fresh:[55,66]});
- put('azDigger',967,884);
- put('azWarning',913,361);
- put('azBelt',992,1120);
- put('barrels',1715,838,{n:3});put('crates',1852,805);
- put('barrels',291,369,{n:2});
- put('piling',721,1011,{h:12,tire:true});put('piling',750,1005,{h:7});
- put('piling',757,1024,{h:5,tire:true});
- put('azPump',1776,816);put('azIntake',1644,801);
- put('azGate',328,357);put('barrier',455,384);
- put('signpost2',356,395,{left:'ВЫШКА',right:'КАРЬЕР'});
- for(const y of [993,1035,1069])for(const x of [1384,1416])put('azPile',x,y,{moored:x===1416&&y===1035,gauge:x===1416&&y===993});
- put('coil',1434,1081);put('boat',1456,1022,{L:55,water:true,col:[122,75,47]});
- for(const [x,y] of [[937,389],[974,417],[1018,433],[1063,429],[1100,409],[1140,375]])put('azMarker',x,y);
- for(const [x,y,size] of [[942,1162,1.14],[1096,1191,1.28],[1224,1153,.83],[1011,1346,.98],[647,121,.73],[735,90,.52],[1522,146,.8]])put('azSpoil',x,y,{size});
+ path('inlet',17,[[-18,183],[258,216],[468,336],[611,570]],'road');
+ path('west',16,[[611,570],[623,761],[539,966],[590,1134],[666,1184],[677,1352],[791,1511],[957,1641],[1112,1664],[1266,1602],[1427,1419],[1548,1380]],'road');
+ path('east',16,[[1548,1380],[1689,1382],[1881,1611],[1982,1655],[2100,1659],[2288,1665],[2450,1541],[2493,1281],[2609,1104],[2619,921],[2409,612]],'road');
+ path('rim',13,pitRim);path('terrace',10,pitBench);
+ path('heap',13,[[1112,1664],[1187,1781],[1379,1847],[1580,1860],[1907,1865],[2100,1659]]);
+ path('dip',10,[[1548,1380],[1644,1353],[1650,1305]]);
+ path('jetty-way',9,[[2100,1659],[2100,1617]]);
+ ground.push({id:'yard',mat:'trodden',ellipse:[1521,1334,148,63],rough:.27},
+  {id:'jetty',mat:'bridge',line:[[2100,1485],[2100,1622]],w:24,bridge:{ux:0,uy:1},jetty:true,worn:true,fresh:[82,99]});
+ put('azDigger',1451,1326);
+ put('azWarning',1440,562);
+ put('azBelt',1488,1680);
+ put('barrels',2573,1257,{n:3});put('crates',2778,1208);
+ put('barrels',437,554,{n:2});
+ put('piling',1082,1517,{h:12,tire:true});put('piling',1125,1508,{h:7});
+ put('piling',1136,1536,{h:5,tire:true});
+ put('azPump',2664,1224);put('azIntake',2466,1202);
+ put('azGate',492,536);put('barrier',683,576);
+ put('signpost2',534,593,{left:'ВЫШКА',right:'КАРЬЕР'});
+ for(const y of [1490,1553,1604])for(const x of [2076,2124])put('azPile',x,y,{moored:x===2124&&y===1553,gauge:x===2124&&y===1490});
+ put('coil',2151,1622);put('boat',2184,1533,{L:78,water:true,col:[122,75,47]});
+ for(const x of [1406,1470,1527,1595,1650,1710])put('azMarker',x,Math.round(pitEdge(pitRim,x))+34);
+ for(const [x,y,size] of [[1413,1743,1.14],[1644,1787,1.28],[1836,1730,.83],[1517,2019,.98],[971,182,.73],[1103,135,.52],[2283,219,.8]])put('azSpoil',x,y,{size:size*1.41});
  const lanes=ground.filter(l=>l.line);
- const clear=(x,y,r)=>!(x>963&&x<1140&&y>1079&&y<1141)&&pitDistance(x,y)>r+2&&lanes.every(l=>segD(l.line,x,y)>l.w+r)
+ const clear=(x,y,r)=>!(x>1444&&x<1710&&y>1618&&y<1712)&&pitDistance(x,y)>r+2&&lanes.every(l=>segD(l.line,x,y)>l.w+r)
   &&!pitFaces(x).some(b=>y>b.top-r&&y<b.base+r)&&objects.every(o=>Math.hypot(x-o.x,y-o.y)>r+(o.radius||0));
- for(const o of objects)o.radius=({azDigger:86,azPump:68,azGate:61,azSpoil:73,azIntake:40,azBelt:37})[o.p]||18;
- for(const [x,y,sz] of [[903,940,1.02],[1129,861,.85],[1183,910,.92],[796,1052,1.1],[476,967,1.32],[393,843,.95],[349,798,1.3],[455,731,.97],[324,863,1.12],[1344,1074,.85],[1522,1069,.97],[1831,872,1.1],[1043,338,.83],[869,318,.84],[796,259,.68]])grow('birch',x,y,sz);
- for(const [x,y] of [[679,1003],[770,1020],[516,873],[1542,1004],[1314,1034]]){
+ for(const o of objects)o.radius=({azDigger:143,azPump:102,azGate:92,azSpoil:109,azIntake:60,azBelt:55})[o.p]||28;
+ for(const [x,y,sz] of [[1355,1410,1.02],[1694,1292,.85],[1775,1365,.92],[1194,1578,1.1],[714,1451,1.32],[590,1265,.95],[524,1197,1.3],[683,1097,.97],[486,1295,1.12],[2016,1611,.85],[2283,1604,.97],[2747,1308,1.1],[1565,507,.83],[1282,392,.84],[1194,332,.68]])grow('birch',x,y,sz);
+ for(const [x,y] of [[1019,1505],[1155,1530],[774,1310],[2313,1506],[1971,1551]]){
   for(let j=0;j<12;j++){
-   const u=x+j*3,v=y+Math.round(9*Math.sin(j));
+   const u=x+j*4,v=y+Math.round(9*Math.sin(j));
    if(Math.abs(pitDistance(u,v))<10)grow('reed',u,v,.56+.42*rnd());
   }
  }
- for(let i=0;i<1150;i++){
-  const x=Math.round(238+rnd()*1610),y=Math.round(145+rnd()*1225);
-  if(Math.hypot((x-1050)/834,(y-762)/615)>1)continue;
+ for(let i=0;i<2700;i++){
+  const x=Math.round(357+rnd()*2415),y=Math.round(218+rnd()*1838);
+  if(Math.hypot((x-1575)/1251,(y-1143)/923)>1)continue;
   const f=rnd(),r=f<.1?28:f<.24?17:10;
-  if(!clear(x,y,r)||azStops.some(([,a,b])=>Math.abs(a-x)<56&&y>b&&y<b+114))continue;
+  if(!clear(x,y,r)||azStops.some(([,a,b])=>Math.abs(a-x)<76&&y>b&&y<b+114))continue;
   if(f<.1)grow(rnd()<.84?'birch':'pine',x,y,.61+rnd()*.59);
-  else if(f<.24)put('azStone',x,y,{size:.45+rnd()*.67,radius:14});
+  else if(f<.24)put('azStone',x,y,{size:.52+rnd()*.82,radius:19});
   else grow(f<.41?'rock':f<.53?'juniper':f<.75?'lowshrub':'grass',x,y,.64+rnd()*.65);
  }
- return {id:'almaz',name:'Бирюзовый карьер',mapAt:[1404,1680],mapAnchor:[1032,920],
-  size:[2100,1580],margin:[240,220],base:'forest',spawn:{x:1032,y:920,heading:90},
+ // Small equipment at the work sites. Keep the two road edges free.
+ const posts=objects.filter(o=>o.p==='azMarker');
+ for(const i of [1,2,4]){
+  const a=posts[i],b=posts[i+1];
+  put('azWire',a.x,a.y,{dx:b.x-a.x,dy:b.y-a.y});
+ }
+ put('azTripod',1497,512);
+ put('azRack',2051,1611);
+ put('azFence',407,578,{width:66});
+ put('azFence',691,577,{width:52});
+ put('azFence',2590,1260,{width:56});
+ for(const [x,size] of [[1515,.62],[1557,.55],[1569,.34],[1620,.7],[1434,.48]]){
+  const b=pitFaces(x)[1];
+  const base=Math.round(b.base+3);
+  if(clear(x,base+11,8))put('azStone',x,base,{size});
+ }
+ return {id:'almaz',name:'Бирюзовый карьер',mapAt:[1404,1680],mapAnchor:[1548,1380],
+  size:[3150,2370],margin:[240,220],base:'forest',spawn:{x:1548,y:1380,heading:90},
   trail:{side:['inlet']},objects,ground,power:{spans:[]},npcs:[],
   forest:{clearing:'bench',cell:23,zone:.003,reach:2400,stands:[
    {id:'birch',share:1,keep:.5,kinds:[['pine',3],['birch',8],['aspen',2]],underKeep:.37,under:[['rock',3],['juniper',1],['grass',3]]}
   ]},poi:azStops.map(([name,x,y,hint],i)=>({id:'az-'+i,x,y,name,hint,r:79})),
-  exits:[{id:'inlet',road:'inlet',to:'Пожарная вышка',x:0,y:124,km:3.824}]};
+  exits:[{id:'inlet',road:'inlet',to:'Пожарная вышка',x:0,y:186,km:3.824}]};
 })();
 
 const PL = PLACES.almaz;
@@ -9606,7 +9847,7 @@ const npcBlocks = (x, y, rad) => { for (const P of NPCS) if (Math.hypot(P.x - x,
 
 // ================= camera =================
 const CAM = { x: 0, y: 0 };
-function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2, ty = R.y - Math.cos(R.psi) * lead - H * .55 - pitLook(R.x-OX,R.y-OY,H);
+function stepCam(dt, snap) { const lead = Math.min(W, H) * .14 * clamp(R.v / 25, 0, 1), tx = R.x + Math.sin(R.psi) * lead - W / 2 + Math.min(W*.18,82)*smst(1-Math.hypot((R.x-OX-2493)/310,(R.y-OY-1281)/260)), ty = R.y - Math.cos(R.psi) * lead - H * .55 - pitLook(R.x-OX,R.y-OY,H);
   if (snap) { CAM.x = tx; CAM.y = ty } else { const k = Math.min(1, dt * 2.6); CAM.x += (tx - CAM.x) * k; CAM.y += (ty - CAM.y) * k } }
 // world transform: whole screen pixels, so everything glides by single screen pixels
 const worldT = () => ctx.setTransform(1, 0, 0, 1, -Math.floor(CAM.x), -Math.floor(CAM.y));
@@ -10314,15 +10555,15 @@ bDev.onclick = toggleDev;
     if(Math.hypot((x-1050)/850,(y-730)/650)>1+rnd()*.12)dot(x,y,rnd()*14+5,'#7c733a46');
    }
    for(const o of PL.objects)if(o.t==='birch'||o.t==='aspen'||o.t==='rowan'){
-    dot(o.x,o.y,17,'#8e854351');dot(o.x-4,o.y-3,10,'#7b773f');
+    dot(o.x/1.5,o.y/1.5,17,'#8e854351');dot(o.x/1.5-4,o.y/1.5-3,10,'#7b773f');
    }
    for(let x=390;x<1710;x+=3){
-    for(const ledge of pitFaces(x)){
-     g.fillStyle='#7757428c';g.fillRect(x,ledge.top,4,ledge.base-ledge.top);
-     g.fillStyle='#f6dcac';g.fillRect(x,ledge.top,4,5);
+    for(const ledge of pitFaces(x*1.5)){
+     g.fillStyle='#7757428c';g.fillRect(x,ledge.top/1.5,4,(ledge.base-ledge.top)/1.5);
+     g.fillStyle='#f6dcac';g.fillRect(x,ledge.top/1.5,4,5);
     }
     for(let y=410;y<1130;y+=3){
-     const d=pitDistance(x,y);
+     const d=pitDistance(x*1.5,y*1.5);
      if(d>10)continue;
      g.fillStyle=d>0?'#ab915b':d>-15?'#93cabe':d>-54?'#4ca7a4':'#217987';
      g.fillRect(Math.floor(.6*x)/.6,Math.floor(.6*y)/.6,2/.6,2/.6);
@@ -10330,9 +10571,9 @@ bDev.onclick = toggleDev;
    }
    g.lineCap='round';g.lineJoin='round';
    for(const pass of [0,1])for(const l of PL.ground)if(l.line){
-    g.beginPath();for(const [x,y] of l.line)g.lineTo(x,y);
+    g.beginPath();for(const [x,y] of l.line)g.lineTo(x/1.5,y/1.5);
     g.strokeStyle=pass?l.jetty?'#c19862':'#fff0c4':'#7a5232';
-    g.lineWidth=l.w*1.6+(pass?0:6);g.stroke();
+    g.lineWidth=l.w*1.08+(pass?0:6);g.stroke();
    }
    label('К вышке ↖',260,66,36);
    label('Верхний уступ',1050,158,36);
@@ -10340,18 +10581,19 @@ bDev.onclick = toggleDev;
    label('Отвалы',951,1393,36);
    label('Насосная',1808,833,32);
    label('С ↑',1910,133,44);
-   g.fillStyle=ink;g.fillRect(122,1440,250,6);
-   for(const x of [122,247,372])g.fillRect(x,1428,6,26);
-   label('25 м',247,1397,34);
+   g.fillStyle=ink;g.fillRect(122,1440,200,6);
+   for(const x of [122,222,322])g.fillRect(x,1428,6,26);
+   label('30 м',222,1397,34);
    paper=document.createElement('canvas');paper.width=map.width;paper.height=map.height;
    paper.getContext('2d').drawImage(map,0,0);
   }else g.drawImage(paper,0,0,2100,1580);
   const mark=(o,c)=>{
-   g.save();g.translate(clamp(o.x-OX,18,2082),clamp(o.y-OY,18,1562));g.rotate(TAU/8);
+   g.save();g.translate(clamp((o.x-OX)/1.5,18,2082),clamp((o.y-OY)/1.5,18,1562));g.rotate(TAU/8);
    g.fillStyle='#fff0c4';g.fillRect(-18,-18,36,36);g.fillStyle=c;g.fillRect(-14,-14,28,28);g.restore();
   };
   const here=azStops.findIndex(([,x,y])=>Math.hypot(R.x-OX-x,R.y-OY-y)<37);
-  for(const [i,[name,x,y]] of azStops.entries()){
+  for(const [i,[name,u,v]] of azStops.entries()){
+   const x=u/1.5,y=v/1.5;
    if(i===here)dot(x,y,52,'#b63d1f');
    dot(x,y,44,'#ffecbf');dot(x,y,38,ink);label(i+1,x,y,42,'#ffe7b0');
   }
@@ -10388,7 +10630,7 @@ bDev.onclick = toggleDev;
 
   const b=map.getBoundingClientRect(),s=Math.min(b.width/2100,b.height/1580);
   const x=(e.clientX-b.left-b.width/2)/s+1050,y=(e.clientY-b.top-b.height/2)/s+790;
-  const i=azStops.findIndex(([,u,v])=>Math.hypot(x-u,y-v)<60);
+  const i=azStops.findIndex(([,u,v])=>Math.hypot(x*1.5-u,y*1.5-v)<72);
   if(i>=0)jump(i);
  };
  $('azMapBtn').onclick=open;$('azClose').onclick=close;

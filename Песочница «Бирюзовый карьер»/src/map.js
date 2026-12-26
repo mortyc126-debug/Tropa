@@ -43,15 +43,15 @@
     if(Math.hypot((x-1050)/850,(y-730)/650)>1+rnd()*.12)dot(x,y,rnd()*14+5,'#7c733a46');
    }
    for(const o of PL.objects)if(o.t==='birch'||o.t==='aspen'||o.t==='rowan'){
-    dot(o.x,o.y,17,'#8e854351');dot(o.x-4,o.y-3,10,'#7b773f');
+    dot(o.x/1.5,o.y/1.5,17,'#8e854351');dot(o.x/1.5-4,o.y/1.5-3,10,'#7b773f');
    }
    for(let x=390;x<1710;x+=3){
-    for(const ledge of pitFaces(x)){
-     g.fillStyle='#7757428c';g.fillRect(x,ledge.top,4,ledge.base-ledge.top);
-     g.fillStyle='#f6dcac';g.fillRect(x,ledge.top,4,5);
+    for(const ledge of pitFaces(x*1.5)){
+     g.fillStyle='#7757428c';g.fillRect(x,ledge.top/1.5,4,(ledge.base-ledge.top)/1.5);
+     g.fillStyle='#f6dcac';g.fillRect(x,ledge.top/1.5,4,5);
     }
     for(let y=410;y<1130;y+=3){
-     const d=pitDistance(x,y);
+     const d=pitDistance(x*1.5,y*1.5);
      if(d>10)continue;
      g.fillStyle=d>0?'#ab915b':d>-15?'#93cabe':d>-54?'#4ca7a4':'#217987';
      g.fillRect(Math.floor(.6*x)/.6,Math.floor(.6*y)/.6,2/.6,2/.6);
@@ -59,9 +59,9 @@
    }
    g.lineCap='round';g.lineJoin='round';
    for(const pass of [0,1])for(const l of PL.ground)if(l.line){
-    g.beginPath();for(const [x,y] of l.line)g.lineTo(x,y);
+    g.beginPath();for(const [x,y] of l.line)g.lineTo(x/1.5,y/1.5);
     g.strokeStyle=pass?l.jetty?'#c19862':'#fff0c4':'#7a5232';
-    g.lineWidth=l.w*1.6+(pass?0:6);g.stroke();
+    g.lineWidth=l.w*1.08+(pass?0:6);g.stroke();
    }
    label('К вышке ↖',260,66,36);
    label('Верхний уступ',1050,158,36);
@@ -69,18 +69,19 @@
    label('Отвалы',951,1393,36);
    label('Насосная',1808,833,32);
    label('С ↑',1910,133,44);
-   g.fillStyle=ink;g.fillRect(122,1440,250,6);
-   for(const x of [122,247,372])g.fillRect(x,1428,6,26);
-   label('25 м',247,1397,34);
+   g.fillStyle=ink;g.fillRect(122,1440,200,6);
+   for(const x of [122,222,322])g.fillRect(x,1428,6,26);
+   label('30 м',222,1397,34);
    paper=document.createElement('canvas');paper.width=map.width;paper.height=map.height;
    paper.getContext('2d').drawImage(map,0,0);
   }else g.drawImage(paper,0,0,2100,1580);
   const mark=(o,c)=>{
-   g.save();g.translate(clamp(o.x-OX,18,2082),clamp(o.y-OY,18,1562));g.rotate(TAU/8);
+   g.save();g.translate(clamp((o.x-OX)/1.5,18,2082),clamp((o.y-OY)/1.5,18,1562));g.rotate(TAU/8);
    g.fillStyle='#fff0c4';g.fillRect(-18,-18,36,36);g.fillStyle=c;g.fillRect(-14,-14,28,28);g.restore();
   };
   const here=azStops.findIndex(([,x,y])=>Math.hypot(R.x-OX-x,R.y-OY-y)<37);
-  for(const [i,[name,x,y]] of azStops.entries()){
+  for(const [i,[name,u,v]] of azStops.entries()){
+   const x=u/1.5,y=v/1.5;
    if(i===here)dot(x,y,52,'#b63d1f');
    dot(x,y,44,'#ffecbf');dot(x,y,38,ink);label(i+1,x,y,42,'#ffe7b0');
   }
@@ -117,7 +118,7 @@
 
   const b=map.getBoundingClientRect(),s=Math.min(b.width/2100,b.height/1580);
   const x=(e.clientX-b.left-b.width/2)/s+1050,y=(e.clientY-b.top-b.height/2)/s+790;
-  const i=azStops.findIndex(([,u,v])=>Math.hypot(x-u,y-v)<60);
+  const i=azStops.findIndex(([,u,v])=>Math.hypot(x*1.5-u,y*1.5-v)<72);
   if(i>=0)jump(i);
  };
  $('azMapBtn').onclick=open;$('azClose').onclick=close;
