@@ -1,9 +1,10 @@
 """Build the single-place hill from the current engine and local scene files."""
 from pathlib import Path
 import os, sys
+import hooks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', 'Осенняя тропа (2)', 'index.html')
+SRC = os.path.join(HERE, '..', '..', 'engine', 'base.html')
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..')
 s = open(SRC, encoding='utf-8').read()
 
@@ -31,20 +32,13 @@ def local(name):
 rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + "\n" + local("oak.js") + "\n" + local("fur.js") + "\n" + local("squirrels.js") + "\n" + local("bath.js") + "\nconst PL = PLACES.koltso;")
 # Reuse the forest worker for an already-grown skeleton. Keep the two
 # bearing limbs rigid in both the worker and the foreground renderer.
-rep("const T = scaleTree(TREE_KINDS[j.k]", "const T = j.summit || scaleTree(TREE_KINDS[j.k]")
-rep("const dx = bend * H * .045", "const dx = (T.fixedBase ? clamp((z-88)/42,0,1) : 1) * bend * H * .045", 2)
-rep("if (m.poses) {\n    if (!E.cv", "if (E.summit) return finishOakWind(E, m.frames);\n  if (m.poses) {\n    if (!E.cv")
+hooks.tree(rep, local)
 # The spiral is sampled analytically. Avoid multiplying segment count by eight.
 rep("o.line = wanderLine(o.line,", "if (L.id !== 'spiral') o.line = wanderLine(o.line,")
 rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y)")
 rep("function terrH(x, y, full = true) {", "function terrH(x, y, full = true) { const hill=hillHeight(x,y); if(hill!==null)return hill;")
 rep("return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);", "return hillHit(x, y, rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);")
-rep("stepBirds(dt); stepTracks(dt)", "stepSquirrels(dt); stepBath(dt); stepBirds(dt); stepTracks(dt)")
-rep("list.push([rkey, null]);", "list.push([rkey, null]); queueSquirrels(list);")
-rep("if (o && o.bird) { drawBird(o.bird);", "if (o?.oakLife) { o.oakLife(); continue } if (o && o.bird) { drawBird(o.bird);")
-rep("treeBird && r < .32", "treeBird && !B.node?.hill && r < .32")
-rep("objsIn(cx0 - 60, cy0 - 20, cx0 + W + 60, cy0 + H + 110)", "objsIn(cx0 - 165, cy0 - 20, cx0 + W + 165, cy0 + H + 310)")
-
+hooks.life(rep, local)
 sys.path.insert(0, str(Path(HERE).parents[1] / 'engine'))
 import sandbox_motion
 sandbox_motion.apply(rep)

@@ -1,5 +1,6 @@
-"""Embed the engine modules in the standalone game, then rebuild its three derived scenes."""
+"""Build the shared template, continuous world and individual previews."""
 import argparse
+import campaign
 from pathlib import Path
 import subprocess
 import sys
@@ -22,14 +23,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true', help='Verify generated files without writing to the project')
     args = parser.parse_args()
-    original = MAIN.read_text(encoding='utf-8')
+    template = ROOT/'engine/base.html'
+    original = template.read_text(encoding='utf-8')
     result = original
     for name in ('engine/canvas2d.js', 'engine/physics.js', 'engine/world.js', 'engine/plants.js'):
         result = embed(result, name, (ROOT/name).read_text(encoding='utf-8'))
     if result != original:
         if args.check:
-            sys.exit(f'Outdated module in {MAIN}')
-        MAIN.write_text(result, encoding='utf-8')
+            sys.exit(f'Outdated module in {template}')
+        template.write_text(result, encoding='utf-8')
+    game = campaign.compose(result)
+    if not MAIN.exists() or MAIN.read_text(encoding='utf-8') != game:
+        if args.check:
+            sys.exit(f'Outdated game {MAIN}')
+        MAIN.write_text(game, encoding='utf-8')
     for script in sorted(ROOT.glob('Песочница */src/build.py')):
         target = script.parents[1] / 'index.html'
         with tempfile.TemporaryDirectory() as output:

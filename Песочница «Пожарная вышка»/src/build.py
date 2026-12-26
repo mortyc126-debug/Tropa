@@ -3,7 +3,7 @@ from pathlib import Path
 import os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', 'Осенняя тропа (2)', 'index.html')
+SRC = os.path.join(HERE, '..', '..', 'engine', 'base.html')
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..')
 s = open(SRC, encoding='utf-8').read()
 

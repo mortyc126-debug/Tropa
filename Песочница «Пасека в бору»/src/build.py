@@ -1,9 +1,10 @@
 """Build the single-place apiary from the current engine and local scene files."""
 from pathlib import Path
 import os, sys
+import hooks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', 'Осенняя тропа (2)', 'index.html')
+SRC = os.path.join(HERE, '..', '..', 'engine', 'base.html')
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..')
 s = open(SRC, encoding='utf-8').read()
 
@@ -29,13 +30,7 @@ def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
 rep("const PL = PLACES.borovoe;", local("apiary.js") + "\n" + local("bees.js") + "\nconst PL = PLACES.borovoe;")
-rep("function drawLife() { worldT();", "function drawLife() { worldT(); drawApiaryBees();")
-
-rep("  sndUpdate(dt);", "  if (!paused && !document.hidden) stepApiary(dt);\n  sndUpdate(dt);")
-rep("sndCamp(dt); if (!SND.on", "sndCamp(dt); updateApiaryAudio(dt); if (!SND.on")
-# Leave space in the mix near the hives. The forest keeps its original levels.
-rep("lvl(SND.windT, (.075", "const clearingMix = apiaryPresence();\n  lvl(SND.windT, (1 - .28 * clearingMix) * (.075")
-rep("lvl(SND.birds, .33 * act", "lvl(SND.birds, (1 - .35 * clearingMix) * .33 * act")
+hooks.bees(rep, local)
 rep("live && !R.foot ? R.v / 30", "live && !R.foot ? Math.abs(R.v) / 30")
 
 # Reset the cached gain target when muting outside the normal audio tick.

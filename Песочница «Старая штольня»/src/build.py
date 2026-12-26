@@ -1,9 +1,10 @@
 """Build the single-place mine from the current engine and local scene files."""
 from pathlib import Path
 import os, sys
+import hooks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', 'Осенняя тропа (2)', 'index.html')
+SRC = os.path.join(HERE, '..', '..', 'engine', 'base.html')
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..')
 s = open(SRC, encoding='utf-8').read()
 
@@ -29,19 +30,7 @@ def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
 rep("const PL = PLACES.shahty;", local("weathering.js") + "\n" + local("derrick.js") + "\n" + local("blocks.js") + "\n" + local("quarry.js") + "\n" + local("mine.js") + "\nconst PL = PLACES.shahty;")
-# Retain the normal shadow cache and include the back of each stone in tile bounds.
-rep("const c = castShadowV(o.mask, o.mw", "const c = o.sp?.boxBase ? boxShadow(o,v) : castShadowV(o.mask, o.mw")
-rep("function shadowBounds(o, v) {", """function shadowBounds(o, v) {
-  if (o.sp?.boxBase) {
-    const {cv,dx,dy}=objShadow(o,v), left=Math.round(o.x)+dx, top=Math.round(o.y)+dy;
-    return {left,top,right:left+cv.width,bottom:top+cv.height};
-  }""")
-rep("path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, Math.PI * 2);", """if(o.sp?.boxBase){
-        const {l,r,depth}=o.sp.boxBase, back=depth*o.sp.boxBase.shear;
-        path.moveTo(x+l-1,y+1); path.lineTo(x+r+1,y+1);
-        path.lineTo(x+r+1+back,y-depth-1); path.lineTo(x+l-1+back,y-depth-1);
-        path.closePath();
-      }else path.ellipse(x, y, rx, Math.max(1.6, rx * .42), 0, 0, Math.PI * 2);""")
+hooks.blocks(rep, local)
 rep("if (d < 0) return 0; return (tLarge(x, y)", "if (d < 0) return 0; return (quarryGrade(x, y) + tLarge(x, y)")
 rep("ssm(6, 150, d) + rel", "quarryShore(x, y) + rel")
 rep("  drawTracks(cx0, cy0);", "  drawMineRails(); drawTracks(cx0, cy0);")

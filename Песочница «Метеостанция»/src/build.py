@@ -1,9 +1,10 @@
 """Build the single-place weather station from the current engine and local scene files."""
 from pathlib import Path
 import os, sys
+import hooks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, '..', '..', 'Осенняя тропа (2)', 'index.html')
+SRC = os.path.join(HERE, '..', '..', 'engine', 'base.html')
 out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..')
 s = open(SRC, encoding='utf-8').read()
 
@@ -29,12 +30,7 @@ def local(name):
     return (Path(HERE)/name).read_text(encoding="utf-8")
 
 rep("const PL = PLACES.yuzhny;", local("yard.js")+"\n"+local("weather.js")+"\n"+local("airfield.js")+"\n"+local("field.js")+"\nconst PL = PLACES.yuzhny;")
-# Reuse the game's open-backed van with the station's kit and wheelbase.
-rep("PF.van = () => { const sp = t3sprite", "PF.van = () => { let shadowModel; const sp = t3sprite")
-rep("""    return M }, [0]);
-  return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-28, -16, 24, 4]].map(t3w) } };""",
-    """    equipVan(M); t3scale(M,wxVanScale); shadowModel=M; return M }, [0]);
-  return {...sp[0],shadowModel,solids:[[-22,-15,23,1],[-28,-5,-22,3]].map(a=>t3w(a.map(v=>v*wxVanScale)))} };""")
+hooks.van(rep, local)
 rep("function shadowBounds(o, v) {", "function shadowBounds(o, v) { if(o.sp?.shadowModel)return wxShadowBounds(o,v);")
 rep("const c = castShadowV(o.mask,", "const c = o.sp?.shadowModel ? wxShadow(o,v) : castShadowV(o.mask,")
 # The station, the road clearing and the runway each have a forest edge.
@@ -47,10 +43,7 @@ rep("else if (st < .03) c = PAL.stone[2] }", "else if (st < .03) c = PAL.stone[2
 rep("if (o.sp && o.sp.pour) drawPour(o);", "if (o.p === 'wxMast' || o.p === 'wxSock') drawInstruments(o); if (o.sp && o.sp.pour) drawPour(o);")
 rep("WX.wind=WIND.s;GUSTPOS", "stepInstruments(dt);WX.wind=WIND.s;GUSTPOS")
 rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - fieldLookUp(R.x-OX,R.y-OY,H);")
-# The animated parts can extend beyond the narrow, stationary mast.
-rep("if (x0 > cx0 + W + 2 || x0 + o.mw < cx0 - 2 || y0 > cy0 + H + 2 || y0 + o.mh < cy0 - 2) continue; VIS.push(o)",
-    """const pad = o.p === 'wxSock' ? 50 : o.p === 'wxMast' ? 24 : 2;
-    if (x0 > cx0 + W + pad || x0 + o.mw < cx0 - pad || y0 > cy0 + H + pad || y0 + o.mh < cy0 - pad) continue; VIS.push(o)""")
+hooks.mast(rep, local)
 sys.path.insert(0, str(Path(HERE).parents[1] / 'engine'))
 import sandbox_motion
 sandbox_motion.apply(rep)

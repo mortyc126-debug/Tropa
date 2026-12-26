@@ -1,0 +1,178 @@
+"""Compose the location sources with the shared game, without the preview UIs."""
+from pathlib import Path
+import importlib.util
+import re
+import sandbox_layers
+import sandbox_motion
+
+ENGINE = Path(__file__).resolve().parent
+SITES = {
+    'borovoe': ('Пасека в бору', 'apiary bees'),
+    'shahty': ('Старая штольня', 'weathering derrick blocks quarry mine'),
+    'koltso': ('Дубовый холм', 'relief hill oak fur squirrels bath'),
+    'zales': ('Брошенная деревня', 'patina landmarks yards houses relics public plots village'),
+    'yuzhny': ('Метеостанция', 'yard weather airfield field'),
+    'prioz': ('Стоянка у старицы', 'shadows camp oxbow'),
+    'elnino': ('Кордон лесника', 'shadows lodge forest'),
+    'gorny': ('Пожарная вышка', 'shadows tower mountain'),
+    'almaz': ('Бирюзовый карьер', 'shadows machinery quarry'),
+}
+
+
+def compose(base):
+    html = base
+    def rep(old, new, n=1):
+        nonlocal html
+        if html.count(old) != n:
+            raise ValueError(f'Campaign expected {n}, found {html.count(old)}: {old[:100]}')
+        html = html.replace(old, new)
+
+    # Work on the base factories in isolation. Keep occupied homes, vehicles
+    # and windows elsewhere on the map in their original condition.
+    def variants(hook, local, models):
+        nonlocal html
+        saved = html
+        fragments = []
+        for model, end in models.items():
+            i = saved.index('PF.'+model+' = ')
+            fragments.append(saved[i:saved.index('// ---- '+end, i)])
+        html = '\n'.join(fragments)
+        hook(rep, local)
+        for model in models:
+            rep('PF.'+model+' = ', 'PF.'+models_prefix[model]+' = ')
+        result = html
+        html = saved
+        return result
+
+    models_prefix = {'house':'zHouse', 'loo':'zLoo', 'van':'wxVan'}
+    modules = []
+    for key, (name, sources) in SITES.items():
+        path = ENGINE.parent/f'Песочница «{name}»'/'src'
+        def local(file):
+            return (path/file).read_text(encoding='utf-8')
+        if (path/'hooks.py').exists():
+            spec = importlib.util.spec_from_file_location(key, path/'hooks.py')
+            hooks = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(hooks)
+        if key == 'koltso':
+            hooks.tree(rep, local)
+            hooks.life(rep, local)
+        if key == 'shahty':
+            hooks.blocks(rep, local)
+        if key == 'borovoe':
+            hooks.bees(rep, local)
+        if key == 'zales':
+            hooks.apple(rep, local)
+            modules.append(variants(hooks.buildings, local, {'house':'the watermill:', 'loo':'the district van'}))
+        if key == 'yuzhny':
+            hooks.mast(rep, local)
+            modules.append(variants(hooks.van, local, {'van':'a cardboard box'}))
+        js = '\n'.join(local(f+'.js') for f in sources.split())
+        # In a preview OX,OY are the spawn origin. Each venue has its own in play.
+        js = re.sub(r'\bO([XY])\b', lambda m: key+'O'+m[1], js)
+        js = js.replace('LAYER.pool', "LAYER['shahty/pool']")
+        modules.append(f'// {name}\n'+js+f'\nconst [{key}OX,{key}OY] = locate(PLACES.{key});\n')
+    sandbox_motion.apply(rep)
+    sandbox_layers.apply(rep)
+    rep("for (const o of OBJS) if (o.p === 'bike' &&", "for (const o of objsIn(R.x-16,R.y-16,R.x+16,R.y+16)) if (o.p === 'bike' &&")
+    rep('for (const o of OBJS) if (pred(o))', 'for (const o of (SX.roofs ||= OBJS.filter(o=>["tent","van","car","zCar","wxVan"].includes(o.p)))) if (pred(o))')
+    rep("near(o => o.p === 'van' || o.p === 'car')", "near(o => o.p !== 'tent')")
+    rep('!base.flat ', 'base.flat !== true ')
+    rep('f.flat || base.flat ?', 'f.flat || base.flat === true ?')
+    rep('const { blocked, ride, moveFoot }', 'const { blocked, ride, moveFoot, bikeBlocked }')
+    rep('live && !R.foot ? R.v / 30', 'live && !R.foot ? Math.abs(R.v) / 30')
+    rep('SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .1);', 'muteApiaryMaster();')
+    rep('last = performance.now(); resetFrameTiming() });', 'last = performance.now(); resetFrameTiming(); if (document.hidden && SND.ready) muteApiaryMaster() });')
+    rep('stepSquirrels(dt); stepBath(dt);', "if (nearSite('koltso',R.x,R.y)) { stepSquirrels(dt); stepBath(dt) }")
+    rep('!document.hidden) stepApiary(dt);', "!document.hidden && nearSite('borovoe',R.x,R.y)) stepApiary(dt);")
+    rep('if (o.sp && o.sp.pour) drawPour(o);', """if (o.p === 'wxMast' || o.p === 'wxSock') drawInstruments(o);
+    if (o.p === 'mtTower') drawSignal(o);
+    if (o.p === 'oxRod') drawFloat(o);
+    if (o.sp && o.sp.pour) drawPour(o);""")
+    rep('WX.wind=WIND.s;GUSTPOS','stepInstruments(dt);WX.wind=WIND.s;GUSTPOS')
+    rep('function stepBirds(dt) { if (!BSTART) bInit();', "function stepBirds(dt) { if (!BSTART) bInit(); if (nearSite('prioz',R.x,R.y)) visitCove(dt);")
+    rep('drawWater(cx0, cy0); drawCulvertFlow', "drawWater(cx0, cy0); if (nearSite('prioz',R.x,R.y)) drawPads(cx0,cy0); drawCulvertFlow")
+    rep('  drawTracks(cx0, cy0);', "  if (nearSite('shahty',R.x,R.y)) drawMineRails(); drawTracks(cx0, cy0);")
+    rep('function shadowBounds(o, v) {', 'function shadowBounds(o, v) { if(o.sp?.shadowModel)return siteShadows[o.W.P.id][0](o,v);')
+    rep('boxShadow(o,v) : castShadowV(o.mask,', 'boxShadow(o,v) : o.sp?.shadowModel ? siteShadows[o.W.P.id][1](o,v) : castShadowV(o.mask,')
+    fws = next(line for line in html.splitlines() if line.startswith('const FWS = '))
+    rep(fws, '')
+    rep('const PL = PLACES[', '\n'.join(modules)+'\n'+(ENGINE/'sites.js').read_text()+'\n'+fws+'\nconst PL = PLACES[')
+    # The coarse map includes an old pond near Almaz. Only the surveyed
+    # shoreline is authoritative for physics, painting and water sounds here.
+    rep("const S = new Int32Array((W + 1) * (H + 1));", """const [qx,qy]=PLACES.almaz.mapAt;
+  for(let j=qy-10;j<=qy+24;j++)m.fill(0,j*W+qx-32,j*W+qx+1);
+  const S = new Int32Array((W + 1) * (H + 1));""")
+    rep('function placeOf(x, y) { let best', """function placeOf(x, y) {
+  for(const l of layersNear(x,y))if(l.W && l.mat==='glade' && layerD(l,x,y)<30)return l.W;
+  let best""")
+    rep("if (L.ellipse) { const [ex, ey, rx, ry]", """if(L.oxbow || L.pit) {
+      for(let py=0;py<MH;py++)for(let px=0;px<MW;px++){
+        const d=localWater(L,x0+px*K,y0+py*K);
+        if(d<L.bank)g.fillRect(px,py,1,1);
+      }
+    } else if (L.ellipse) { const [ex, ey, rx, ry]""")
+    rep("здесь тропа уйдёт в общую карту", "по тропе")
+    rep("турбаза, деревушка и дорога между ними остаются", "дороги и все места сохраняются")
+    rep("const PLACE_OBJS = [];", """const PLACE_OBJS = [];
+// The forest asks this for each candidate. Index static neighbours once,
+// before the first region is made, instead of scanning the entire district.
+function siteIndex(items,getX,getY){
+  const grid=new Map();
+  for(const o of items){
+    const x=getX(o),y=getY(o);
+    for(let i=Math.floor((x-100)/256);i<=Math.floor((x+100)/256);i++)
+      for(let j=Math.floor((y-100)/256);j<=Math.floor((y+100)/256);j++){
+        const k=lkey(i,j);if(!grid.has(k))grid.set(k,[]);
+        grid.get(k).push(o);
+      }
+  }
+  return (x,y)=>grid.get(lkey(Math.floor(x/256),Math.floor(y/256)))||NOLAYERS;
+}""")
+    rep("const nearObj = (x, y, m) => PLACE_OBJS.some", "const nearObj = (x, y, m, objects=PLACE_OBJS) => objects.some")
+    rep("const nearPlaceThing = nearObj;", """const thingsAt=siteIndex(PLACE_OBJS,o=>o.x,o=>o.y);
+const nearPlaceThing=(x,y,m)=>nearObj(x,y,m,thingsAt(x,y));""")
+    rep("const hides = (x, y) => PREF_SEEN.some", """const buildingsAt=siteIndex(PREF_SEEN,o=>o.x,o=>o.y);
+const hides = (x, y) => buildingsAt(x,y).some""")
+    rep("const placeTreeNear = (x, y, rr) => TPLACED.some", """const treesAt=siteIndex(TPLACED,o=>o[0],o=>o[1]);
+const placeTreeNear = (x, y, rr) => treesAt(x,y).some""")
+    rep("mapRoad('road-mill', V, 12, 978)", "mapRoad('road-mill', V, 12, 978, DAMR.mill=[])")
+    rep('function mapRoad(id, V, w, sd) {','function mapRoad(id, V, w, sd, route) {')
+    rep('wroad: id }); return len }','wroad: id }); if(route)route.push(...C); return len }')
+    rep('if (GAMEMODE) damPlan();', 'if (GAMEMODE) { damPlan(); linkSites() }')
+    rep("if (L.mat === 'path' || L.mat === 'road' && L.id !== 'road') o.line", "if (!L.fixed && L.id !== 'spiral' && (L.mat === 'path' || L.mat === 'road' && L.id !== 'road')) o.line")
+    rep('if (L.mapw) return mapwD(x, y);', '''if (L.mapw) return mapwD(x, y);
+  if (L.oxbow || L.pit) return localWater(L,x,y)-L.bank;
+  if (L.jetty || L.planks) {
+    const [a,b]=L.line;
+    return L.bridge.ux!==0 ? Math.max(a[0]-x,x-b[0],Math.abs(y-a[1])-L.w)
+                           : Math.max(a[1]-y,y-b[1],Math.abs(x-a[0])-L.w);
+  }''')
+    rep('const dw = MAPW.on ? mapwD(x, y) : -1, wet = dw < 0;', 'const dw = localWater(L,x,y), wet = dw < 0;')
+    rep('c = bayColor(x, y, bayDist(x, y));', 'c = L.pit ? pitWater(x,y,d) : L.oxbow ? oxbowColor(x,y,d) : bayColor(x, y, bayDist(x, y));')
+    rep('if (hh < p) { const lr', 'if (hh < p && siteScatter(x,y,hh,p)) { const lr')
+    rep('col = groundShade(groundColor(x, y), x, y, grid)', 'col = siteSurface(groundShade(groundColor(x, y), x, y, grid),x,y)')
+    rep('function terrH(x, y, full = true) {', '''function terrH(x, y, full = true) {
+  const z = hillHeight(x,y) ?? ridgeHeight(x,y) ?? pitLevel(x,y);
+  if (z !== null) return z;
+  if (nearSite('shahty',x,y)) return terrainBase(x,y,full,true);
+  return terrainBase(x,y,full) }
+function terrainBase(x,y,full,mine=false) {''')
+    rep('return (tLarge(x, y) + (tMid(x, y)', 'return ((mine?quarryGrade(x,y):0) + tLarge(x, y) + (tMid(x, y)')
+    rep('ssm(6, 150, d) + rel', '(mine ? quarryShore(x,y) : ssm(6,150,d)) + rel')
+    rep('return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);', 'return hillHit(x,y,rad) || ridgeHit(x,y,rad) || pitHit(x,y,rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);')
+    rep('partOfDay(DAY.h) + slopeText()', 'partOfDay(DAY.h) + slopeText() + hillReadout() + ridgeReadout()')
+    rep('else if (st < .03) c = PAL.stone[2] }', """else if (st < .03) c = PAL.stone[2];
+    if (L.id === 'zales/square') c=zSquare(c,x,y);
+    if (L.id === 'yuzhny/runway' || L.id === 'yuzhny/hangar-pad') c=runwayPixel(x-yuzhnyOX,y-yuzhnyOY,c);
+    if (L.id === 'yuzhny/yard') c=yardPixel(x-yuzhnyOX,y-yuzhnyOY); }""")
+    rep("if (layerD(W.C, x, y) < pad) return true;", "if (layerD(W.C, x, y) < pad || (W.P.id==='yuzhny' && edgeD(x,y)<pad)) return true;")
+    rep('for (const W of PLW) { const d = layerD(W.C, x, y); if (d < m) m = d', "for (const L of layersNear(x,y)) { if(L.mat!=='glade')continue; const d = layerD(L,x,y); if (d < m) m = d")
+    rep('ty = R.y - Math.cos(R.psi) * lead - H * .55;', 'ty = R.y - Math.cos(R.psi) * lead - H * .55 - siteLook(H,lead);')
+    rep('tx = R.x + Math.sin(R.psi) * lead - W / 2,', 'tx = R.x + Math.sin(R.psi) * lead - W / 2 + Math.min(W*.18,82)*smst(1-Math.hypot((R.x-almazOX-2493)/310,(R.y-almazOY-1281)/260)),')
+    rep('@media (max-width:640px){#hint{bottom:', '@media (max-width:640px){#hint{box-sizing:border-box;width:calc(100vw - 32px);bottom:')
+    rep("hb.offsetHeight + 'px'", "(pitHudHeight = hb.offsetHeight) + 'px'")
+    rep('<button id="bSeed"', '<button id="bAtlas" type="button">Карта <b>M</b></button><button id="bSeed"')
+    rep('background:var(--plate);pointer-events:none}', 'background:var(--plate);cursor:pointer}')
+    rep('bDev.onclick = toggleDev;', 'bDev.onclick = toggleDev;\n'+(ENGINE/'atlas.js').read_text())
+    return '\n'.join(line.rstrip() for line in html.split('\n'))

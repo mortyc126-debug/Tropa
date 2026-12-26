@@ -5483,11 +5483,23 @@ function wStep(J, limit) { const { x0, y0, Ls, Ds, Bs, F, PN, ZN, blk } = J;
   if (J.r >= CK) { J.done = true; J.f = J.any ? { x0, y0, F, PN, ZN } : null } }
 // (the fields in view and round it are built a little each frame, the nearest first; a little more while the place is just opening)
 function wFields(cx0, cy0) { const M = 2, ci0 = Math.floor(cx0 / CK), ci1 = Math.floor((cx0 + W) / CK), cj0 = Math.floor(cy0 / CK), cj1 = Math.floor((cy0 + H) / CK), FS = [], todo = [], mx = cx0 + W / 2, my = cy0 + H / 2; let missing = 0;
-  for (let cj = cj0 - M; cj <= cj1 + M; cj++) for (let ci = ci0 - M; ci <= ci1 + M; ci++) { const key = ci + ',' + cj; let J = WJOBS.get(key); if (!J) { J = wJob(ci, cj); WJOBS.set(key, J) }
+  // On arrival keep the baked shore until the entire visible wave field
+  // is ready. Never reuse the previous coast's cached overlay.
+  if (WS.viewX === undefined || Math.abs(cx0-WS.viewX)>CK || Math.abs(cy0-WS.viewY)>CK) {
+    WS.warming = true; WS.hold = 0;
+  }
+  WS.viewX = cx0; WS.viewY = cy0;
+  // Include a turning margin, but release distant fields and unfinished jobs.
+  if (WJOBS.size > (ci1-ci0+9)*(cj1-cj0+9)) {
+    for (const [k,J] of WJOBS)
+      if (J.i<ci0-M-1 || J.i>ci1+M+1 || J.j<cj0-M-1 || J.j>cj1+M+1) WJOBS.delete(k);
+  }
+  for (let cj = cj0 - M; cj <= cj1 + M; cj++) for (let ci = ci0 - M; ci <= ci1 + M; ci++) { const key = ci + ',' + cj; let J = WJOBS.get(key); if (!J) { J = wJob(ci, cj); J.i=ci; J.j=cj; WJOBS.set(key, J) }
     const inView = ci >= ci0 && ci <= ci1 && cj >= cj0 && cj <= cj1;
     if (J.done) { if (J.f && inView) FS.push(J.f) } else { todo.push([Math.hypot(ci * CK + CK / 2 - mx, cj * CK + CK / 2 - my), J]); if (inView) missing++ } }
   if (todo.length) { todo.sort((a, b) => a[0] - b[0]); const limit = performance.now() + (missing || t < 4 ? 12 : 3); for (const [, J] of todo) { wStep(J, limit); if (performance.now() >= limit) break } } // (more while the view itself is not ready: the place is just opening)
-  return FS }
+  if (!missing) WS.warming = false;
+  return WS.warming ? [] : FS }
 // the depth of the water (px, + into the water, - up the beach) at a point, if its field is ready: null where it is not water (the pier, the dam), undefined where it is not known yet
 function wDw(x, y) { const J = WJOBS.get(Math.floor(x / CK) + ',' + Math.floor(y / CK)); if (!J || !J.done) return undefined; if (!J.f) return null; const v = J.f.F[(Math.floor(y) - J.f.y0) * CK + Math.floor(x) - J.f.x0]; return v === WNONE ? null : v * .125 }
 const wFrac = u => u - Math.floor(u);
@@ -5612,7 +5624,7 @@ function drawWater(cx0, cy0) {
             else if (ff > 1.6 && ff < 7.5) { const a = .3 * att * bk * (.3 + .7 * br) * (1 - (ff - 1.6) / 6); if (a > .03) col = pk(DKc, a) } }
           if (!col && dw > 2.5) { // the ripples
             const gi = (((y - goy) & 255) << 8) | ((x - gox) & 255), gg = TG[gi] * .003922, rg = clamp(Math.max(.2, rough0 * (.2 + 1.3 * gg * gg)) + rain * .25, 0, 1.4), // (even in a calm the water has its small ripples)
-             
+
               s = (TA[(((y - oy1) & 63) << 7) | ((x - ox1) & 127)] * .55 + TB[(((y - oy2) & 63) << 7) | ((x - ox2) & 127)] * .45 - 128) * .0078 * (.1 + 2 * rg);
             if (s > .34) { col = pk(HLc, (.27 + .25 * (s - .34)) * (.78 + .22 * WSN[((tick + (gg * 40 | 0)) & 7) << 6]) * sunK + .04); if (rg > .2 && sunK > .25 && wHash(x, y, tick) < 22 * rg) col = pk([255, 255, 250], .9 * sunK) }
             else if (s > .2) col = pk(HLc, .1 * sunK + .02); else if (s < -.42) col = pk(DKc, .28); else if (s < -.24) col = pk(DKc, .15) } }
@@ -7101,7 +7113,7 @@ const PLACES = {};
       { id: 'path-spring', mat: 'path', line: [[790, 344], [792, 400], [804, 442]], w: 6 },
       { id: 'brook', mat: 'brook', line: [[820, 442], [838, 454], [858, 470], [872, 498], [898, 536], [926, 590], [950, 660], [962, 760]], w: 4 },
       { id: 'trail-east', mat: 'road', line: [[704, 346], [832, 342], [960, 317], [1120, 275], [1360, 240]], w: 16 },
-      { id: 'trail-west', mat: 'road', line: [[432, 477], [304, 490], [192, 534], [64, 563], [-192, 576], [-416, 586]], w: 16 },
+      { id: 'trail-west', mat: 'road', line: [[480, 497], [408, 507], [304, 490], [192, 534], [64, 563], [-192, 576], [-416, 586]], w: 16 },
       { id: 'car-park', mat: 'gravel', ellipse: [480, 486, 179, 48], rough: .3 },
       { id: 'square', mat: 'gravel', ellipse: [480, 342, 240, 58], rough: .3 },
       // wheel tracks across the car park to where the cars stand, the earth trodden bare at the porch, the board, the
@@ -7241,7 +7253,7 @@ const PLACES = {};
       { id: 'yard-shed', mat: 'trodden', ellipse: [1470, 374, 64, 22], rough: .2 }, { id: 'yard-fish', mat: 'trodden', ellipse: [620, 268, 120, 30], rough: .3 },
       { id: 'path-1', mat: 'path', line: [[252, 392], [254, 428]], w: 6 }, { id: 'path-2', mat: 'path', line: [[482, 374], [482, 414]], w: 6 }, { id: 'path-3', mat: 'path', line: [[762, 358], [764, 396]], w: 6 },
       { id: 'jetty-apron', mat: 'dirt', ellipse: [PIER.x, PIER.y1 + PIER.ramp + 6, 22, 8], rough: .35 }, { id: 'path-shed', mat: 'path', line: [[1470, 378], [1474, 398]], w: 7 },
-      { id: 'path-beach', mat: 'path', line: [[110, 334], [200, 340], [300, 344], [400, 342], [480, 332], [552, 310], [610, 282], [670, 254], [760, 236], [900, 250]], w: 5 }, // (round the head of the inlet, on the sand's back)
+      { id: 'path-beach', mat: 'path', line: [[120, 377], [190, 385], [206, 406], [283, 403], [333, 372], [338, 334], [365, 297], [430, 294], [498, 271], [525, 255], [581, 226], [650, 229], [760, 224], [900, 232]], w: 5 }, // (round the head of the inlet, on the sand's back)
       { id: 'dirt-1', mat: 'dirt', ellipse: [252, 394, 14, 6], rough: .4 }, { id: 'dirt-2', mat: 'dirt', ellipse: [482, 375, 14, 6], rough: .4 }, { id: 'dirt-3', mat: 'dirt', ellipse: [762, 359, 14, 6], rough: .4 },
       { id: 'dirt-well', mat: 'dirt', ellipse: [388, 399, 18, 7], rough: .4 },
       { id: 'garden-1', mat: 'bed', rect: [228, 480, 372, 540], rough: .3 }, { id: 'garden-2', mat: 'bed', rect: [438, 472, 550, 526], rough: .3 },
@@ -7337,8 +7349,8 @@ const PLACES = {};
       { id: 'road-n', mat: 'road', line: [[300, -40], [400, 60], [500, 190], [560, 330]], w: 13 },
       { id: 'road-s', mat: 'road', line: [[560, 330], [566, 520], [552, 680], [470, 900], [410, 1040]], w: 13 },
       { id: 'path-weir', mat: 'path', line: [[566, 360], [660, 350], [744, 338], [796, 334]], w: 5 },
-      { id: 'path-mill', mat: 'path', line: [[1436, 308], [1484, 328], [1502, 372], [1502, 440], [1478, 484], [1428, 490]], w: 5 },
-      { id: 'path-house', mat: 'path', line: [[1500, 440], [1546, 500], [1586, 588], [1610, 630], [1650, 646]], w: 5 },
+      { id: 'path-mill', mat: 'path', line: [[1436, 308], [1484, 328], [1502, 372], [1502, 440], [1475, 495], [1428, 490]], w: 5 },
+      { id: 'path-house', mat: 'path', line: [[1502, 440], [1496, 472], [1522, 494], [1548, 510], [1549, 541], [1581, 583], [1598, 635], [1650, 646]], w: 5 },
       // the weir and the walk along it; the tailrace from the wheel back to the river
       { id: 'weir', mat: 'weir', line: WEIR, w: 36, walk: 17, rough: .25, spill: [325, 337] },
       { id: 'walk', mat: 'bridge', line: WEIR, w: 17, rough: 0, worn: 1, fresh: [452, 474], bridge: { ux: wux, uy: wuy } },
@@ -7358,7 +7370,7 @@ const PLACES = {};
       { id: 'wheel', p: 'wheel', x: 1380, y: 474, r: 20, seed: 3, spin: 1 },
       { id: 'flume', p: 'flume', x: 1330, y: 474, dx: -42, dn: 140, z: 9, z0: 6, gate: 'weir', rack: 48, box: true, cont: true, seed: 5 },
       { id: 'flume-b', p: 'flume', x: 1360, y: 475, dx: -30, dn: 0, z: 10, z0: 9, gate: 'none', seed: 6 },
-      { id: 'sacks-door', p: 'sacks', x: 1444, y: 480, seed: 3, n: 6 }, { id: 'cart', p: 'cart', x: 1490, y: 514, seed: 4 },
+      { id: 'sacks-door', p: 'sacks', x: 1444, y: 469, seed: 3, n: 6 }, { id: 'cart', p: 'cart', x: 1490, y: 514, seed: 4 },
       // the yard's fence and its two gates (from the walk, and out toward the miller's house), the hitching rail outside, the scales, a lean-to with sacks waiting
       { id: 'yf-n1', p: 'fence', axis: 'x', len: 15, x: 1470, y: 430, seed: 61 }, { id: 'yf-n2', p: 'fence', axis: 'x', len: 47, x: 1519, y: 430, seed: 62 },
       { id: 'yf-e', p: 'fence', axis: 'n', len: 100, x: 1566, y: 530, seed: 63 }, { id: 'yf-s', p: 'fence', axis: 'x', len: 128, x: 1404, y: 530, seed: 64 },
@@ -7382,7 +7394,7 @@ const PLACES = {};
       ...[[900, 376, .7], [950, 388, .5], [1012, 374, .8], [1078, 392, .55], [1150, 372, .7], [1224, 388, .6]].map(([x, y, sz], i) => ({ id: 'race-rock-' + i, t: 'rock', x, y, sz, seed: 980 + i })),
       { id: 'log-river-1', t: 'log', x: 1318, y: 790, seed: 6301 }, { id: 'log-river-2', t: 'log', x: 702, y: 828, seed: 6302 },
       { id: 'millstone-1', p: 'millstone', x: 1546, y: 452, r: 6, seed: 11 }, { id: 'millstone-2', p: 'millstone', x: 1580, y: 520, r: 5, seed: 12 },
-      { id: 'sacks', p: 'sacks', x: 1518, y: 468, seed: 6, n: 4 }, { id: 'barrels', p: 'barrels', x: 1478, y: 448, seed: 7, n: 2 },
+      { id: 'sacks', p: 'sacks', x: 1534, y: 464, seed: 6, n: 4 }, { id: 'barrels', p: 'barrels', x: 1478, y: 448, seed: 7, n: 2 },
       { id: 'logpile', p: 'logpile', x: 1712, y: 616, seed: 14 },
       { id: 'sign', p: 'signpost', dir: 1, text: 'МЕЛЬНИЦА', x: 610, y: 396 },
       { id: 'bench-w', p: 'bench', x: 700, y: 386 },
@@ -7405,7 +7417,7 @@ const PLACES = {};
     // the miller, between the mill, the sacks and his house; an angler on the near bank below the weir
     npcs: [
       { id: 'miller', look: { id: 'miller', sex: 'm', age: 'old', h: 17.4, build: 1.12, skin: 1, hair: [190, 186, 176], cut: 'short', beard: [196, 192, 182], hat: 'cap', hatCol: [176, 170, 156], top: [176, 168, 150], topKind: 'jacket', legs: [92, 86, 76], boots: [52, 44, 36] },
-        route: [[1424, 490, 18, 180], [1474, 490, 0], [1500, 452, 12, 0], [1546, 500, 0], [1586, 588, 0], [1610, 630, 0], [1648, 652, 25, 0], [1610, 630, 0], [1586, 588, 0], [1546, 500, 0]] },
+        route: [[1424, 490, 18, 180], [1474, 490, 0], [1496, 455, 12, 0], [1496, 473, 0], [1548, 510, 0], [1549, 542, 0], [1581, 583, 0], [1598, 635, 0], [1648, 652, 25, 0], [1598, 635, 0], [1581, 583, 0], [1549, 542, 0], [1548, 510, 0], [1496, 473, 0]] },
       { id: 'angler', look: { id: 'angler', sex: 'm', h: 18, build: 1, skin: 2, hair: [70, 52, 40], cut: 'short', hat: 'hood', hatCol: [70, 90, 70], top: [70, 90, 70], topKind: 'jacket', legs: [60, 64, 72], boots: [40, 36, 34], carry: 'bucket' },
         route: [[700, 420, 40, 90], [740, 440, 0], [770, 470, 60, 100], [740, 440, 0]] },
     ],
@@ -9252,7 +9264,7 @@ function fleckChunk(ci, cj, v) { const key = ckey(ci, cj) * 2 + v; let cv = FLK.
     g.save(); g.translate(x - x0, y - y0); g.rotate(.35); g.scale(1, ry / rx); g.fillStyle = gr; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); n++ }
   FLK.set(key, cv = n ? c : null); return cv }
 function drawFlecks(cx0, cy0) { const sun = sunAmt() * LT.sunUp; if (sun < .05) return; ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) { 
+  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {
     const w = WIND.s, ph = .5 + .5 * Math.sin(t * (.6 + 2.2 * w) + ci * 1.7 + cj * 2.3) * Math.min(1, .3 + w * 1.5), dx = Math.round(Math.sin(t * (1 + 2 * w) + ci) * w * 1.5);
     for (const [v, a] of [[0, ph], [1, 1 - ph]]) { const c = fleckChunk(ci, cj, v); if (!c || a < .03) continue; ctx.globalAlpha = a * sun * .9; ctx.drawImage(c, ci * CK + dx, cj * CK) } }
   ctx.restore() }
