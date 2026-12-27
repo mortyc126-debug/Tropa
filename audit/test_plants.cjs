@@ -9,8 +9,24 @@ const source = html.match(/^const SE=.*$/m)[0] + html.match(/^const smst=.*$/m)[
   html.slice(html.indexOf('function h2('),html.indexOf('// ================= rider')) +
   html.slice(html.indexOf('function genPost('),html.indexOf('\n',html.indexOf('const swayU=')));
 const api = new Function('const GAMEMODE=false;\n'+source+'\n'+moduleCode+
-  '\nreturn {createPlantJobs,plantWorkerSource,uniquePlantFrame,Spr,NF}')();
+  '\nreturn {createPlantJobs,plantWorkerSource,uniquePlantFrame,Spr,NF,genLowShrub,mulberry}')();
 const tree = JSON.parse(html.match(/^const TREE_WSRC = (.*);$/m)[1]);
+// A change of foliage must not move the roots, close the gaps between
+// branches or change which pixels overlap the bicycle.
+for(let seed=0;seed<128;seed++){
+  let mask;
+  for(const foliage of ['moss','sedge','ochre','copper',undefined]){
+    const {s,ax,ay}=api.genLowShrub(api.mulberry(seed),seed,{foliage});
+    const [l,t,r,b]=s.bbox();
+    assert.ok(l>0&&t>0&&r<s.w-1&&b<s.h-1,'clipped shrub '+seed);
+    assert.ok(s.has(ax,ay),'missing root '+seed);
+    const pixels=s.d.filter((_,i)=>i%4===3);
+    if(mask)assert.deepEqual(pixels,mask);
+    mask=pixels;
+  }
+}
+const shrub=html.slice(html.lastIndexOf('function growShrub('),html.lastIndexOf('function growJuniper('));
+assert.ok(shrub.length&&tree.includes(shrub),'shrub worker out of sync');
 let reply;
 const worker = {postMessage(message,transfer) { reply=structuredClone(message,{transfer}); }};
 worker.self=worker;

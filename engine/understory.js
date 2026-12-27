@@ -1,5 +1,14 @@
 function fieldHint(type,x,y,seed,stand){
   if(type==='grass')return {herb:fieldHerb(x,y,seed,stand)};
+  if(type==='lowshrub'){
+    const s=stand||standAt(x,y);
+    // Adjacent shoots turn together, with occasional late green leaves.
+    const turn=.75*vn(x/84,y/73,SEED+734)+.25*h2(seed,13,SEED+735);
+    const damp=s===BIOMES.flood||s===BIOMES.bank||s===BIOMES.spruce||s.id==='bog';
+    const dry=s===BIOMES.heath||s===BIOMES.scree||s===BIOMES.pasture||s===BIOMES.meadow;
+    const t=turn+(dry?.13:damp?-.14:0);
+    return {foliage:t<.37?'moss':t<.55?'sedge':t<.71?'ochre':'copper'};
+  }
   if(type!=='mush')return null;
   const s=stand||standAt(x,y);
   const guild=s===BIOMES.birch||s===BIOMES.bank?'birch':
