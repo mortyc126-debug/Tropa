@@ -100,11 +100,17 @@ def compose(base):
     # has the map anchors, shoreline and neighbouring catchments for ecology.
     start=html.index('// the wood: the first place')
     end=html.index('function inPlace(',start)
-    rep(html[start:end],(ENGINE/'biomes.js').read_text()+'\n')
+    rep(html[start:end],(ENGINE/'biomes.js').read_text()+'\n'+(ENGINE/'understory.js').read_text()+'\n')
+    rep("c.S.bt && c.tree ? { bt: c.S.bt } : null",
+        "fieldHint(t,c.x,c.y,c.seed,c.S) || (c.S.bt && c.tree ? {bt:c.S.bt} : null)")
+    rep("t, x, y, seed, 1, 'scatter').W",
+        "t, x, y, seed, 1, 'scatter', fieldHint(t,x,y,seed)).W")
+    rep("t === 'mush' ? 'conif' :", "t === 'mush' ? (extra?.guild || 'conif') :")
     rep("if (sid === 'spruce') c =", """if (S.open || S===BIOMES.scree || S===BIOMES.ridge || S===BIOMES.heath || S===BIOMES.young || S===BIOMES.bank)
       c = openFloor(S,x,y,g);
     else if (sid === 'spruce') c =""")
     rep("const p = (mat === 'road' || mat === 'gravel' ? .07", """const cover = mat==='forest' ? standAt(x,y) : null;
+    trailFind(set,x,y,mat,cover);
     if(cover && (cover.open || cover===BIOMES.scree || cover===BIOMES.heath)) meadowDetail(set,x,y,cover,hh);
     const p = (mat === 'road' || mat === 'gravel' ? .07""")
     rep("mat === 'forest' ? .7 : .34","cover ? .7*cover.litter : .34")

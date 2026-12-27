@@ -26,7 +26,7 @@ def main():
     template = ROOT/'engine/base.html'
     original = template.read_text(encoding='utf-8')
     result = original
-    for name in ('engine/canvas2d.js', 'engine/physics.js', 'engine/world.js', 'engine/plants.js'):
+    for name in ('engine/canvas2d.js', 'engine/physics.js', 'engine/world.js', 'engine/plants.js', 'engine/trail_audio.js'):
         result = embed(result, name, (ROOT/name).read_text(encoding='utf-8'))
     if result != original:
         if args.check:

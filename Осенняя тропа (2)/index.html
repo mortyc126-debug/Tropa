@@ -1668,8 +1668,8 @@ function soundInit(ctxIn){
   const comp=A.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=12;comp.ratio.value=2;comp.attack.value=.02;comp.release.value=.4;
   master.connect(fogLP);fogLP.connect(warm);warm.connect(soft);soft.connect(comp);comp.connect(A.destination);
   const rev=A.createConvolver();rev.buffer=makeIR(A,1.6);const revOut=A.createGain();revOut.gain.value=.6;rev.connect(revOut);revOut.connect(master);
-  SND.master=master;SND.fogLP=fogLP;SND.rev=rev;SND.T={pecker:25+Math.random()*30,owl:40+Math.random()*40,drip:1,crunch:0,leaf:0};SND.last={};
-  SND.prevPuddle=false;SND.prevPlank=0;SND.ready=false;
+  SND.master=master;SND.fogLP=fogLP;SND.rev=rev;SND.T={pecker:25+Math.random()*30,owl:40+Math.random()*40,drip:1,distance:0,canopy:0};SND.last={};
+  SND.ready=false;
   return soundLoad(A).then(()=>{soundGraph(A);SND.ready=true})}
 
 function soundGraph(A){const B=SND.buf;
@@ -1695,18 +1695,13 @@ function soundGraph(A){const B=SND.buf;
   SND.roll=bed(makeNoise(A,'brown',6.7),[['bandpass',320,.7],['lowpass',900,.7]],.25);
   {const sr=B.water.sampleRate,n=Math.floor(6.55*sr),w=A.createBuffer(1,n,sr);w.getChannelData(0).set(B.water.getChannelData(0).subarray(0,n));SND.wadeBuf=w}
   SND.slosh=bed(SND.wadeBuf,[['lowpass',2600,.6]],.3);
-  // a wheel sucking out of bog mud: noise rung through a falling resonance (three of them, so it never repeats)
-  {const sr=A.sampleRate;SND.squ=[0,1,2].map(j=>{const n=Math.floor(sr*(.16+.06*j)),b=A.createBuffer(1,n,sr),d=b.getChannelData(0);let y1=0,y2=0,m=0;
-    for(let i=0;i<n;i++){const u=i/n,f=(900-600*u)*(1+.15*j),w=2*Math.PI*f/sr,a1=2*.985*Math.cos(w),a2=-.985*.985,x=(Math.random()*2-1)*Math.pow(1-u,1.5)*(u<.08?u/.08:1),y=x*.08+a1*y1+a2*y2;y2=y1;y1=y;d[i]=y;m=Math.max(m,Math.abs(y))}
-    for(let i=0;i<n;i++)d[i]/=m||1;return b})}
-  // a plank's knock under the wheel: a short damped low tone with a woody click
-  {const sr=A.sampleRate,n=Math.floor(sr*.12),b=A.createBuffer(1,n,sr),d=b.getChannelData(0);
-   for(let i=0;i<n;i++){const u=i/sr;d[i]=(Math.sin(2*Math.PI*105*u)*.8+Math.sin(2*Math.PI*240*u)*.3)*Math.exp(-u*38)+(Math.random()*2-1)*Math.exp(-u*400)*.5}SND.knock=b}
+  makeTrailContacts(A);
   // a moth's wingbeat: a breath of noise pulsing ~30 times a second, rising and fading as it passes the lamp
   {const sr=A.sampleRate,n=Math.floor(sr*.45),b=A.createBuffer(1,n,sr),d=b.getChannelData(0);let lp=0;const f=28+Math.random()*8;
    for(let i=0;i<n;i++){const t_=i/sr,env=Math.sin(Math.PI*t_/.45),am=Math.pow(Math.abs(Math.sin(Math.PI*f*t_)),3);lp+=((Math.random()*2-1)-lp)*.35;d[i]=lp*env*am}SND.flutter=b}
-  SND.LOOPS=[SND.birds,SND.windT,SND.windL,SND.rainLv,SND.rainLt,SND.rainHv,SND.stream,SND.rumble,SND.hiss,SND.roll,SND.slosh];
-  ['birds','windT','windL','rainLv','rainLt','rainHv','stream','rumble','hiss','roll','slosh'].forEach(n=>SND[n].name=n);
+  SND.reeds=bed(makeNoise(A,'pink',5.8),[['bandpass',1650,.54],['lowpass',4150,.5]],.85);
+  SND.LOOPS=[SND.reeds,SND.birds,SND.windT,SND.windL,SND.rainLv,SND.rainLt,SND.rainHv,SND.stream,SND.rumble,SND.hiss,SND.roll,SND.slosh];
+  ['reeds','birds','windT','windL','rainLv','rainLt','rainHv','stream','rumble','hiss','roll','slosh'].forEach(n=>SND[n].name=n);
   // crunch bus for bits of gravel and leaves under the tyre
   const cb=A.createBiquadFilter();cb.type='highpass';cb.frequency.value=260;const cl=A.createBiquadFilter();cl.type='lowpass';cl.frequency.value=3800;cl.Q.value=.5;const cg=A.createGain();cg.gain.value=1;cb.connect(cl);cl.connect(cg);cg.connect(SND.master);SND.crunchIn=cb}
 const nowA=()=>SND.ctx.currentTime;
@@ -8048,6 +8043,126 @@ function meadowDetail(set,x,y,s,r){
   }
 }
 
+function fieldHint(type,x,y,seed,stand){
+  if(type==='grass')return {herb:fieldHerb(x,y,seed,stand)};
+  if(type!=='mush')return null;
+  const s=stand||standAt(x,y);
+  const guild=s===BIOMES.birch||s===BIOMES.bank?'birch':
+    s===BIOMES.spruce||s===BIOMES.pine||s===BIOMES.ridge?'conif':
+    s===BIOMES.hazel||s===BIOMES.young?'russula':'decid';
+  return {guild};
+}
+
+// Pick a dominant species per patch, leaving short grass between patches.
+// Only vary existing soft plants; a change of species cannot close a path.
+function fieldHerb(x,y,seed,stand){
+  const s=stand||standAt(x,y);
+  const a=vn(x/94,y/67,SEED+731),b=vn(x/154,y/124,SEED+732);
+  if(h2(seed,19,SEED+733)>.15+.79*a)return null;
+  if(s===BIOMES.flood||s===BIOMES.bank||s.id==='bog'){
+    if(wetMargin(x,y)>.55&&a>.50)return 'cattail';
+    return b>.39?'rush':'dock';
+  }
+  if(s===BIOMES.meadow||s===BIOMES.pasture)
+    return b<.33?'umbel':b<.61?'oats':b<.78?'tansy':'dock';
+  if(s===BIOMES.heath||s===BIOMES.pine||s===BIOMES.ridge||s===BIOMES.scree)
+    return b<.71?'heather':'oats';
+  if(s===BIOMES.spruce||s===BIOMES.oak)return a>.62?'dock':null;
+  return b>.48?'fireweed':'umbel';
+}
+
+const trailPalette={
+  // From contact shadow through lit upper edges.
+  wood:P(['#382a20','#563922','#784f2a','#ad7541','#d2a15d']),
+  bark:P(['#43392c','#796954','#ab9675','#c6b89a','#e3d3b1']),
+  moss:P(['#383725','#4a4b24','#63632b','#818139','#9b9b52']),
+  rust:P(['#452d23','#774033','#a45738','#c67a43','#dfaa61']),
+  slate:P(['#3d3630','#585045','#726958','#92866f','#b7a88e'])
+};
+// A small item is stamped only once, while baking the terrain, beneath the
+// rider, rain, tree shadows and moving leaves. Keep its radius within 6 px:
+// neighbouring chunks bake one extra 6 px cell around their edges.
+function trailFind(set,x,y,mat,s){
+  const v=h2(x,y,SEED+734);
+  if(v>.057)return;
+  const sand=mat==='beach',yard=mat==='glade'||mat==='dirt';
+  if(!s&&!sand&&!yard&&mat!=='gravel')return;
+  const patch=vn(x/71,y/43,SEED+735);
+  if(v>(yard ? .009 : sand ? .026 : s?.open ? .015 : .048)*(.28+1.24*patch))return;
+  const r=mulberry((h2(x,y,SEED+736)*4294967296)>>>0);
+  const sx=r()<.5?-1:1,sy=r()<.5?-1:1;
+  const {wood,bark,moss,rust,slate}=trailPalette;
+  const dot=(u,v,c)=>set(x+u*sx,y+v,c);
+  const roll=r();
+  if(sand||mat==='gravel'||s===BIOMES.scree||s===BIOMES.ridge){
+    // Debris fans: thin shale flakes, quartz chips and the odd open shell.
+    const pal=sand||r()<.21?bark:slate;
+    for(let i=0;i<2+Math.floor(patch*4);i++){
+      const u=Math.floor(r()*8)-4,v=Math.floor(r()*5)-2;
+      dot(u,v+1,pal[1]);dot(u,v,pal[3]);
+      if(r()<.6){dot(u+1,v,pal[2]);dot(u-1,v,pal[4])}
+    }
+    if(!sand||roll>.26)return;
+    for(let i=-2;i<=2;i++){dot(i,1,bark[1]);dot(i,0,bark[3]);dot(i,-1+Math.floor(Math.abs(i)/2),bark[4])}
+    dot(0,-1,bark[2]);dot(0,-2,bark[4]);
+  }else if(roll<.09){
+    // A barred flight feather, broken quill still showing.
+    for(let i=-4;i<=3;i++){
+      const v=Math.floor(i*.55)*sy;
+      if(i>-3&&i<3){dot(i,v+1,slate[1]);dot(i,v-1,i%2?slate[3]:slate[2])}
+      dot(i,v,i<0?bark[3]:slate[4]);
+    }
+  }else if(yard){
+    // Split kindling and curls of shavings by inhabited or derelict buildings.
+    const pal=r()<.65?wood:bark;
+    for(let i=-3;i<=3;i++){
+      const v=Math.round(i*.28)*sy;
+      dot(i,v+1,wood[0]);dot(i,v,pal[2]);dot(i,v-1,r()<.25?pal[3]:pal[4]);
+    }
+    dot(4,2,pal[3]);dot(-3,3,pal[4]);dot(-2,3,pal[2]);
+  }else if(s===BIOMES.oak||s===BIOMES.hazel){
+    // Broken acorns in pairs under the oaks.
+    for(const [u,v] of [[-2,-1],[2,1]]){
+      const palette=r()<.6?wood:rust;
+      dot(u,v+1,wood[0]);dot(u-1,v,palette[3]);dot(u,v,palette[2]);
+      dot(u-1,v-1,wood[1]);dot(u,v-1,wood[0]);dot(u+1,v-2,wood[2]);
+    }
+  }else if(s===BIOMES.birch||s===BIOMES.bank||s===BIOMES.young){
+    // Rolled, peeling strips of silver birch bark.
+    for(let i=-3;i<=3;i++){
+      const v=Math.round(.46*i)*sy;
+      dot(i,v+1,bark[0]);dot(i,v,i===-1||i===2?bark[1]:bark[3]);
+      if(i<3)dot(i,v-1,r()<.36?bark[2]:bark[4]);
+    }
+    dot(-3,-2*sy-2,bark[3]);
+  }else if(s===BIOMES.wind||(!s.open&&roll<.29)){
+    // Snapped mossy bough. A few have small shelf fungi.
+    for(let i=-5;i<=5;i++){
+      const v=Math.round(i*.35)*sy;
+      dot(i,v+1,wood[0]);dot(i,v,i===5?wood[4]:wood[1]);
+      dot(i,v-1,r()<.58?moss[2]:wood[2]);
+      if(i<0&&r()<.55)dot(i,v-2,moss[3]);
+    }
+    dot(0,-2,wood[1]);dot(1,-3,wood[2]);dot(1,-4,wood[1]);
+    if(roll<.2){dot(-2,1,rust[1]);dot(-3,1,rust[3]);dot(-2,2,bark[3])}
+  }else if(s===BIOMES.spruce||s===BIOMES.pine||s===BIOMES.heath){
+    const len=s===BIOMES.spruce?4:3;
+    for(let i=-len;i<=len;i++){
+      const v=Math.round(i*.44)*sy;
+      dot(i,v+1,wood[0]);dot(i,v,wood[(i&1)?1:2]);
+      if(Math.abs(i)<len)dot(i,v-1,wood[(i&1)?3:2]);
+    }
+  }else{
+    // Sorrel rosettes with bronze edges and a few spent flowers.
+    for(let i=0;i<7;i++){
+      const a=i*.898+r()*.3,u=Math.round(3*Math.cos(a)),v=Math.round(2*Math.sin(a));
+      dot(u,v+1,moss[0]);dot(u*.55,v*.55,moss[1]);
+      dot(u,v,r()<.28?rust[2]:moss[3]);dot(u,v-1,moss[4]);
+    }
+    if(roll>.64){dot(0,-1,rust[3]);dot(1,-1,bark[4])}
+  }
+}
+
 function inPlace(x, y, pad) { for (const W of PLW) { if (layerD(W.C, x, y) < pad || (W.P.id==='yuzhny' && edgeD(x,y)<pad)) return true; for (const Z of W.P.zones || []) { const [lx, ly] = W.toL(x, y); if (lx > Z[0] && lx < Z[2] && ly > Z[1] && ly < Z[3]) return true } } return false }
 // how far a point lies outside the nearest place's clearing (px; less than nought inside it)
 const edgeD = (x, y) => { let m = 1e9; for (const L of layersNear(x,y)) { if(L.mat!=='glade')continue; const d = layerD(L,x,y); if (d < m) m = d } return m };
@@ -8205,6 +8320,7 @@ function plantWorkerSource() {
   return `
 const swayU = ${swayU}, smst = ${smst}, SE = ${JSON.stringify(SE)};
 const distinctPose = ${distinctPose};
+(${installWildPlants})();
 (${installPlantHandler})(${uniquePlantFrame}, ${cropPoses});
 `;
 }
@@ -8294,6 +8410,82 @@ function createPlantJobs(queue) {
   function stats() { return {pending:jobs.size, completed, failed, cancelled}; }
   return {submit, finish, cancel, failWorker, stats};
 }
+
+// Keep the existing grass collision/brush response. The same generator and
+// fixed anchor are used for the rest pose, the worker and synchronous fallback.
+function installWildPlants() {
+  const ordinary=MAKERS.grass;
+  const green=[[50,53,25],[74,79,31],[100,103,41],[144,134,54]];
+  const straw=[[74,49,26],[119,82,35],[163,119,53],[196,158,88]];
+  const russet=[[74,39,24],[118,52,29],[157,72,37],[189,107,56]];
+  const rush=[[39,49,23],[55,76,34],[89,106,47],[133,138,69]];
+  const mauve=[[82,45,54],[114,59,71],[162,86,103],[199,136,135]];
+  MAKERS.grass=(r,seed,hint,sw=0)=>{
+    const kind=hint?.herb;
+    if(!kind)return ordinary(r,seed,hint,sw);
+    const s=new Spr(37,29),ax=18,ay=27;
+    const dot=(x,y,c)=>s.set(ax+x,ay-y,c);
+    const wet=kind==='rush'||kind==='cattail',dry=kind==='oats'||kind==='umbel';
+    const pal=wet?rush:dry?straw:kind==='dock'?russet:green;
+    const aspect=.74+r()*.36;
+    // Keep roots fixed. Stems bend most at the top and the seed heads
+    // follow their tips without changing the random sequence between frames.
+    const tip=(x,h,lean,y)=>x+lean*y/h+sw*2.65*(y/h)**2;
+    const blades=wet?12:kind==='heather'?9:6;
+    for(let i=0;i<blades;i++){
+      const x=r()*7-3.5,h=Math.round((3+r()*(wet?10:4))*aspect);
+      const lean=(i%2?1:-1)*(1+r()*4),col=r()<.2?straw:pal;
+      for(let y=0;y<=h;y++){
+        const u=tip(x,h,lean,y);
+        dot(u,y,col[y<2?0:y<h*.62?1:2]);
+        if(y>1&&y<h-1&&i%3===0)dot(u+1,y,col[1]);
+      }
+    }
+    const stems=kind==='rush'?0:kind==='heather'?6:kind==='cattail'?2:3+Math.floor(r()*2);
+    for(let i=0;i<stems;i++){
+      const x=r()*5-2.5,lean=1.6*x+r()*2-1;
+      const h=Math.round((kind==='cattail'?15:kind==='heather'?6:10)*aspect+r()*3);
+      for(let y=1;y<=h;y++){
+        const u=tip(x,h,lean,y);
+        dot(u,y,pal[y<3?0:y>h*.55?2:1]);
+        if(!dry&&!wet&&y%3===1&&y<h-2){
+          const dir=(y+i)%2?1:-1;
+          dot(u+dir,y,pal[1]);dot(u+2*dir,y+1,pal[2]);dot(u+dir,y+1,pal[2]);
+        }
+      }
+      const u=tip(x,h,lean,h),dir=lean<0?-1:1;
+      if(kind==='cattail'){
+        for(let j=0;j<5;j++){
+          dot(u,j+h,russet[0]);dot(u+1,j+h,j===4?straw[2]:straw[1]);
+        }
+        dot(u,h+5,straw[3]);
+      }else if(kind==='umbel'||kind==='tansy'){
+        const bloom=kind==='tansy'?[212,144,36]:[195,173,133];
+        for(let j=-2;j<=2;j++){
+          const v=h+(Math.abs(j)===2?1:2);
+          dot(u+j*.5,h+1,pal[2]);dot(u+j,v,straw[1]);
+          if(r()>.12)dot(u+j,v+1,bloom);
+        }
+      }else if(kind==='oats'){
+        for(let j=0;j<5;j++){
+          const a=u+dir*j*.65;
+          dot(a,h+j,straw[2]);dot(a+dir,h+j-(j%2),straw[3]);
+        }
+      }else{
+        const head=kind==='heather'||kind==='fireweed'?mauve:russet;
+        const n=kind==='heather'?4:6;
+        for(let j=0;j<n;j++){
+          const a=u+dir*j*.25;
+          dot(a,h+j,head[1]);
+          if(r()>.2)dot(a+(j%2?1:-1),h+j,head[2+(j%3===0?1:0)]);
+        }
+        dot(u+dir*n*.25,h+n,kind==='fireweed'?[205,184,147]:head[3]);
+      }
+    }
+    return {s,ax,ay,shadowR:3};
+  };
+}
+installWildPlants();
 // END engine/plants.js
 const RG = 256, REGIONS = new Map(), BQ = createBuildQueue();
 const regionStream = createRegionStream({
@@ -8305,7 +8497,7 @@ function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return
   for (let cj = cj0; cj < cj1; cj++) for (let ci = ci0; ci < ci1; ci++) { const c = cellCand(ci, cj); if (!c || c.x < x0 || c.x >= x0 + RG || c.y < y0 || c.y >= y0 + RG) continue;
     let t = c.t, sz = c.sz; if (c.tree && !cellKeeps(ci, cj, c)) { const r = mulberry(c.seed + 5); t = wpick(r, c.S.under); sz = 1 }
     if (BEACHLESS.has(t) && matAt(c.x, c.y) === 'beach') continue; // (a crowded tree turned into low growth: not on the sand)
-    list.push(addGen(`f${ci}_${cj}`, t, c.x, c.y, c.seed, sz, 'forest', c.S.bt && c.tree ? { bt: c.S.bt } : null));
+    list.push(addGen(`f${ci}_${cj}`, t, c.x, c.y, c.seed, sz, 'forest', fieldHint(t,c.x,c.y,c.seed,c.S) || (c.S.bt && c.tree ? {bt:c.S.bt} : null)));
     // a second, smaller layer in a thicket: more stems of hazel between the trees
     const S = c.S; if (S.extra && h2(ci, cj, SEED + 307) < S.extra.p) { const x2 = c.x + (h2(ci, cj, SEED + 308) - .5) * FCELL * .8, y2 = c.y + FCELL * .45, r = mulberry(c.seed + 9);
       if (!nearPath(x2, y2, 14) && !inPlace(x2, y2, 8) && !nearPlaceThing(x2, y2, 10) && matAt(x2, y2) !== 'beach') list.push(addGen(`f${ci}_${cj}b`, wpick(r, S.extra.kinds), x2, y2, (r() * 1e9) | 0, 1, 'forest')) } }
@@ -15376,7 +15568,7 @@ const SURF = { bed: { v: 20, snd: 'grass' }, forest: { v: 26, snd: 'grass' }, po
 // game's own generators (and get their eight swaying poses); prefabs are drawn by prefabs.js.
 const OBJS = [];
 const TRUNK = { post: 1.2, snag: 3.4, pine: 2.6, spruce: 2.6, larch: 2.4, birch: 2.2, aspen: 2.2, rowan: 2.2, decid: 3.2, bare: 2.6, rock: 4.5, stump: 3, anthill: 5, log: 5, sapling: 1.5 };
-const HINT = (t, sz, extra) => (t === 'mush' ? 'conif' : { sz, ...(extra || {}) });
+const HINT = (t, sz, extra) => (t === 'mush' ? (extra?.guild || 'conif') : { sz, ...(extra || {}) });
 function addGen(id, t, x, y, seed, sz, from, extra) { const o = { id, kind: 'gen', t, type: t, x, y, wy: y, seed: seed >>> 0, sz, hint: HINT(t, sz, extra), fi: REST, from }; OBJS.push(o); BQ.add(o); return o }
 function addPrefab(id, p, x, y, params, from) { const o = { id, kind: 'prefab', p, type: p, x, y, wy: y, params, from }; OBJS.push(o); BQ.add(o); return o }
 for (const W of PLW) for (const o of W.P.objects) { const [x, y] = W.toW(o.x, o.y), q = o.p ? addPrefab(W.pre + o.id, o.p, x, y, o, 'place') : addGen(W.pre + o.id, o.t, x, y, o.seed ?? hashStr(o.id), o.sz ?? 1, 'place', o.bt ? { bt: o.bt } : null); q.W = W; q.pid = o.id }
@@ -15424,7 +15616,7 @@ for (const Ln of WORLD_LINES) { if (Ln.custom) continue; const A = PLACES[Ln.fro
 // scatter: small things sown inside a layer, deterministic
 for (const W of PLW) for (const S of W.P.scatter || []) { const r = mulberry(S.seed), L = LAYER[W.pre + S.in]; let n = 0;
   for (let k = 0; k < S.n * 8 && n < S.n; k++) { const BB = S.box ? [...W.toW(S.box[0], S.box[1]), ...W.toW(S.box[2], S.box[3])] : L.bb, x = BB[0] + r() * (BB[2] - BB[0]), y = BB[1] + r() * (BB[3] - BB[1]), t = wpick(r, S.kinds), seed = (r() * 1e9) | 0;
-    if (!scatterOK(S, L, t, x, y, W)) continue; if (nearPath(x, y, S.clear) || nearObj(x, y, 14)) continue; addGen(W.pre + S.id + '-' + (++n), t, x, y, seed, 1, 'scatter').W = W } }
+    if (!scatterOK(S, L, t, x, y, W)) continue; if (nearPath(x, y, S.clear) || nearObj(x, y, 14)) continue; addGen(W.pre + S.id + '-' + (++n), t, x, y, seed, 1, 'scatter', fieldHint(t,x,y,seed)).W = W } }
 PLACE_OBJS.push(...OBJS); const thingsAt=siteIndex(PLACE_OBJS,o=>o.x,o=>o.y);
 const nearPlaceThing=(x,y,m)=>nearObj(x,y,m,thingsAt(x,y));
 // the cleared strip under the power line: no trees within some 1.5 m of it (the ground under each span and exit)
@@ -15648,6 +15840,7 @@ function bakeChunk0(ci, cj, pre) { const key = ckey(ci, cj);
   for (let cy = Math.floor(y0 / 6) - 1; cy <= Math.ceil((y0 + CK) / 6); cy++) for (let cx = Math.floor(x0 / 6) - 1; cx <= Math.ceil((x0 + CK) / 6); cx++) {
     const hh = h2(cx, cy, SEED + 70), x = cx * 6 + Math.floor(h2(cx, cy, SEED + 71) * 6), y = cy * 6 + Math.floor(h2(cx, cy, SEED + 72) * 6), mat = matAt(x, y);
     const cover = mat==='forest' ? standAt(x,y) : null;
+    trailFind(set,x,y,mat,cover);
     if(cover && (cover.open || cover===BIOMES.scree || cover===BIOMES.heath)) meadowDetail(set,x,y,cover,hh);
     const p = (mat === 'road' || mat === 'gravel' ? .07 : mat === 'path' ? .12 : mat === 'pond' ? .05 : mat === 'bridge' ? .07 : mat === 'lake' || mat === 'weir' && weirFace(x, y) ? 0 : mat === 'beach' ? .1 : mat === 'dam' ? .05 : cover ? .7*cover.litter : .34) * (.55 + .9 * vn(x * .025, y * .025, SEED + 2020)) * LITTERK;
     if (hh < p && siteScatter(x,y,hh,p)) { const lr = mulberry((Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663) ^ SEED) >>> 0), K = lkPick(leafSpAt(x, y, lr), lr); lkStamp(set, x, y, K, Math.floor(lr() * 8), mat === 'road' || mat === 'path' ? .35 + lr() * .3 : lr() * .4) } }
@@ -15923,8 +16116,8 @@ const SOFT = { bush: { r: 7, drag: 1.1, sh: .32, snd: 1, lv: 1 }, barebush: { r:
   fern: { r: 6, drag: .3, sh: .5, snd: .6 }, grass: { r: 5, drag: .15, sh: .55, snd: .35 }, reed: { r: 5, drag: .2, sh: .5, snd: .5 },
   mush: { r: 2.5, drag: 0, sh: .5, crush: 1 }, branch: { r: 9, drag: .25, sh: 0, snap: 1 } };
 const BRUSH = new Set(), INB = new Set(); let kickAcc = 0; // (INB: the bushes the bike is in, till it is well clear of them)
-function brushSnd(o, S, sp) { if (!SND.on || !SND.ctx || !SX.ready || !SX.buf.leaves) return; const pan = clamp((o.x - R.x) / 40, -.8, .8);
-  if (S.snd && t - (o.sndT || -9) > .22) { o.sndT = t; const b = SX.buf.leaves; shot(b, Math.random() * (b.duration - .6), .28 + Math.random() * .25, clamp(.08 + sp * .012, 0, .45) * S.snd, { rate: .9 + Math.random() * .3, pan, hp: 600 });
+function brushSnd(o, S, sp) { if (!SND.on || !SND.ctx || !SND.ready || !SND.buf.leaves) return; const pan = clamp((o.x - R.x) / 40, -.8, .8);
+  if (S.snd && t - (o.sndT || -9) > .22) { o.sndT = t; const b = SND.buf.leaves; shot(b, Math.random() * (b.duration - .6), .28 + Math.random() * .25, clamp(.055 + sp * .008, 0, .29) * S.snd * (1-.42*WET), { rate: .9 + Math.random() * .3, pan, hp: 600 });
     if (S.twig && Math.random() < .5) twigSnap(pan, .5) } }
 // a dry twig cracking: two or three very short bursts of bright noise
 function twigSnap(pan, k = 1) { if (!SND.on || !SND.ctx || !SX.buf.white) return; const n = 1 + (Math.random() * 3 | 0);
@@ -16717,11 +16910,143 @@ function drawMurk() { const murk = clamp(Math.max(LT.murk, LT.dark * (.14 + .86 
 // ================= sound =================
 // The game's sound beds and one-shots, mixed for free riding: wind in the crowns, birds by the hour, rain, the tyres
 // on each surface, gravel crunching, leaves kicked up, and the spring's trickle as you come near it.
-// a footfall: a soft thud on a road or a path, a crunch on gravel and the dam, a rustle in the leaves and the grass, a slap in water
-function footStep(S) { const run = R.gk === 'run', m = R.surf, wet = m === 'brook' || m === 'pond' || INPUD;
-  if (wet && SND.buf.water) { shot(SND.buf.water, WSPL[Math.floor(Math.random() * WSPL.length)], .18, .05 + (run ? .04 : 0), { rate: 1.1 + Math.random() * .3, pan: rp(.1), fade: .02 }); return }
-  const gr = S === 'gravel', b = S === 'grass' ? SND.buf.leaves : SND.buf.gravel; if (!b) return; const d = (S === 'grass' ? .07 : .05) + Math.random() * .03;
-  shot(b, Math.random() * (b.duration - .15), d, (gr ? .07 : S === 'grass' ? .05 : .035) * (run ? 1.4 : 1) * (.8 + .4 * Math.random()), { rate: (S === 'road' ? .62 : .8) + Math.random() * .2, pan: rp(.12), lp: S === 'road' ? 1400 : 0, fade: .008, to: SND.crunchIn }) }
+// BEGIN engine/trail_audio.js
+// Surface, tyre resonance, cutoff, rolling level, contacts per 30 px.
+// The last value controls isolated sounds by distance, not time at rest.
+const trailMaterials={
+  dirt:    [320, 900,.030, 6],
+  stone:   [480,1550,.046,14],
+  sand:    [365, 770,.021, 5],
+  leaf:    [270,1160,.021, 4],
+  needle:  [245, 870,.018, 3],
+  grass:   [215, 690,.015, 2],
+  timber:  [175, 620,.037, 6],
+  mud:     [135, 500,.016, 2],
+  water:   [150, 490,.009, 2]
+};
+
+function trailMaterial(surface,stand,puddle){
+  if(surface==='bridge')return 'timber';
+  if(puddle||['river','lake','brook','pond'].includes(surface))return 'water';
+  if(surface==='bog')return 'mud';
+  if(surface==='beach')return 'sand';
+  if(surface==='forest'){
+    if(stand.id==='scree')return 'stone';
+    if(stand.open)return 'grass';
+    return ['spruce','bor','ridge','heath'].includes(stand.id)?'needle':'leaf';
+  }
+  const base=SURF[surface]?.snd;
+  return base==='gravel'?'stone':base==='grass'?'grass':'dirt';
+}
+
+// Sample the surroundings as well as the road. Crossfade at edges instead
+// of switching every time a wheel crosses a 12 px patch of vegetation.
+function trailCanopy(x,y){
+  // The regional stand alone cannot tell an open yard from the surrounding
+  // wood. Use trunks already loaded around the listener, with a soft edge.
+  let shade=0;
+  for(const o of objsIn(x-115,y-115,x+115,y+115)){
+    const radius=CROWN_R[o.t];
+    if(!radius||o.gone)continue;
+    const dx=o.x-x,dy=o.y-y,w=1-(dx*dx+dy*dy)/(115*115);
+    if(w>0)shade+=w*Math.min(1.35,radius*(o.sz||1)/16);
+  }
+  return Math.min(1,shade/9);
+}
+
+// Prepare short effects once. Select real noisy stretches for the small
+// grains, excluding both silence and hard transients at the cut.
+function makeTrailContacts(A){
+  const sr=A.sampleRate;
+  SND.grains={};
+  for(const name of ['leaves','gravel']){
+    const b=SND.buf[name],data=b.getChannelData(0),step=Math.round(sr*.032);
+    const cuts=[];
+    for(let i=0;i+step*5<data.length;i+=step){
+      let sum=0;
+      for(let j=0;j<step*2;j+=4)sum+=data[i+j]**2;
+      const rms=Math.sqrt(2*sum/step);
+      if(rms>.043&&rms<.135)cuts.push(i/sr);
+    }
+    SND.grains[name]=cuts;
+  }
+  // Body flex, a second short rattle and a muted edge over the board joint.
+  const n=Math.floor(.12*sr),knock=A.createBuffer(1,n,sr),out=knock.getChannelData(0);
+  let dull=0;
+  for(let i=0;i<n;i++){
+    const t=i/sr,noise=Math.random()*2-1;
+    dull+=.105*(noise-dull);
+    out[i]=(.58*Math.sin(662*t)+.21*Math.sin(1450*t)+dull*1.6)*Math.exp(-t*53)
+      +noise*(.45*Math.exp(-t*370)+.15*Math.exp(-Math.abs(t-.017)*480));
+  }
+  SND.knock=knock;
+}
+
+function trailContact(kind,foot,strength,pan){
+  const B=SND.buf;
+  const level=strength*(.82+.3*Math.random());
+  if(kind==='timber'){
+    shot(SND.knock,0,.115,level*(foot ? .096:.045),{
+      rate:(foot ? .84:1.04)*cents(135),pan,lp:3400,fade:.002,wet:.09});
+    return;
+  }
+  if(kind==='water'){
+    const off=WSPL[Math.floor(Math.random()*WSPL.length)];
+    shot(B.water,off,foot ? .2:.135,level*(foot ? .092:.071),{
+      rate:cents(225)*1.12,pan,fade:.014});
+    return;
+  }
+  if(kind==='mud'){
+    // A soft push into mud, then a smaller suction sound as the sole lifts.
+    const off=WSPL[Math.floor(Math.random()*WSPL.length)];
+    shot(B.water,off,.108,level*(foot ? .075:.043),{rate:cents(155)*.7,pan,lp:1240,fade:.017});
+    shot(B.water,off+.11,.075,level*.046,{at:foot ? .135:.081,rate:cents(170),pan,lp:1950,fade:.012});
+    return;
+  }
+  const grass=kind==='grass',needle=kind==='needle',leaf=kind==='leaf';
+  const soft=grass||needle||leaf;
+  const b=soft?B.leaves:B.gravel;
+  const stone=kind==='stone',sand=kind==='sand';
+  const rate=(grass?1.18:needle ? .82:leaf?1:stone?1.1:sand ? .84:.68)*cents(195);
+  const dur=(foot ? .097:.054)*(.8+Math.random()*.55);
+  const volume=stone ? .078:leaf ? .083:needle ? .066:grass ? .054:sand ? .053:.052;
+  // Damp needles and wet leaves have little high-frequency crackle.
+  const lp=(stone?6000:leaf?5200:needle?2600:grass?2400:sand?1600:1250)*(1-.45*WET);
+  const cuts=soft?SND.grains.leaves:SND.grains.gravel;
+  const offset=cuts.length?cuts[Math.floor(Math.random()*cuts.length)]:Math.random()*(b.duration-dur-.025);
+  shot(b,offset,dur,level*volume*(1-.46*WET),{
+    rate,pan,lp,fade:.008,to:foot?null:SND.crunchIn});
+}
+
+function trailMotion(dt,sp,kind){
+  const T=SND.T;
+  if(R.foot){
+    T.distance=0;
+    if(T.stepN!==undefined&&T.stepN!==R.stepN){
+      const pan=(R.stepN%2?1:-1)*.095,force=R.gk==='run'?1.32:1;
+      // The low sole impact gives the step weight even in soft grass.
+      if(kind!=='water'&&kind!=='timber')
+        shot(SND.knock,0,.09,.038*force,{pan,rate:.66*cents(85),lp:235,fade:.006});
+      trailContact(kind,true,force,pan);
+    }
+    T.stepN=R.stepN;
+    T.lastSurface=null;
+    return;
+  }
+  T.stepN=R.stepN;
+  if(sp<.035){T.distance=0;T.lastSurface=null;return}
+  if(T.lastSurface!==kind){
+    T.lastSurface=kind;
+    T.distance=0;
+  }
+  T.distance-=sp*30*dt;
+  if(T.distance>0)return;
+  // Planks have a five-pixel pitch. Loose surfaces are irregular.
+  const gap=30/trailMaterials[kind][3];
+  T.distance+=gap*(kind==='timber'?1:.55+Math.random()*.95);
+  trailContact(kind,false,Math.min(1,Math.sqrt(sp)),rp(.16));
+}
+// END engine/trail_audio.js
 let LKS = 0; function leafKick() { if (!SND.on || !SND.ready || !SND.buf.leaves || t - LKS < .07) return; LKS = t; const b = SND.buf.leaves; shot(b, Math.random() * (b.duration - .2), .05 + Math.random() * .07, .04 + .04 * Math.random(), { rate: 1 + Math.random() * .3, pan: rp(.25), fade: .008, to: SND.crunchIn }) }
 // ---- the camp's own sounds, placed where they come from: real recordings (snd/CREDITS.txt) of a campfire crackling, rain
 // drumming on a tent and on a car roof, the wind howling in a gale, crows, a dog barking far off in the village; and the
@@ -16729,7 +17054,7 @@ let LKS = 0; function leafKick() { if (!SND.on || !SND.ready || !SND.buf.leaves 
 // mains, so it sounds at 100 Hz and a few overtones, 200, 300, 400 Hz, steady, with a faint beat. It is made here from
 // exactly those tones; a recording would carry the hiss of its own place with it.)
 const SX = { ready: false, beds: {}, buf: {}, T: { dog: 40 + Math.random() * 60, crows: 20 + Math.random() * 30 } };
-const SX_FILES = { campfire: 45, rain_tent: 45, rain_car: 6.5, wind_howl: 40, dog: 0, crows: 0, leaves: 0 };
+const SX_FILES = { campfire: 45, rain_tent: 45, rain_car: 6.5, wind_howl: 40, dog: 0, crows: 0 };
 async function sndExtraInit() { if (SX.loading || SX.ready) return; SX.loading = true; const A = SND.ctx;
   try { for (const [n, L] of Object.entries(SX_FILES)) { const ab = await (await fetch('snd/' + n + '.mp3')).arrayBuffer(), b = await decodeA(A, ab); SX.buf[n] = L ? makeLoop(A, b, L) : b }
     const hitsOr = (b, n) => { const h = findHits(b, n); if (h.length >= 4) return h; // (a steady recording has no clear onsets: pick its loudest stretches instead)
@@ -16782,26 +17107,31 @@ function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); update
   const r = WX.rain, fog = WX.fog, Wd = WIND.s, g = gustNow(), wl = windAt(R.x, R.y) / Math.max(.05, Wd), sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) };
   set(SND.fogLP.frequency, Math.max(3500, 14000 - 6000 * fog - 3000 * night), 3);
   const gl = clamp(.55 + .45 * g * Math.min(1.6, wl), 0, 1.4);
+  if(doP)SND.T.canopy=trailCanopy(R.x,R.y);
+  const trees=SND.T.canopy,open=1-trees;
+  lvl(SND.reeds, open*(.008+.105*Wd*gl)*(1-.69*r),1.2);
   const clearingMix = apiaryPresence();
-  lvl(SND.windT, (1 - .28 * clearingMix) * (.075 + .5 * Math.pow(Wd, .8) * gl) * (1 - .45 * r) * (1 - .4 * fog), 1.6); set(SND.windT.f[0].frequency, 2200 + 8000 * Wd * (.4 + .6 * g), 2);
-  lvl(SND.windL, .55 * sm((Wd - .35) / .55) * (.45 + .55 * g) * (1 - .4 * r), 2);
+  lvl(SND.windT, (1 - .28 * clearingMix) * (.075 + .5 * Math.pow(Wd, .8) * gl) * (1 - .45 * r) * (1 - .4 * fog) * (.25+.84*trees), 1.6); set(SND.windT.f[0].frequency, 2200 + 8000 * Wd * (.4 + .6 * g), 2);
+  lvl(SND.windL, (.48+.19*open) * sm((Wd - .35) / .55) * (.45 + .55 * g) * (1 - .4 * r), 2);
   const h = SH, bt = smst((h - 5.2) / 1) * smst((20 - h) / 1.5) * (1 + .5 * bump(h, 5.8, 6.4, 8, 9.5)) * (1 - .2 * bump(h, 16.5, 17.5, 19, 20));
   const act = bt * SE.birds * clamp(1 - r * 3.2, 0, 1) * (1 - fog * .6) * (1 - WX.cloud * .3) * (r < .05 && WET > .2 ? 1.25 : 1) * (.55 + .45 * vn(T0 * .012, 3.3, 77)) * (1 - .35 * sm((Wd - .5) / .4));
-  lvl(SND.birds, (1 - .35 * clearingMix) * .33 * act, 3); if (doP && SND.birds.on) { const a = .5 + .45 * Math.sin(T0 * .031 + SND.birds.ph); sp_(SND.birds.parts[0].gain, .25 + .75 * a, 4); sp_(SND.birds.parts[1].gain, 1 - .75 * a, 4) }
-  lvl(SND.rainLv, .5 * sm(r / .25) * (1 - .3 * sm((r - .6) / .35)), 2.5); lvl(SND.rainLt, .48 * sm((r - .12) / .45), 2.5); lvl(SND.rainHv, .39 * sm((r - .45) / .5), 2.5);
+  lvl(SND.birds, (1 - .35 * clearingMix) * .33 * act * (.46+.63*trees), 3); if (doP && SND.birds.on) { const a = .5 + .45 * Math.sin(T0 * .031 + SND.birds.ph); sp_(SND.birds.parts[0].gain, .25 + .75 * a, 4); sp_(SND.birds.parts[1].gain, 1 - .75 * a, 4) }
+  lvl(SND.rainLv, (.14+.41*trees) * sm(r / .25) * (1 - .3 * sm((r - .6) / .35)), 2.5); lvl(SND.rainLt, (.45+.12*open) * sm((r - .12) / .45), 2.5); lvl(SND.rainHv, .39 * sm((r - .45) / .5), 2.5);
   // the spring: a quiet trickle that swells as you ride up to it
   let sprD = 1e9; for (const W of PLW) for (const S of W.P.sounds || []) if (S.k === 'spring' || S.k === 'weir') { const [x, y] = W.toW(S.x, S.y); sprD = Math.min(sprD, Math.hypot(R.x - x, R.y - y) / (S.k === 'weir' ? 3.2 : 1)) } const prox = clamp(1 - sprD / 110, 0, 1); let fl = 0; for (const B of BROOKS) { const bb = B.L.bb; if (R.x < bb[0] - 200 || R.x > bb[2] + 200 || R.y < bb[1] - 200 || R.y > bb[3] + 200) continue; const d = segD(B.L.line, R.x, R.y) - B.L.w, big = B.L.mat === 'river' ? 2.2 : 1; fl = Math.max(fl, clamp(1 - d / (90 * big), 0, 1) * big) }
   { let lk = 1e9; for (const L of layersNear(R.x, R.y)) if (L.mat === 'lake') lk = Math.min(lk, layerD(L, R.x, R.y)); const wl = clamp(1 - Math.max(0, lk) / 90, 0, 1) * (.35 + .4 * Math.min(1, WIND.s * 1.5)); // (the water of a big lake lapping, near its shore)
     lvl(SND.stream, .32 * Math.max(prox * prox, Math.min(1.4, fl * fl), wl * wl * (.72 + .28 * Math.sin(WS.ph * TAU))), 1.2) }
   lvl(SND.rumble, .05 * sp * (1 - .6 * r), .6); lvl(SND.hiss, .012 * WET * sp * (1 - .5 * r), .8);
-  const S = (SURF[R.surf] || SURF.bor).snd; lvl(SND.roll, sp * (S === 'gravel' ? .045 : S === 'grass' ? .02 : .03) * (1 - .45 * r), .08); set(SND.roll.f[0].frequency, S === 'gravel' ? 480 : S === 'grass' ? 240 : 320, .06); set(SND.roll.f[1].frequency, S === 'gravel' ? 1400 : 900, .06);
-  lvl(SND.slosh, 0, .5);
-  if (doP) { const side = WINDX * clamp(Wd * 2, 0, 1) * .25; for (const L of [SND.windT, SND.windL, SND.rainLv, SND.rainLt, SND.rainHv, SND.stream]) { if (!L.on) continue; for (let i = 0; i < 2; i++) { const m = 1 + .3 * Math.sin(T0 * (i ? .0371 : .0233) + L.ph * (i + 1)) + .12 * Math.sin(T0 * (i ? .113 : .089) + L.ph * 3), sd = (L === SND.windT || L === SND.windL) ? (i ? 1 - side : 1 + side) : 1; sp_(L.parts[i].gain, .71 * m * sd, 2) } } }
+  const material=trailMaterial(R.surf,R.surf==='forest'?standAt(R.x,R.y):null,INPUD);
+  const [resonance,cutoff,volume]=trailMaterials[material];
+  lvl(SND.roll,sp*volume*(1-.45*r),.08);
+  set(SND.roll.f[0].frequency,resonance,.06);
+  set(SND.roll.f[1].frequency,cutoff,.06);
+  lvl(SND.slosh, Math.min(1,sp)*(material==='water' ? .23:material==='mud' ? .105:0),.13);
+  if (doP) { const side = WINDX * clamp(Wd * 2, 0, 1) * .25; for (const L of [SND.reeds, SND.windT, SND.windL, SND.rainLv, SND.rainLt, SND.rainHv, SND.stream]) { if (!L.on) continue; for (let i = 0; i < 2; i++) { const m = 1 + .3 * Math.sin(T0 * (i ? .0371 : .0233) + L.ph * (i + 1)) + .12 * Math.sin(T0 * (i ? .113 : .089) + L.ph * 3), sd = (L === SND.windT || L === SND.windL) ? (i ? 1 - side : 1 + side) : 1; sp_(L.parts[i].gain, .71 * m * sd, 2) } } }
   if (!live) return; const T = SND.T;
-  if (R.foot && live && R.stepN !== T.stepN) { T.stepN = R.stepN; footStep(S) }
-  if (sp > .05) { T.crunch -= dt; const gr = S === 'gravel'; while (T.crunch <= 0) { T.crunch += 1 / ((gr ? 18 : S === 'road' ? 9 : 4) * sp * (1 - .55 * WET) + .01); const b = SND.buf.gravel, d = .025 + Math.random() * .05; shot(b, Math.random() * (b.duration - .15), d, (.03 + .035 * Math.random()) * (gr ? 1.8 : 1), { rate: .85 + Math.random() * .35, pan: rp(.15), fade: .006, to: SND.crunchIn }) }
-    T.leaf -= dt; while (T.leaf <= 0) { T.leaf += 1 / ((S === 'grass' ? 2.4 : 1.1) * sp * (1 - .7 * WET) + .01); const b = SND.buf.leaves, d = .04 + Math.random() * .08; shot(b, Math.random() * (b.duration - .15), d, .035 + .04 * Math.random(), { rate: .9 + Math.random() * .25, pan: rp(.2), fade: .01, to: SND.crunchIn }) } }
-  T.pecker -= dt; if (T.pecker <= 0) { T.pecker = 45 + Math.random() * 75; if (r < .15 && fog < .6 && Wd < .75 && LT.day > .6) woodpecker() }
+  trailMotion(dt,sp,material);
+  T.pecker -= dt; if (T.pecker <= 0) { T.pecker = 45 + Math.random() * 75; if (trees>.4 && r < .15 && fog < .6 && Wd < .75 && LT.day > .6) woodpecker() }
   T.owl -= dt; if (T.owl <= 0) { const nt = LT.day < .4; T.owl = nt ? 35 + Math.random() * 45 : 60 + Math.random() * 90; if ((nt || fog > .45 || WX.cloud > .7) && r < .3 && Wd < .6 && (nt || Math.random() < .6)) owl() }
   if (r <= .05 && WET > .15) { T.drip -= dt; if (T.drip <= 0) { T.drip = (.35 + Math.random() * 1.4) / WET; drip() } } }
 
@@ -16821,7 +17151,7 @@ bW.onclick = () => { const prev = WX.mode; WX.mode = ORDER[(ORDER.indexOf(WX.mod
 bT.onclick = () => { const i = (DAYMODES.findIndex(m => m[0] === DAY.mode) + 1) % DAYMODES.length; DAY.mode = DAYMODES[i][0]; bT.innerHTML = 'Время: <b>' + DAYMODES[i][1] + '</b>' };
 const WORDER = ['auto', 0, 1, 2, 3, 4]; bWd.onclick = () => { WIND.mode = WORDER[(WORDER.indexOf(WIND.mode) + 1) % WORDER.length]; bWd.innerHTML = 'Ветер: <b>' + (WIND.mode === 'auto' ? 'авто' : WINDS[WIND.mode][0]) + '</b>'; if (WIND.mode === 'auto') WIND.timer = Math.min(WIND.timer, .3) };
 bSnd.onclick = () => { try { if (!SND.ctx) { bSnd.innerHTML = 'Звук: <b>загрузка…</b>'; soundInit().then(() => { bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' }).catch(() => { SND.on = false; try { SND.ctx.close() } catch (_) { } SND.ctx = null; bSnd.innerHTML = 'Звук: <b>недоступен</b>'; bSnd.title = location.protocol === 'file:' ? 'Браузер не даёт читать звуки из файла на диске: откройте через веб-сервер' : 'Не удалось загрузить звуки' }) }
-  SND.on = !SND.on; if (SND.on) SND.ctx.resume(); else if (SND.ready) muteApiaryMaster(); if (SND.ready) bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' } catch (e) { bSnd.innerHTML = 'Звук: <b>недоступен</b>' } };
+  SND.on = !SND.on; if (SND.on) { if(SND.T)SND.T.stepN=R.stepN; SND.ctx.resume() } else if (SND.ready) muteApiaryMaster(); if (SND.ready) bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' } catch (e) { bSnd.innerHTML = 'Звук: <b>недоступен</b>' } };
 // ---- the touch stick: appears where the thumb lands (not on the buttons), follows the thumb, gone when it lifts ----
 const elStick = $('stick'), elKnob = $('knob');
 cvs.addEventListener('pointerdown', e => { if (DEV.on && e.pointerType === 'mouse') { devPick(e); return } if (e.pointerType === 'mouse') return; STICK.on = true; STICK.id = e.pointerId; STICK.x0 = e.clientX; STICK.y0 = e.clientY; STICK.dx = STICK.dy = 0; cvs.setPointerCapture(e.pointerId);

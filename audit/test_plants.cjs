@@ -17,14 +17,21 @@ worker.self=worker;
 vm.runInNewContext(tree+api.plantWorkerSource(),worker);
 let count=0;
 for (const type of ['grass','barebush','rosehip','fern','reed']) {
-  for (let seed=0;seed<12;seed++) {
-    const data={plant:42,type,seed,hint:{sz:1}};
+  for (let seed=0;seed<(type==='grass'?64:12);seed++) {
+    const herb=['rush','cattail','oats','heather','tansy','dock','umbel','fireweed'][seed%10];
+    const data={plant:42,type,seed,hint:{sz:1,herb:type==='grass'?herb:null}};
     worker.onmessage({data});
     assert.equal(reply.error,undefined,type+' '+reply.error);
     const frames=[];
     for (let k=0;k<api.NF;k++) frames.push(api.uniquePlantFrame(data,k,frames));
     const bounds=frames.map(f=>f.bbox()).filter(b=>b[2]>=0);
     const box=[0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...bounds.map(b=>b[i])));
+    if(data.hint.herb){
+      assert.equal(bounds.length,api.NF);
+      assert.ok(box[0]>0 && box[1]>0 && box[2]<frames[0].w-1 && box[3]<frames[0].h-1,
+        'Clipped '+herb+' '+seed);
+      assert.ok(frames.every(f=>[15,16,17,18,19,20,21].some(x=>f.has(x,27))), 'Moving root '+herb+' '+seed);
+    }
     assert.deepEqual([reply.dx,reply.dy,reply.w,reply.h],
       [box[0],box[1],box[2]-box[0]+1,box[3]-box[1]+1]);
     for (let k=0;k<api.NF;k++) {
