@@ -65,10 +65,10 @@ for (let i=0; i<30; i++) queue.warmGround(0,1);
 assert.equal(queue.jobs.length,28);
 console.log('Shadow projection and ground queue OK');
 
-// A partial pass must resume, a complete pass must stay idle until HGEN changes.
+// A partial pass must resume, a complete pass must stay idle across dismounts.
 const warm = new Function(`
   const HDIRS=16, NPC_WALKN=8, HERO={id:'roma'}, R={foot:true, hd16:7};
-  let HGEN=0, clock=0, probes=0;
+  let clock=0, probes=0;
   const performance={now:()=>clock}, keys=new Set();
   const HSPR={has(key){ probes++; return keys.has(key); }};
   function heroSprite(kind,d,f) {
@@ -76,9 +76,8 @@ const warm = new Function(`
     clock++;
   }
   ${section('function heroFrames(kind)', '// One shoe')}
-  ${section('let warmHeroGeneration =', '// =====')}
-  return {heroWarm, R, keys, count:()=>probes,
-    change(){HERO.id='other'; HGEN++; keys.clear();}};
+  ${section('let heroWarmed =', '// =====')}
+  return {heroWarm, R, keys, count:()=>probes};
 `)();
 warm.heroWarm(0);
 assert.deepEqual([...warm.keys],['romawalk7/0']);
@@ -94,12 +93,9 @@ for (let i=0;i<120;i++) {
   warm.heroWarm(2.5);
 }
 assert.equal(warm.count(),checks);
-warm.change();
 warm.R.foot=false;
 warm.heroWarm(500);
-assert.equal(warm.keys.size,0);
 warm.R.foot=true;
 warm.heroWarm(500);
-assert.equal(warm.keys.size,320);
-assert.ok(warm.keys.has('otherlook15/1'));
-console.log('Hero pose warmup, turn, mount and hero change OK');
+assert.equal(warm.count(),checks);
+console.log('Hero pose warmup, turn, mount and dismount OK');

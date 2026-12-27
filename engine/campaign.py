@@ -95,8 +95,33 @@ def compose(base):
     rep('  drawTracks(cx0, cy0);', "  if (nearSite('shahty',R.x,R.y)) drawMineRails(); drawTracks(cx0, cy0);")
     rep('function shadowBounds(o, v) {', 'function shadowBounds(o, v) { if(o.sp?.shadowModel)return siteShadows[o.W.P.id][0](o,v);')
     rep('boxShadow(o,v) : castShadowV(o.mask,', 'boxShadow(o,v) : o.sp?.shadowModel ? siteShadows[o.W.P.id][1](o,v) : castShadowV(o.mask,')
-    fws = next(line for line in html.splitlines() if line.startswith('const FWS = '))
-    rep(fws, '')
+    rep(html[html.index('// the woods round the places'):html.index("// ---- the map's water:")], '')
+    # Keep one-site previews on their authored stands. The complete world
+    # has the map anchors, shoreline and neighbouring catchments for ecology.
+    start=html.index('// the wood: the first place')
+    end=html.index('function inPlace(',start)
+    rep(html[start:end],(ENGINE/'biomes.js').read_text()+'\n')
+    rep("if (sid === 'spruce') c =", """if (S.open || S===BIOMES.scree || S===BIOMES.ridge || S===BIOMES.heath || S===BIOMES.young || S===BIOMES.bank)
+      c = openFloor(S,x,y,g);
+    else if (sid === 'spruce') c =""")
+    rep("const p = (mat === 'road' || mat === 'gravel' ? .07", """const cover = mat==='forest' ? standAt(x,y) : null;
+    if(cover && (cover.open || cover===BIOMES.scree || cover===BIOMES.heath)) meadowDetail(set,x,y,cover,hh);
+    const p = (mat === 'road' || mat === 'gravel' ? .07""")
+    rep("mat === 'forest' ? .7 : .34","cover ? .7*cover.litter : .34")
+    rep("const p = { forest: .22, bor:", "const p = mat==='forest' ? .22*standAt(x,y).litter : { bor:")
+    rep("if (S.id === 'spruce') return r() < .3", """if (S===BIOMES.pine || S===BIOMES.heath || S===BIOMES.ridge || S===BIOMES.scree)
+    return r()<.83 ? 'needle' : 'birch';
+  if (S===BIOMES.birch || S===BIOMES.bank || S===BIOMES.young || S.open)
+    return r()<.72 ? 'birch' : 'aspen';
+  if (S===BIOMES.oak && r()<.7) return 'oak';
+  if (S.id === 'spruce') return r() < .74""")
+    rep("const id = standAt(x, y).id; c[id === 'bor'", """const stand = standAt(x,y),id=stand.id;
+    if(stand.open || stand===BIOMES.scree)c.g=1;
+    else c[id === 'ridge' || id === 'heath' || id === 'bor'""")
+    rep("({ spruce: 'Ельник', mixed: 'Смешанный лес', hazel: 'Орешник', bor: 'Сосновый бор', birch: 'Березняк' })[S.id]", "S.name")
+
+    rep("? 'Лесная дорога' : 'Просёлок'", "? 'Дорога · '+S.name : 'Просёлок'")
+
     # Use the same model-to-world ratio as the cars in Zales. Apply after
     # extracting the station van, whose doors and gear have their own bounds.
     for model, scale in [('car',1.4),('van',1.4),('oldcar',1.32)]:
@@ -108,7 +133,7 @@ def compose(base):
             raise ValueError(f'Unexpected factory for {model}')
         rep(vehicle,vehicle.replace(finish,f't3scale(M, {scale}); '+finish)
             .replace('.map(t3w)',f'.map(box => t3w(box.map(v => v * {scale})))'))
-    rep('const PL = PLACES[', '\n'.join(modules)+'\n'+(ENGINE/'sites.js').read_text()+'\n'+fws+'\nconst PL = PLACES[')
+    rep('const PL = PLACES[', '\n'.join(modules)+'\n'+(ENGINE/'sites.js').read_text()+'\nconst PL = PLACES[')
     # The coarse map includes an old pond near Almaz. Only the surveyed
     # shoreline is authoritative for physics, painting and water sounds here.
     rep("const S = new Int32Array((W + 1) * (H + 1));", """const [qx,qy]=PLACES.almaz.mapAt;

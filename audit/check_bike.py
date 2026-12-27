@@ -12,7 +12,7 @@ def check_game(browser):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/*", lambda route: route.fulfill(path=ROOT / CAMP / "index.html")
                if route.request.url == URL else route.abort())
-    page.add_init_script("""localStorage.setItem('trail.hero','roma');
+    page.add_init_script("""localStorage.setItem('trail.hero','dasha');
         localStorage.setItem('trail.seed','1234')""")
     page.goto(URL)
     page.wait_for_function("window.__SB?.BGDBG.rs === 24", timeout=60000)
@@ -59,16 +59,15 @@ def check_game(browser):
     }""")
     if counts[0] != 216 or counts[1] == 0:
         raise AssertionError(counts)
-    # After an on-foot hero switch, the old sprites must be discarded.
+    # Ignore a legacy hero preference, retain Roma and his poses across mounts.
+    assert page.evaluate("__SB.HERO.id === 'roma' && !document.querySelector('#bHero,#heroPick')")
     page.keyboard.press("e")
     page.wait_for_function("__SB.R.foot && __SB.BIKE")
-    page.evaluate("__SB.setHero('dasha')")
-    page.wait_for_function("__SB.BGDBG.rs === 24")
     page.keyboard.press("e")
-    page.wait_for_function("!__SB.R.foot && !__SB.R.dm && __SB.HERO.id === 'dasha'")
+    page.wait_for_function("!__SB.R.foot && !__SB.R.dm && __SB.BGDBG.rs === 216")
     if errors:
         raise RuntimeError(errors)
-    print("Rental, ride, dismount, remount and hero change OK.", counts)
+    print("Rental, ride, dismount, remount and legacy preference OK.", counts)
     page.close()
 
 

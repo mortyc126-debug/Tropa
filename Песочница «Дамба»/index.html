@@ -28,7 +28,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--hudH,58px) + 8px);text-align:center;pointer-events:none;max-width:calc(100vw - 32px)}
 #hint .val{font-size:15px}
 @media (max-width:640px){#hint{bottom:calc(var(--hudH,58px) + 62px)}}
-#hint[hidden],#loading[hidden],#heroPick[hidden],#intro[hidden],#devPanel[hidden],#stick[hidden],#devCopy[hidden]{display:none}
+#hint[hidden],#loading[hidden],#intro[hidden],#devPanel[hidden],#stick[hidden],#devCopy[hidden]{display:none}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:10}
 #loading .plate{font-size:15px;padding:10px 16px}
 #intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#0c0a08;z-index:11;padding:16px;cursor:pointer}
@@ -40,12 +40,6 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #introAsk[hidden]{display:none}
 #introAsk span{font-size:13px;color:var(--dim)}
 #introAsk button{font-size:15px;padding:8px 14px}
-#heroPick{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(14,10,8,.72);z-index:9;padding:16px}
-#heroPick .plate{padding:14px 16px;text-align:center;max-width:100%}
-#heroPick .pt{font-size:16px;margin-bottom:10px;color:var(--ink)}
-#heroPick .pk{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-#heroPick .pk button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 14px;font-size:15px}
-#heroPick .por{image-rendering:pixelated;height:min(34vh,190px);width:auto}
 #devPanel{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:calc(84px + env(safe-area-inset-top,0px));
   max-width:min(560px,calc(100vw - 24px));font:12px/1.4 ui-monospace,Menlo,monospace;pointer-events:auto}
 #devPanel div{margin:1px 0}
@@ -75,13 +69,11 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   <button id="bWeather" type="button">Погода: <b>авто</b></button>
   <button id="bTime" type="button">Время: <b>цикл</b></button>
   <button id="bWind" type="button">Ветер: <b>авто</b></button>
-  <button id="bHero" type="button">Герой: <b>Рома</b></button>
   <button id="bDev" type="button">Сетка: <b>выкл</b></button>
   <button id="bBack" type="button" title="держать, чтобы откатить велосипед назад (клавиша X)" hidden>◀ Назад</button>
 </div>
 <button id="bAct" type="button" hidden></button>
 <div id="intro" hidden><canvas id="introCv"></canvas><div class="plate" id="introTxt"></div><div id="introAsk" hidden></div><button id="introSnd" type="button">Звук: выкл</button><button id="introSkip" type="button">Пропустить</button></div>
-<div id="heroPick" hidden><div class="plate"><div class="pt">Кто едет?</div><div class="pk"><button type="button" data-h="roma"><b>Рома</b></button><button type="button" data-h="dasha"><b>Даша</b></button></div></div></div>
 <div id="loading"><div class="plate" id="loadTxt">Строю дамбу…</div></div>
 <script>
 const AT_DAM = 1, SANDBOX_DAM = 1; // (the sandbox: the dam alone, without the places; on the bike at its checkpoint)
@@ -2642,7 +2634,7 @@ const SKINS = [[226, 178, 144], [214, 164, 128], [234, 190, 160], [196, 146, 110
 // look: { h height (px = 10 cm), build (.85 slim .. 1.2 stout), sex 'm'|'f', skin 0..3, hair: [r,g,b], cut: 'short'|'long'|'tail'|'bald',
 //   beard: [r,g,b]|null, hat: 'cap'|'beanie'|'hood'|null, hatCol, top: [r,g,b] (jacket), topKind: 'jacket'|'vest'|'hoodie'|'fleece',
 //   shirt: [r,g,b] (under a vest), legs: [r,g,b], boots: [r,g,b], carry: 'bucket'|'towel'|'backpack'|'mug'|null, carryCol, age: 'young'|'old',
-//   det: drawn with more care (the heroes): ears and a nose, the hair cut to a shape, the clothes' parts, shoes with soles; then topKind may also
+//   det: drawn with more care for close-ups: ears and a nose, the hair cut to a shape, the clothes' parts, shoes with soles; then topKind may also
 //   be 'blazer' (an open jacket over the shirt, a tie: [r,g,b]), 'coat' (belted, to above the knee) or 'sweater' (a polo neck);
 //   scarf: [main, stripe, dark], sole: [r,g,b], bootH (a boot's height over the ankle), hairTie: [r,g,b] }
 // pose.fine: the picture will be large (a portrait, a card): rounder solids, brows, eyes with their whites, a mouth
@@ -2734,7 +2726,7 @@ function handHold(M, what, hd, s, lit, ear) { const [x, n, z] = hd, dark = [26, 
   else if (what === 'box') t3box(M, x - 1.1, n - .9, z - .7, x + 1.1, n + .9, z + .5, [234, 230, 222], { tex: (X, N, Z, c) => (Math.abs(Z - z + .1) < .3 && N < n - .7 ? [196, 64, 50] : c) });
   else if (what === 'bag') t3box(M, x - 1.3, n - .8, z - 1.1, x + 1.3, n + .8, z + .5, [110, 70, 50], { tex: (X, N, Z, c) => (Math.abs(Z - z - .2) < .12 ? cmul(c, .7) : c) });
   else if (what === 'sticks') { t3line(M, [x, n, z], [x - s * .4, n - 1.6, z + 1.2], [196, 170, 120]); t3line(M, [x + .15, n, z], [x - s * .3, n - 1.6, z + 1.4], [196, 170, 120]) } }
-// ---- the heroes' own parts (look.det) ----
+// ---- detail parts for close-ups (look.det) ----
 // what a hero's top shows on the body, in the model's own frame (the front toward -n): z0..z1 the band, d0..d1 how far it leans forward
 // there, hd its depth, zw the waist, zs the shoulders. An open jacket: the shirt in a V down to its button, a loosened tie, lit lapels,
 // pocket flaps, the seam behind; a coat: lapels over the sweater, the fronts' edge a little to one side, two rows of buttons, the belt
@@ -2774,7 +2766,7 @@ function heroShoe(M, L, ft) { const b = L.boots || [52, 44, 40], so = L.sole || 
   t3box(M, ft[0] - .72, nm, z0, ft[0] + .72, ft[1] + .75, ft[2] + .55 + hb, b, o); t3box(M, ft[0] - .66, ft[1] - 1.6, z0, ft[0] + .66, nm + .05, z0 + .95, b, o) }
 // a hero's head: the face (the eyes; brows, the eyes' whites, a mouth and a little colour when drawn large), ears and a nose; the hair
 // cut to its shape, in strands of lighter and darker: Рома's short (the nape and the ears bare, a little height over the forehead),
-// Даша's drawn back into a ponytail that swings with her step, a fringe swept over one side of her forehead
+// or a tied ponytail and side fringe for supporting characters
 function heroHead(M, L, c, head, skin, look, mot, fine) { const r = head * .5, hair = L.hair || [70, 50, 36], rot = look * .45, ew = Math.max(.32, r * .16), U = fine ? 12 : 8, VS = fine ? 7 : 5, f = L.sex === 'f', tail = L.cut === 'tail';
   const cs = Math.cos(rot), sn = Math.sin(rot), at = (dx, dn) => [c[0] + dx * cs - dn * sn, c[1] + dx * sn + dn * cs], loc = (x, n) => { const dx = x - c[0], dn = n - c[1]; return [dx * cs + dn * sn, -dx * sn + dn * cs] };
   t3ball(M, c, r, r * .98, r * .97, skin, { seg: U, vs: VS, tex: (x, n, z) => { const [a, b] = loc(x, n); if (b > -r * .45) return skin; const dz = z - c[2], aa = Math.abs(a), e = aa - r * .37;
@@ -2786,7 +2778,7 @@ function heroHead(M, L, c, head, skin, look, mot, fine) { const r = head * .5, h
   for (const s of [-1, 1]) { const [ex, en] = at(s * r * .95, r * .08); t3ball(M, [ex, en, c[2] - r * .06], r * .2, r * .17, r * .3, cmul(skin, .93), { seg: 6 }) }
   { const [nx, nn] = at(0, -r * .95); t3ball(M, [nx, nn, c[2] - r * .14], r * .13, r * .15, r * .2, skin, { seg: 6 }) }
   const hl = cmix(hair, [255, 230, 190], .2), hd = cmul(hair, .72), strand = (a, dz) => { const v = tail ? vn(a / r * 5, dz / r * 1.2, 11) : vn(a / r * 7 + dz / r * 2, dz / r * 6, 11); return v > (fine ? (tail ? .64 : .68) : .72) ? hl : v < (fine ? (tail ? .3 : .24) : .22) ? hd : hair };
-  // where the hair ends: on the forehead (Даша's fringe lower on one side), down the temples, over the ears and round to the nape
+  // where the hair ends: on the forehead (allowing for a side fringe), down the temples, over the ears and round to the nape
   const nape = -r * (tail ? .5 : .1), edge = (a, b) => { const k = b / r, aa = Math.abs(a) / r;
     if (k < -.3 && aa < .86) return tail ? r * (.12 + .3 * clamp((a / r + .86) / 1.16, 0, 1)) : r * (.42 - .12 * clamp((aa - .55) / .3, 0, 1));
     const u = clamp((k + .3) / .6, 0, 1); return r * (tail ? .1 : .22) * (1 - u) + nape * u };
@@ -2817,32 +2809,14 @@ const NPC_SPR = new Map(), NPC_WALKN = 8; // (frames in a walking cycle: two ste
 function npcSprite(look, kind, dir, frame) { const key = (look.id || JSON.stringify(look)) + kind + dir + '/' + frame; let r = NPC_SPR.get(key); if (r) return r;
   const pose = kind === 'guard' ? gpose(frame) : kind === 'walk' ? { walk: frame / NPC_WALKN } : kind === 'sit' ? { sit: true } : kind === 'look' ? { look: frame ? 1 : -1 } : { sway: frame ? 1 : -1 };
   let MM = null; const sp = t3sprite(() => { const M = (kind === 'guard' ? guardModel : personModel)(look, pose); t3rot(M, dir * 45); t3scale(M, NPC_K); MM = M; return M }, [0])[0]; r = { cv: sp.s.canvas(), ax: sp.ax, ay: sp.ay, w: sp.s.w, h: sp.s.h }; if (kind === 'guard') { const td = MM.dots.find(d => d[1][0] === 236 && d[1][1] === 110 && d[1][2] === 40); if (td) r.tip = t3p(td[0]); r.mouth = guardMarkMouth(MM.mouth, dir) }; NPC_SPR.set(key, r); return r }
-// ---- the hero: Рома or Даша, as the player chose. They came on a bus with nothing but what they wore to work: no bike, no
-// backpack; on foot first (walking, or running), the bike from the camp's rental. On foot they are drawn like the people of
-// the places (the same model and scale), in sixteen directions; on the bike the rider model wears their clothes (rc). ----
-const HEROES = {
-  roma: { id: 'roma', name: 'Рома', look: { id: 'hero-roma', det: true, sex: 'm', h: 18.2, build: 1, skin: 1, hair: [52, 38, 30], cut: 'short', top: [92, 78, 66], topKind: 'coat', shirt: [214, 222, 232], tie: [136, 44, 56],
+// Roma arrives on foot and rents his bicycle at the camp.
+const HERO = { id: 'roma', name: 'Рома', look: { id: 'hero-roma', det: true, sex: 'm', h: 18.2, build: 1, skin: 1, hair: [52, 38, 30], cut: 'short', top: [92, 78, 66], topKind: 'coat', shirt: [214, 222, 232], tie: [136, 44, 56],
       scarf: [[128, 46, 56], [160, 70, 78], [92, 32, 40]], legs: [108, 110, 120], boots: [84, 56, 40], sole: [40, 32, 28] },
     rc: { jacket: [92, 78, 66], jacketD: [66, 54, 46], jacketL: [120, 104, 90], pants: [108, 110, 120], pantsD: [76, 78, 88], pantsL: [140, 142, 152], boot: [84, 56, 40], sole: [40, 32, 28],
-      glove: [204, 152, 120], gloveL: [226, 182, 150], gloveD: [160, 108, 82], hair: [52, 38, 30], collar: [214, 222, 232], collarD: [164, 172, 186], coat: true, hat: false, tail: false, pack: false, scarf: [128, 46, 56], scarfS: [160, 70, 78], scarfD: [92, 32, 40] } },
-  dasha: { id: 'dasha', name: 'Даша', look: { id: 'hero-dasha', det: true, sex: 'f', h: 16.8, build: .9, skin: 2, hair: [112, 64, 42], cut: 'tail', hairTie: [44, 74, 58], top: [184, 136, 88], topKind: 'coat', shirt: [146, 70, 80],
-      scarf: [[66, 106, 84], [96, 138, 110], [44, 74, 58]], legs: [50, 56, 84], boots: [70, 48, 36], bootH: 1.2, sole: [34, 26, 22] },
-    rc: { jacket: [184, 136, 88], jacketD: [142, 100, 62], jacketL: [214, 170, 120], pants: [50, 56, 84], pantsD: [36, 40, 60], pantsL: [76, 84, 114], boot: [70, 48, 36], sole: [34, 26, 22],
-      glove: [226, 178, 146], gloveL: [242, 204, 178], gloveD: [178, 128, 100], hair: [112, 64, 42], coat: true, hat: false, tail: true, pack: false, scarf: [66, 106, 84], scarfS: [96, 138, 110], scarfD: [44, 74, 58] } } };
-HEROES.dasha.office = Object.assign({}, HEROES.dasha.look, { id: 'hero-dasha-office', topKind: 'sweater', top: [146, 70, 80], scarf: null }); // (her coat on the hook)
-// at home: a sweatshirt, soft trousers, socks
-HEROES.roma.office = Object.assign({}, HEROES.roma.look, { id: 'hero-roma-office', topKind: 'blazer', top: [52, 62, 92], scarf: null }); // (his coat on the hook: the jacket, the tie)
-HEROES.roma.home = Object.assign({}, HEROES.roma.look, { id: 'hero-roma-home', topKind: 'home', top: [88, 100, 96], legs: [72, 76, 90], boots: [196, 192, 184], sole: [150, 146, 140], scarf: null });
-HEROES.dasha.home = Object.assign({}, HEROES.dasha.look, { id: 'hero-dasha-home', topKind: 'home', top: [184, 150, 170], legs: [84, 84, 100], boots: [214, 208, 200], sole: [170, 164, 156], scarf: null });
+      glove: [204, 152, 120], gloveL: [226, 182, 150], gloveD: [160, 108, 82], hair: [52, 38, 30], collar: [214, 222, 232], collarD: [164, 172, 186], coat: true, hat: false, tail: false, pack: false, scarf: [128, 46, 56], scarfS: [160, 70, 78], scarfD: [92, 32, 40] } };
+HERO.office = Object.assign({}, HERO.look, { id: 'hero-roma-office', topKind: 'blazer', top: [52, 62, 92], scarf: null }); // (his coat on the hook: the jacket, the tie)
+HERO.home = Object.assign({}, HERO.look, { id: 'hero-roma-home', topKind: 'home', top: [88, 100, 96], legs: [72, 76, 90], boots: [196, 192, 184], sole: [150, 146, 140], scarf: null });
 const INTRO_ON = /[?&]intro\b/.test(location.search) || typeof INTRO_PREVIEW !== 'undefined';
-const HERO0 = INTRO_ON ? null : (() => { try { return localStorage.getItem('trail.hero') } catch (e) { return null } })(); let HERO = HEROES[HERO0] || HEROES.roma, HGEN = 0;
-// the hero changed: their pictures made again (on foot at once as needed; on the bike in the background, the old ones dropped)
-function setHero(id) { if (!HEROES[id]) return; try { localStorage.setItem('trail.hero', id) } catch (e) { } if (HERO.id === id) return; HERO = HEROES[id]; HGEN++; HSPR.clear();
-  RSETS.clear(); RPND.clear(); SPR_ST.clear(); SPND.clear(); SQ.length = 0; RORDER = null; STAND.k = 0; STAND.go = 0; STAND.cv = null; $('bHero').innerHTML = 'Герой: <b>' + HERO.name + '</b>' }
-// the choosing: the two of them standing side by side, large; a click (or a tap) on one
-function heroPortrait(id) { const L = HEROES[id].look, sp = t3sprite(() => { const M = personModel(L, { sway: id === 'roma' ? 1 : -1, fine: 1 }); t3rot(M, id === 'roma' ? 210 : 150); t3scale(M, NPC_K * 3.2); return M }, [0])[0]; return sp.s.canvas() }
-function heroPick(first) { const P = $('heroPick'); if (!P.dataset.made) { P.dataset.made = 1; for (const b of P.querySelectorAll('button[data-h]')) { const c = heroPortrait(b.dataset.h); c.className = 'por'; b.prepend(c); b.onclick = () => { setHero(b.dataset.h); P.hidden = true; paused = P.wasPaused; if (P.first && INTRO_ON) introStart(null) } } }
-  P.first = first; P.wasPaused = first ? false : paused; paused = true; P.hidden = false }
 const HDIRS = 16, HSPR = new Map(), HERO_RUN = 24; // (HERO_RUN: px per running cycle of two steps; walking: 12.8)
 // one picture of the hero: kind walk | run (eight frames a cycle), idle (two: the weight on one foot or the other), look (two: to the left, to the right)
 function heroSprite(kind, d, f) { const key = HERO.id + kind + d + '/' + f; let r = HSPR.get(key); if (r) return r;
@@ -2850,14 +2824,14 @@ function heroSprite(kind, d, f) { const key = HERO.id + kind + d + '/' + f; let 
   const sp = t3sprite(() => { const M = personModel(HERO.look, pose); t3rot(M, d * 360 / HDIRS); t3scale(M, NPC_K); return M }, [0])[0], cv = sp.s.canvas(), m = new Uint8Array(sp.s.w * sp.s.h);
   for (let i = 0; i < m.length; i++) m[i] = sp.s.d[i * 4 + 3] ? 1 : 0; r = { cv, ax: sp.ax, ay: sp.ay, w: sp.s.w, h: sp.s.h, mask: m, sh: [] }; HSPR.set(key, r); return r }
 // the pictures made ahead, a few a frame when there is time: the present direction first, then the ones beside it, outward
-// Changing heroes clears HSPR and advances HGEN. Only a complete pass can mark it warm.
-let warmHeroGeneration = -1;
+// Only a complete pass can mark the poses warm.
+let heroWarmed = false;
 function heroWarm(ms) {
-  if (!R.foot || warmHeroGeneration === HGEN) return;
+  if (!R.foot || heroWarmed) return;
   const t0 = performance.now(), d0 = R.hd16 || 0, kinds = ['walk', 'run', 'idle', 'look'];
   for (let k = 0; k <= HDIRS / 2; k++) for (const d of k ? [(d0 + k) % HDIRS, (d0 - k + HDIRS) % HDIRS] : [d0]) for (const kind of kinds) for (let f = 0; f < (kind === 'walk' || kind === 'run' ? NPC_WALKN : 2); f++) {
     if (HSPR.has(HERO.id + kind + d + '/' + f)) continue; heroSprite(kind, d, f); if (performance.now() - t0 > ms) return }
-  warmHeroGeneration = HGEN;
+  heroWarmed = true;
 }
 // =====================================================================================================================
 // THE STORY BEFORE THE GAME: cards, each a small scene made the way the game makes its world (the same models, the same
@@ -3110,7 +3084,7 @@ const ofPapers = (pick, folder) => ({ n: 24, frames: 4, at: T => ({ f: pick(T) }
 const ofMugs = pick => ({ n: 24.5, frames: 4, at: T => ({ f: pick(T) }), make: f => { const M = T3(); for (let k = 0; k < f; k++) t3cyl(M, 9 + k * 1.7, 24.6 - (k % 2) * 1, .55, 7.4, 8.6, [236, 232, 222], { topCol: k < f - 1 ? [120, 96, 70] : [90, 60, 40] }); return M } });
 // a screen's light on its sitter's face (the screens turned away from us): x, n of the screen, how bright
 const ofGlow = (g, P, x, n, a = 1) => { const [sx, sy] = P(x, n, 10.6); cardGlow(g, sx, sy, 14, '90,120,170', .18 * a) };
-// the heroes' seated poses at their desk
+// the hero's seated poses at his desk
 const OF_HERO_SIT = Object.assign({ empty: null, sit: atDesk(0, .3, .1) }, TYPING(.5, .25),
   { w0: atDesk(0, .55, .5), w1: atDesk(1, .55, .5), w2: atDesk(0, .55, .5), w3: atDesk(3, .55, .5), up: atDesk(0, .3, -.05), folder: atDesk(0, .5, .6), brow: Object.assign(atDesk(0, .45, .3), { handR: 'eyes' }),
     eyes: Object.assign(atDesk(0, .45, .3), { handR: 'eyes', handL: 'eyes' }), ss1: Object.assign(atDesk(0, .35, .05), { handR: 'hug', handL: 'hug' }), ss2: Object.assign(atDesk(0, .25, -.05), { handR: 'face', handL: 'face' }), ss3: Object.assign(atDesk(0, .15, -.15), { handR: 'up', handL: 'up' }), ss4: Object.assign(atDesk(0, 0, -.32), { handR: 'up', handL: 'up' }), sigh: Object.assign(atDesk(0, .7, .8), { handR: 'lap', handL: 'lap' }), wave: Object.assign(atDesk(0, .3, 0), { handR: 'up', look: -1 }) });
@@ -3421,7 +3395,7 @@ const CARD_HOME = {
     // the hero: supper out of the box with chopsticks; then the phone in both hands, now and then a look up at the TV; a yawn and a stretch;
     // the alarm set; asleep where they sit when the lights are out
     { n: 15, frames: HOME_POSES.length, at: (T, u) => ({ f: homeFrame(T, u) }), make: f => t3shift(cardPerson(heroIn('home'), HOME_POSES[f], 2), -25, 15, 0) },
-    // the coat stand by the door with what they go out in: Рома's jacket, Даша's coat and her scarf
+    // the coat stand by the door with what they go out in: Рома's jacket and scarf
     { n: 4, frames: 1, make: () => { const M = T3(), L = heroIn('look')(), dark = [40, 40, 44], coat = L.topKind === 'coat';
         t3cyl(M, 30, 4, 1.7, 0, .5, dark); t3cyl(M, 30, 4, .3, .5, 21, dark); for (const a of [0, 1.6, 3.2, 4.8]) t3line(M, [30, 4, 20], [30 + Math.cos(a) * 1.6, 4 + Math.sin(a) * 1.2, 21], dark);
         const z0 = coat ? 7 : 11; t3torso(M, z0, 19.6, 1.9, .7, 2.1, .6, L.top, { tex: (x, n, z, c) => (n < 1 - .4 && Math.abs(x + (coat ? .3 : 0)) < .09 ? cmul(c, .66) : coat && Math.abs(z - 13.6) < .3 ? cmul(c, .76) : c) }); // (its body; a coat's belt)
@@ -4098,7 +4072,7 @@ const SHOT_FRIALARM = { day: 4, O: [128, 150], S: 4, dur: 3.6, auto: 1, cut: 1, 
     cardShade(g, 'rgba(200,204,212,.18)'); // (broad grey daylight already: it is late)
     phoneNear(g, X + sh, Y, { screen: scrLate(k) }); cardGlow(g, X + PHONE_W / 2, Y + 50, 60, '150,180,255', .12);
     handPress(g, L, X + 3 + (PHONE_W - 6) / 2, Y + 8 + 64 + 10, T, LATE_UP, 1.2) },
-  lines: h => ['Пятница.', `${h.id === 'dasha' ? 'Проспала' : 'Проспал'}.`] };
+  lines: () => ['Пятница.', 'Проспал.'] };
 // ---- 2. the office at twenty to ten: the door, the coat on the stand in a hurry; the boss waiting at the hero's desk, arms folded ----
 const LATE_HERO = cardActor(heroIn('look'), [[.5, -40, 7.5, 2], [1.3, -29, 7.5, 2], [1.9, -28.6, 15.6, 6], [2.9, -28.6, 15.6, 6]], { clock: SEC, enter: 1, exit: 1, fadeIn: 0, fadeOut: 0, clip: ofThrough(OF_O, 3),
   poses: [['hang', { handR: 'out' }, 6]], pose: T => (T > 2 && T < 2.8 ? 'hang' : null) });
@@ -4135,12 +4109,11 @@ function stopShot(o) { const buses = o.buses || [], cars = o.cars || [];
     over(g, T, u) { const P = (x, n, z) => cardP(this.O, x, n, z, 2);
       cardShade(g, 'rgba(176,182,196,.18)'); if (o.post) o.post.call(this, g, T, u, P); cardCalendar(g, '18', 'СБ', '7:40') } }, o) }
 const SAT_POSES = [['hug', { handR: 'hug', handL: 'hug', bow: .2 }, 6], ['away', { handR: 'hug', handL: 'hug', bow: .35, look: -.5 }, 5], ['look', { bow: -.05 }, 0]];
-const pron = h => (h.id === 'dasha' ? ['Её', 'неё'] : ['Его', 'него']);
 // ---- 1. the 12 comes, its doors open before the hero; nobody moves; it goes without them ----
 const SHOT_SATSTOP = stopShot({ dur: 8, cut: 1, beats: [0, .56], cues: [[1.6, 'hiss'], [3.7, 'hiss']], buses: [['city', .04, .17, .53, .66, .46]], cars: [[[120, 130, 150], .7, .84]],
   people: [cardBoarder(FOLK_X[4], [9, 10.5], 6, .26, .36, 'city', { clock: WK, base: { handR: 'carry', holdR: 'bag' } }),
     cardActor(heroIn('look'), [[0, 18, 8, 6]], { clock: WK, sortN: 8, poses: SAT_POSES, pose: (T, u) => (u > .22 && u < .5 ? 'away' : 'hug') })],
-  lines: h => [`${pron(h)[0]} двенадцатый.`, `Уходит без ${pron(h)[1]}.`] });
+  lines: () => ['Его двенадцатый.', 'Уходит без него.'] });
 // ---- 2. another, the little one, the first that comes: its door open; the hero goes to it (the player) and in; it goes ----
 const BOARD_AT = 2.6, BOARD = [2.8, 3.8];
 const SHOT_SATPAZ = stopShot({ dur: 8.4, cut: 1, beats: [0, (BOARD[0] + .2) / 8.4], cues: [[2.1, 'hiss'], [BOARD[1] + .5, 'hiss']], buses: [['paz', .02, .22, .6, .84, (BOARD[1] + .5) / 8.4]],
@@ -8584,9 +8557,9 @@ function rStore(yi, li, f, d) { let a = RSETS.get(rk(yi, li)); if (!a) { a = new
   if (a.n === RIDER_N) { a.mask = maskOf(sprite); a.sh = [] } }
 const rReady = (yi, li) => { const a = RSETS.get(rk(yi, li)); return !!a && a.n === RIDER_N };
 const RWORK = [];
-try { const url = URL.createObjectURL(new Blob([RIDER_SRC + 'onmessage=e=>{const j=e.data,r=riderPixels(j.f,j.yaw,j.lean,j.steer,j.ps,j.br,j.fs,j.gk,j.gu,j.hr,j.dm||0,j.solo||0);postMessage({yi:j.yi,li:j.li,f:j.f,sk:j.sk,g:j.g,d:r.d},[r.d.buffer])};'], { type: 'text/javascript' }));
-  for (let i = 0; i < Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)); i++) { const w = new Worker(url); w.busy = 0; w.onmessage = e => { const m = e.data; w.busy--; if (m.g !== HGEN) return; if (m.sk !== undefined) { stStore(m.sk, m.d); return } RPND.delete(rk(m.yi, m.li) * 32 + m.f); rStore(m.yi, m.li, m.f, m.d) }; w.onerror = () => { const k = RWORK.indexOf(w); if (k >= 0) RWORK.splice(k, 1); RPND.clear(); SPND.clear(); for (const x of RWORK) x.busy = 0 }; RWORK.push(w) } } catch (e) { }
-function rJob(yi, li, f) { const yaw = yi * YSTEP; return { yi, li, f, yaw, lean: li * LEAN_DEG, steer: li * STEER_DEG, hr: HERO.rc, g: HGEN } }
+try { const url = URL.createObjectURL(new Blob([RIDER_SRC + 'onmessage=e=>{const j=e.data,r=riderPixels(j.f,j.yaw,j.lean,j.steer,j.ps,j.br,j.fs,j.gk,j.gu,j.hr,j.dm||0,j.solo||0);postMessage({yi:j.yi,li:j.li,f:j.f,sk:j.sk,d:r.d},[r.d.buffer])};'], { type: 'text/javascript' }));
+  for (let i = 0; i < Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)); i++) { const w = new Worker(url); w.busy = 0; w.onmessage = e => { const m = e.data; w.busy--; if (m.sk !== undefined) { stStore(m.sk, m.d); return } RPND.delete(rk(m.yi, m.li) * 32 + m.f); rStore(m.yi, m.li, m.f, m.d) }; w.onerror = () => { const k = RWORK.indexOf(w); if (k >= 0) RWORK.splice(k, 1); RPND.clear(); SPND.clear(); for (const x of RWORK) x.busy = 0 }; RWORK.push(w) } } catch (e) { }
+function rJob(yi, li, f) { const yaw = yi * YSTEP; return { yi, li, f, yaw, lean: li * LEAN_DEG, steer: li * STEER_DEG, hr: HERO.rc } }
 // On foot, warm only upright directions every 15 degrees. Start at the rental
 // heading (south). The full queue resumes as soon as the hero mounts.
 const WALK_POSES = [];
@@ -8616,7 +8589,7 @@ function rNext() {
 let RORDER = null;
 function rWarm() { if (RWORK.length) { let busy = RWORK.reduce((a, w) => a + w.busy, 0);
     // (the frames of a foot going down come first)
-    while (SQ.length && busy < RWORK.length * 6 + 4) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag); SPND.add(k); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage({ sk: k, f: f0, yaw: yi * YSTEP, lean: 0, steer: 0, ps: sp.ps, br: sp.br, fs: stSide(yi), gk: sp.gk, gu: sp.gu, hr: HERO.rc, dm: sp.dm || 0, solo: sp.solo || 0, g: HGEN }) }
+    while (SQ.length && busy < RWORK.length * 6 + 4) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag); SPND.add(k); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage({ sk: k, f: f0, yaw: yi * YSTEP, lean: 0, steer: 0, ps: sp.ps, br: sp.br, fs: stSide(yi), gk: sp.gk, gu: sp.gu, hr: HERO.rc, dm: sp.dm || 0, solo: sp.solo || 0 }) }
     while (busy < RWORK.length * 6) { const j = rNext(); if (!j) return; RPND.add(rk(j[0], j[1]) * 32 + j[2]); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage(rJob(...j)) } return }
   if (SQ.length) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag), r = riderLocal(f0, yi * YSTEP, 0, 0, sp.ps, sp.br, stSide(yi), sp.gk, sp.gu, HERO.rc, sp.dm || 0, sp.solo || 0); stStore(k, r.d); return }
   const j = rNext(); if (j) { const q = rJob(...j), r = riderLocal(q.f, q.yaw, q.lean, q.steer, 0, 0, -1, 0, 0, q.hr); rStore(j[0], j[1], j[2], r.d) } }
@@ -9724,7 +9697,6 @@ function hintUpdate() { let best = null, bd = 1e9, bw = null; for (const W of PL
 const DEV = { on: false, pick: null, fps: 60 };
 function toggleDev() { DEV.on = !DEV.on; elDev.hidden = !DEV.on; bDev.innerHTML = 'Сетка: <b>' + (DEV.on ? 'вкл' : 'выкл') + '</b>'; if (!DEV.on) DEV.pick = null }
 bDev.onclick = toggleDev;
-$('bHero').innerHTML = 'Герой: <b>' + HERO.name + '</b>'; $('bHero').onclick = () => heroPick(false);
 $('intro').onpointerdown = e => { if (e.target.closest('button')) return; introPress(e) }; for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('intro').addEventListener(ev, introRelease);
 $('introSkip').onclick = e => { e.stopPropagation(); introEnd() }; $('introSnd').onclick = introSndToggle;
 function introSize() { const q = Math.min(innerWidth * .94 / CARD.W, (innerHeight - 170) / CARD.H), k = q >= 2 ? Math.floor(q) : Math.max(1, q), // (whole pixels when there is room; on a phone's narrow screen as wide as it goes)
@@ -9957,7 +9929,7 @@ function frame(now) {
   drawMap(); hudT -= dt; if (hudT <= 0) { hudT = .25; placeHud(); heroActHud(); elClock.textContent = clockText() + ' · ' + partOfDay(DAY.h) + slopeText(); elWx.textContent = STATES[WX.mode === 'auto' ? WX.cur : WX.mode].n; const wt = windText(); if (wt !== elWind._t) { elWind.innerHTML = wt; elWind._t = wt } hintUpdate(); devPanel() }
   requestAnimationFrame(frame) }
 document.addEventListener('visibilitychange', () => { last = performance.now(); resetFrameTiming() });
-window.__SB = { SQ, SPND, get RWORK() { return RWORK }, riderLocal, HENS, DOGS, dogSpr, henSpr, RSETS, rPick, heroSprite, SPR_ST, STAND, stKey, get BIKE() { return BIKE }, walkHole, JOLT, get RLIFT() { return RLIFT }, DAMR, mapwD, MAPW, CHUNKS, groundColor,  get t() { return t }, set t(v) { t = v }, get paused() { return paused }, set paused(v) { paused = v }, NPC_SPR, VIS, standAt, objsIn, get BTEST() { return BTEST }, set BTEST(v) { BTEST = v }, TRK, stepTracks, WIRES, bWireNear, bReset: () => { for (const B of BIRDS) bFree(B); BIRDS.length = 0; BFL.length = 0; BFIRST = false }, get MOTHS() { return MOTHS }, foxSpots, isFox, mothSpots, bVoice, BIRDS, BSKY, BFL, BDBG, BKIND, bMake, BOCC, bsprite, bSpawnGroup, bctx, bKindAt, bFlee, bGo, bPlan, bPerches, bNodeNear, skySpawn, SND, WS, terrH, SLOPE, deckLift, cowSpr, COWS, GULLS, GPERCH, gullCall, get leaves() { return leaves }, layerD, layersNear, bayDist, PLW, WLAY: () => LAYERS.filter(L => ["river","lake","bog","bridge","brook","pond"].includes(L.mat) && L.id && !L.id.startsWith("brook")).map(L => [L.id, L.mat, Math.round((L.bb[0]+L.bb[2])/2), Math.round((L.bb[1]+L.bb[3])/2)]), FORKS: TRAIL.forks, matAt, trailX: y => { ensureTrail(y); const w = TRLY - y; const R = rawRoads(w); return R[0].x + TRLX }, LAYERS, REGIONS, get BGDBG() { return { twj: TWJ.size, need: LIB_NEED.length, bq: BQ.length, fbq: FBQ.length, rs: [...RSETS.values()].filter(a => a.n === RIDER_N).length } }, PMAX, OCC, BRUSH, SOFT, PC, get GHOSTN() { return GHOSTN }, TW, TLIB, TLIB_ST, MOSSN, npcSprite, camperLook, SX, NPCS, SITS, get PUD() { return PUD }, set PUD(v) { PUD = v }, PUDS, LIGHTS, lightLevel, litCv, FIRES, get SHSET() { return SHSET }, RWORK, riderLocal, RW, RH, R, CAM, OBJS, OBJ, RSETS, DAY, WX, WIND, LT, PL, get vis() { return visCount }, rReady, toggleDev, DEV, stepRider, STAND, SPR_ST, KEYS, STICK, INTRO, INTRO_CARDS, introCard, introBuild, get HERO() { return HERO }, HEROES, personModel, t3sprite, t3rot, t3scale, t3shift, t3join, NPC_K, heroSprite, HSPR, setHero, blocked, matAt, toW, toL, WORLD_ROADS, WORLD_LINES, TRAIL, LONGLOG, WHY, FT, get TRLY() { return TRLY }, WORLD_SIGNS, LAYER, placeOf, regionsAbout, forestAt, standAt };
+window.__SB = { SQ, SPND, get RWORK() { return RWORK }, riderLocal, HENS, DOGS, dogSpr, henSpr, RSETS, rPick, heroSprite, SPR_ST, STAND, stKey, get BIKE() { return BIKE }, walkHole, JOLT, get RLIFT() { return RLIFT }, DAMR, mapwD, MAPW, CHUNKS, groundColor,  get t() { return t }, set t(v) { t = v }, get paused() { return paused }, set paused(v) { paused = v }, NPC_SPR, VIS, standAt, objsIn, get BTEST() { return BTEST }, set BTEST(v) { BTEST = v }, TRK, stepTracks, WIRES, bWireNear, bReset: () => { for (const B of BIRDS) bFree(B); BIRDS.length = 0; BFL.length = 0; BFIRST = false }, get MOTHS() { return MOTHS }, foxSpots, isFox, mothSpots, bVoice, BIRDS, BSKY, BFL, BDBG, BKIND, bMake, BOCC, bsprite, bSpawnGroup, bctx, bKindAt, bFlee, bGo, bPlan, bPerches, bNodeNear, skySpawn, SND, WS, terrH, SLOPE, deckLift, cowSpr, COWS, GULLS, GPERCH, gullCall, get leaves() { return leaves }, layerD, layersNear, bayDist, PLW, WLAY: () => LAYERS.filter(L => ["river","lake","bog","bridge","brook","pond"].includes(L.mat) && L.id && !L.id.startsWith("brook")).map(L => [L.id, L.mat, Math.round((L.bb[0]+L.bb[2])/2), Math.round((L.bb[1]+L.bb[3])/2)]), FORKS: TRAIL.forks, matAt, trailX: y => { ensureTrail(y); const w = TRLY - y; const R = rawRoads(w); return R[0].x + TRLX }, LAYERS, REGIONS, get BGDBG() { return { twj: TWJ.size, need: LIB_NEED.length, bq: BQ.length, fbq: FBQ.length, rs: [...RSETS.values()].filter(a => a.n === RIDER_N).length } }, PMAX, OCC, BRUSH, SOFT, PC, get GHOSTN() { return GHOSTN }, TW, TLIB, TLIB_ST, MOSSN, npcSprite, camperLook, SX, NPCS, SITS, get PUD() { return PUD }, set PUD(v) { PUD = v }, PUDS, LIGHTS, lightLevel, litCv, FIRES, get SHSET() { return SHSET }, RWORK, riderLocal, RW, RH, R, CAM, OBJS, OBJ, RSETS, DAY, WX, WIND, LT, PL, get vis() { return visCount }, rReady, toggleDev, DEV, stepRider, STAND, SPR_ST, KEYS, STICK, INTRO, INTRO_CARDS, introCard, introBuild, HERO, personModel, t3sprite, t3rot, t3scale, t3shift, t3join, NPC_K, heroSprite, HSPR, blocked, matAt, toW, toL, WORLD_ROADS, WORLD_LINES, TRAIL, LONGLOG, WHY, FT, get TRLY() { return TRLY }, WORLD_SIGNS, LAYER, placeOf, regionsAbout, forestAt, standAt };
 // the sketch kit (karta-tropy/sketch) draws its scenes from the game's own generators: with window.__SKETCH set it gets
 // them as window.G and the ride is not started
 if (window.__SKETCH) window.G = { vn, fbm, h2, bay, quant, mulberry, P, PAL, G, GW, BG, Spr, MAKERS, REST, RIMT, rimSpr, crownLayers, prepCrown, crownFrame, lkPick, lkStamp, genRider3, ROX };

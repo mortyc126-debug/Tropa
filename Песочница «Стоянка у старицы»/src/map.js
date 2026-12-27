@@ -92,7 +92,7 @@
   close();
  }
  function open(){
-  if(!$('loading').hidden||!$('heroPick').hidden||INTRO.on)return;
+  if(!$('loading').hidden||INTRO.on)return;
   resume=!paused;if(resume)togglePause();
   KEYS.clear();STICK.on=false;elStick.hidden=true;
   const canRide=!(R.foot||R.dm||R.mountReq||R.offReq);

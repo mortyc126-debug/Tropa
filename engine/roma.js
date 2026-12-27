@@ -1,8 +1,8 @@
 // Simulation uses eight phase units per stride for footprints and sounds.
 // Sample Roma's run twice as often without changing that clock.
 function heroFrames(kind) {
-  if (kind === 'run' && HERO.id === 'roma') return 2 * NPC_WALKN;
-  return kind === 'run' || kind === 'walk' ? NPC_WALKN : 2;
+  if (kind === 'run') return 2 * NPC_WALKN;
+  return kind === 'walk' ? NPC_WALKN : 2;
 }
 
 // One shoe relative to the hip, starting at mid-stance. During support

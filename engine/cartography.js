@@ -37,6 +37,16 @@ function chartTerrain(g,x0,y0,K,hud) {
   function line(l){
     l.line.forEach(([x,y],i)=>i?g.lineTo(X(x),Y(y)):g.moveTo(X(x),Y(y)));
   }
+  if(hud){
+    // A small number of stand samples suffices at the HUD scale.
+    for(let i=0;i<w;i+=4)for(let j=0;j<h;j+=4){
+      const s=standAt(x0+(i+2)*K,y0+(j+2)*K);
+      g.fillStyle=s.open?'#777037':s===BIOMES.scree?'#6c5840':
+        s===BIOMES.spruce?'#263521':s===BIOMES.oak?'#644322':
+        s===BIOMES.bank?'#435c3e':s===BIOMES.birch?'#64632b':'#414823';
+      g.fillRect(i,j,4,4);
+    }
+  }
   if(detail)for(const l of layers)if(ground[l.mat])area(l,ground[l.mat]);
   if(detail&&MAPW.on&&layers.includes(MWL)){
     // Sample the signed distance at the same positions as the ride.

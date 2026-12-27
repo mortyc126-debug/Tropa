@@ -13,6 +13,8 @@
  #atlas .zoom{display:flex;align-items:center;gap:4px}
  #atlas .zoom button{font-size:15px;min-width:36px;padding:5px}
  #atlas .zoom button:disabled{opacity:.55}
+ #atlas .key{margin:12px 16px 0;padding-top:12px;border-top:1px solid #795533;display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px}
+ #atlas .key i{display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:middle}
  #atlas nav{display:grid;gap:3px;padding:8px}
  #atlas nav button{display:flex;align-items:center;text-align:left;gap:10px;padding:5px 8px;font-size:13px;border:1px solid transparent;background:transparent;box-shadow:none}
  #atlas nav button b{color:#dba268}
@@ -29,6 +31,7 @@
  #atlas nav{grid-template-columns:1fr 1fr;padding:4px;gap:0}
  #atlas nav button{font-size:11px;gap:4px;padding:4px}
  #atlas header,#atlas footer{padding:6px;flex-wrap:wrap}
+ #atlas .key{grid-template-columns:repeat(3,1fr);margin:0 6px 6px;padding-top:6px;gap:4px;font-size:10px}
  #atlas header strong{display:none}
  #atlas footer{position:sticky;bottom:0;background:#271c14}
  }
@@ -38,10 +41,16 @@
  <button id="atlasHome" title="Вся карта"></button>
  <button id="atlasPlus" aria-label="Приблизить выбранное место">+</button></div>
  <button id="foldMap">Закрыть · Esc</button></header>
- <section><canvas width="1500" height="1737" aria-label="Дороги, водоёмы и ваше положение"></canvas><nav></nav></section>
+ <section><canvas width="1500" height="1737" aria-label="Дороги, водоёмы и ваше положение"></canvas>
+ <aside><nav></nav><div class="key" aria-label="Условные обозначения"></div></aside></section>
  <footer><span id="mapNote"></span><button id="travel">Переместиться</button></footer>`;
  document.body.appendChild(dialog);
  const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
+ for(const [biome,label] of [['spruce','Хвойный лес'],['oak','Лиственный'],['birch','Березняк'],['meadow','Луг'],['flood','Пойма'],['scree','Камни']]){
+   const item=document.createElement('span'),chip=document.createElement('i');
+   chip.style.background='rgb('+BIOMES[biome].ink.join(',')+')';
+   item.append(chip,label);dialog.querySelector('.key').append(item);
+ }
  const note=$('mapNote'),go=$('travel'),paper=document.createElement('canvas');
  paper.width=MAPW.W;paper.height=MAPW.H;
 
@@ -86,6 +95,23 @@
    for(let x=0;x<W;x+=100)c.fillRect(x,0,2,H);
    ready=true;
  }
+ // Resample the actual habitat model, without requesting physics regions.
+ const wash=document.createElement('canvas');
+ function landCover(){
+   const step=level===0?6:level===1?10:14;
+   const cols=wash.width=Math.ceil(W/step), rows=wash.height=Math.ceil(H/step);
+   const c=wash.getContext('2d'),im=c.createImageData(cols,rows);
+   for(let j=0,k=0;j<rows;j++)for(let i=0;i<cols;i++,k+=4){
+     const x=ox+(i+.5)*step*K,y=oy+(j+.5)*step*K;
+     if(level<2&&MAPW.m[Math.floor((y-MAPW.oy)/MAP_CELL)*W+Math.floor((x-MAPW.ox)/MAP_CELL)])continue;
+     const ink=standAt(x,y).ink;
+     im.data[k]=ink[0];im.data[k+1]=ink[1];im.data[k+2]=ink[2];im.data[k+3]=level<2?152:191;
+   }
+   c.putImageData(im,0,0);
+   g.save();g.imageSmoothingEnabled=true;
+   g.drawImage(wash,0,0,cols*step,rows*step);
+   g.restore();
+ }
  function woods(){
    // Resample at each scale so trees never turn into giant map pixels.
    const cell=Math.round(K*23);
@@ -93,7 +119,7 @@
      const a=(i+h2(i,j,7))*cell,b=(j+h2(i,j,9))*cell;
      const x=Math.round(X(a)),y=Math.round(Y(b));
      const s=standAt(a,b),r=h2(i,j,13);
-     if(r>s.keep*.86)continue;
+     if(r>s.keep*.93)continue;
      if(level<2?MAPW.m[Math.floor((b-MAPW.oy)/MAP_CELL)*W+Math.floor((a-MAPW.ox)/MAP_CELL)]:mapwD(a,b)<0){
        if(level<2&&r<.07){g.fillStyle='#d3e4c080';g.fillRect(x-9,y,18,2);g.fillRect(x,y+5,9,2)}
        continue;
@@ -135,6 +161,7 @@
    else{
      if(level<2)g.drawImage(paper,(ox-MAPW.ox)/MAP_CELL,(oy-MAPW.oy)/MAP_CELL,W/z,H/z,0,0,W,H);
      else{g.fillStyle='#c9be82';g.fillRect(0,0,W,H)}
+     landCover();
      woods();
      chartTerrain(g,ox,oy,K,false);
      legend();
@@ -234,7 +261,7 @@
    $('bAtlas').blur();KEYS.clear();resetFrameTiming();
  }
  function open(){
-   if(!elLoad.hidden||!$('heroPick').hidden||INTRO.on||dialog.open)return;
+   if(!elLoad.hidden||INTRO.on||dialog.open)return;
    resume=!paused;if(resume)togglePause();
    KEYS.clear();STICK.on=false;elStick.hidden=true;REVHOLD=false;
    const d=s=>Math.hypot(s.x-R.x,s.y-R.y);
