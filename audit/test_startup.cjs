@@ -75,6 +75,7 @@ const warm = new Function(`
     keys.add(HERO.id+kind+d+'/'+f);
     clock++;
   }
+  ${section('function heroFrames(kind)', '// One shoe')}
   ${section('let warmHeroGeneration =', '// =====')}
   return {heroWarm, R, keys, count:()=>probes,
     change(){HERO.id='other'; HGEN++; keys.clear();}};
@@ -85,7 +86,8 @@ warm.R.hd16=10;
 warm.heroWarm(0);
 assert.ok(warm.keys.has('romawalk10/0'));
 warm.heroWarm(500);
-assert.equal(warm.keys.size,320);
+assert.equal(warm.keys.size,16*(8+16+2+2));
+assert.ok(warm.keys.has('romarun15/15'));
 const checks=warm.count();
 for (let i=0;i<120;i++) {
   warm.R.hd16=i%16;

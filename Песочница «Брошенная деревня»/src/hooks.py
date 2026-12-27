@@ -7,7 +7,9 @@ def apple(rep, local):
     rep("const TREE_KINDS = { oak:", "const TREE_KINDS = { apple:growApple, oak:",2)
     rep("function growBroad(seed, o, P) { const r = mulberry(seed), S = [], LV = [], MK = [];\n",
         apple+"\nfunction growBroad(seed, o, P) { const r = mulberry(seed), S = [], LV = [], MK = [];\n")
-    rep("const TREE_WSRC = ", "const TREE_WSRC = "+json.dumps('"use strict";'+apple+"\n")+" + ")
+    # Keep one JSON literal for the renderer and the standalone worker tests.
+    prefix='const TREE_WSRC = '+json.dumps('"use strict";')[:-1]
+    rep(prefix,prefix+json.dumps("\n"+apple+"\n")[1:-1])
     rep("function newKind(o) {", "function newKind(o) { if(o.hint?.bt==='apple')return {k:'apple'};")
     rep("T.BER) sp.push({ c: p, R: .75", "T.BER) sp.push({ c: p, R: T.fruitRadius || .75",2)
     rep("const NEW_LSP = { oak:", "const NEW_LSP = { apple:'oak', oak:")

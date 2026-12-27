@@ -7054,7 +7054,7 @@ const PLACES = {};
   const objects = [
     // the way in: the gate over the road, the car park with the morning van and its boxes
     { id: 'gate', p: 'gate', x: 480, y: 419, span: 100 },
-    { id: 'van', p: 'van', x: 563, y: 470 },
+    { id: 'van', p: 'van', x: 580, y: 469 },
     // the tourists' cars: an old «Нива», a «четвёрка» estate with a canoe on the roof
     { id: 'car-niva', p: 'car', kind: 'niva', flip: true, x: 418, y: 478 },
     { id: 'car-lada', p: 'car', kind: 'lada', x: 578, y: 507 },
@@ -7376,7 +7376,7 @@ const PLACES = {};
       { id: 'sacks-door', p: 'sacks', x: 1444, y: 469, seed: 3, n: 6 }, { id: 'cart', p: 'cart', x: 1490, y: 514, seed: 4 },
       // the yard's fence and its two gates (from the walk, and out toward the miller's house), the hitching rail outside, the scales, a lean-to with sacks waiting
       { id: 'yf-n1', p: 'fence', axis: 'x', len: 15, x: 1470, y: 430, seed: 61 }, { id: 'yf-n2', p: 'fence', axis: 'x', len: 47, x: 1519, y: 430, seed: 62 },
-      { id: 'yf-e', p: 'fence', axis: 'n', len: 100, x: 1566, y: 530, seed: 63 }, { id: 'yf-s', p: 'fence', axis: 'x', len: 128, x: 1404, y: 530, seed: 64 },
+      { id: 'yf-e', p: 'fence', axis: 'n', len: 100, x: 1566, y: 530, seed: 63 }, { id: 'yf-s', p: 'fence', axis: 'x', len: 114, x: 1418, y: 530, seed: 64 },
       { id: 'ygate-n', p: 'wgate', w: 34, inn: -1, x: 1502, y: 430, seed: 65 }, { id: 'ygate-se', p: 'wgate', w: 34, inn: 1, x: 1549, y: 530, seed: 66 },
       { id: 'hitch', p: 'hitch', len: 24, x: 1532, y: 414, seed: 67 }, { id: 'trough-h', p: 'trough', len: 16, x: 1556, y: 420 },
       { id: 'canopy', p: 'canopy', w: 30, d: 16, h: 15, x: 1438, y: 526, seed: 68 }, { id: 'scales', p: 'scales', x: 1458, y: 510, seed: 69 },
@@ -7397,7 +7397,7 @@ const PLACES = {};
       ...[[900, 376, .7], [950, 388, .5], [1012, 374, .8], [1078, 392, .55], [1150, 372, .7], [1224, 388, .6]].map(([x, y, sz], i) => ({ id: 'race-rock-' + i, t: 'rock', x, y, sz, seed: 980 + i })),
       { id: 'log-river-1', t: 'log', x: 1318, y: 790, seed: 6301 }, { id: 'log-river-2', t: 'log', x: 702, y: 828, seed: 6302 },
       { id: 'millstone-1', p: 'millstone', x: 1546, y: 452, r: 6, seed: 11 }, { id: 'millstone-2', p: 'millstone', x: 1580, y: 520, r: 5, seed: 12 },
-      { id: 'sacks', p: 'sacks', x: 1534, y: 464, seed: 6, n: 4 }, { id: 'barrels', p: 'barrels', x: 1478, y: 448, seed: 7, n: 2 },
+      { id: 'sacks', p: 'sacks', x: 1534, y: 464, seed: 6, n: 4 }, { id: 'barrels', p: 'barrels', x: 1546, y: 490, seed: 7, n: 2 },
       { id: 'logpile', p: 'logpile', x: 1712, y: 616, seed: 14 },
       { id: 'sign', p: 'signpost', dir: 1, text: 'МЕЛЬНИЦА', x: 610, y: 396 },
       { id: 'bench-w', p: 'bench', x: 700, y: 386 },
@@ -8046,7 +8046,7 @@ const regionStream = createRegionStream({
   key: lkey, load: regionMake, release: regionDrop
 });
 function regionMake(i, j) { const key = lkey(i, j); if (REGIONS.has(key)) return; const list = [], x0 = i * RG, y0 = j * RG; if (!NOTRAIL) ensureTrail(y0 - 200);
-  const ci0 = Math.floor(x0 / FCELL), cj0 = Math.floor(y0 / FCELL), ci1 = Math.floor((x0 + RG) / FCELL), cj1 = Math.floor((y0 + RG) / FCELL);
+  const ci0 = Math.floor(x0 / FCELL), cj0 = Math.floor(y0 / FCELL), ci1 = Math.ceil((x0 + RG) / FCELL), cj1 = Math.ceil((y0 + RG) / FCELL);
   for (let cj = cj0; cj < cj1; cj++) for (let ci = ci0; ci < ci1; ci++) { const c = cellCand(ci, cj); if (!c || c.x < x0 || c.x >= x0 + RG || c.y < y0 || c.y >= y0 + RG) continue;
     let t = c.t, sz = c.sz; if (c.tree && !cellKeeps(ci, cj, c)) { const r = mulberry(c.seed + 5); t = wpick(r, c.S.under); sz = 1 }
     if (BEACHLESS.has(t) && matAt(c.x, c.y) === 'beach') continue; // (a crowded tree turned into low growth: not on the sand)
@@ -8691,10 +8691,10 @@ PLACES.shahty={
     {id:'fork',p:'signpost2',left:'ШТОЛЬНЯ',right:'КАРЬЕР',x:678,y:463},
     {id:'back',p:'signpost2',left:'УСТУП',right:'ПАСЕКА 3',x:819,y:248},
     {id:'seat',p:'bench',x:535,y:149},
-    ...[[315,278],[356,262],[440,221],[482,231],[604,239],[648,211],[685,290],[275,392],[282,507],[357,586],
-      [673,556],[689,582],[768,470],[797,444],[824,348],[887,282],[930,276],[1045,308],[1080,339],[1145,365],
-      [734,738],[717,757],[809,780],[879,743],[1020,770],[1159,726],[1200,687],[1241,640],[676,217],
-      [511,551],[406,545],[356,525],[352,622],[310,670],[350,745],[269,450],[313,510],[505,222],[649,562]]
+    ...[[315,278],[356,262],[440,221],[482,231],[604,239],[648,211],[685,268],[275,392],[282,507],[357,586],
+      [673,556],[689,582],[768,470],[797,444],[824,348],[887,282],[930,276],[1068,302],[1080,339],[1145,365],
+      [734,738],[705,784],[809,780],[879,743],[1020,770],[1159,726],[1200,687],[1241,640],[676,217],
+      [511,551],[386,546],[356,525],[352,622],[310,670],[350,745],[269,450],[313,510],[505,222],[649,562]]
       .map(([x,y],i)=>({id:'pine-'+i,t:i%5===0?'birch':i%4===0?'spruce':'pine',x,y,sz:.82+(i%4)*.11,seed:931+i}))
   ],
   scatter:[{id:'floor',in:'clearing',n:510,seed:462,clear:8,avoid:[[316,300,695,487],[807,370,1203,682],[405,554,664,736]],kinds:[['grass',4],['lowshrub',2],['juniper',1],['mush',1],['branch',1],['fern',1]]}],

@@ -9,7 +9,10 @@
  #atlas header,#atlas footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px}
  #atlas header strong{letter-spacing:2px;font-size:17px}
  #atlas section{display:grid;grid-template-columns:1fr 300px;align-items:center;background:#39281b}
- #atlas canvas{width:100%;height:auto;cursor:pointer;display:block}
+ #atlas canvas{width:100%;height:auto;cursor:pointer;display:block;touch-action:none}
+ #atlas .zoom{display:flex;align-items:center;gap:4px}
+ #atlas .zoom button{font-size:15px;min-width:36px;padding:5px}
+ #atlas .zoom button:disabled{opacity:.55}
  #atlas nav{display:grid;gap:3px;padding:8px}
  #atlas nav button{display:flex;align-items:center;text-align:left;gap:10px;padding:5px 8px;font-size:13px;border:1px solid transparent;background:transparent;box-shadow:none}
  #atlas nav button b{color:#dba268}
@@ -26,18 +29,22 @@
  #atlas nav{grid-template-columns:1fr 1fr;padding:4px;gap:0}
  #atlas nav button{font-size:11px;gap:4px;padding:4px}
  #atlas header,#atlas footer{padding:6px;flex-wrap:wrap}
- #atlas header strong{font-size:14px}
+ #atlas header strong{display:none}
  #atlas footer{position:sticky;bottom:0;background:#271c14}
  }
  </style>
- <header><strong>ОСЕННЯЯ ТРОПА</strong><button id="foldMap">Закрыть · Esc</button></header>
+ <header><strong>ОСЕННЯЯ ТРОПА</strong>
+ <div class="zoom"><button id="atlasMinus" aria-label="Отдалить">−</button>
+ <button id="atlasHome" title="Вся карта"></button>
+ <button id="atlasPlus" aria-label="Приблизить выбранное место">+</button></div>
+ <button id="foldMap">Закрыть · Esc</button></header>
  <section><canvas width="1500" height="1737" aria-label="Дороги, водоёмы и ваше положение"></canvas><nav></nav></section>
  <footer><span id="mapNote"></span><button id="travel">Переместиться</button></footer>`;
  document.body.appendChild(dialog);
  const map=dialog.querySelector('canvas'),g=map.getContext('2d'),nav=dialog.querySelector('nav');
  const note=$('mapNote'),go=$('travel'),paper=document.createElement('canvas');
  paper.width=MAPW.W;paper.height=MAPW.H;
- const X=x=>(x-MAPW.ox)/MAP_CELL,Y=y=>(y-MAPW.oy)/MAP_CELL;
+
  const damPoint=DAMR.pts[Math.floor(DAMR.pts.length*.51)];
  const stops=['kluchi','buhta','dam','mill','borovoe','shahty','koltso','zales','yuzhny','prioz','elnino','gorny','almaz'].map(id=>{
    if(id==='dam')return {id,name:'Дамба через залив',x:damPoint[0],y:damPoint[1],heading:90};
@@ -46,57 +53,127 @@
    const [x,y]=p.W.toW(s.x,s.y);
    return {id,name:p.name,x,y,heading:s.heading||0};
  });
- let ready=false,resume=false,pick=0;
+ const levels=[1,4,16,48], W=map.width,H=map.height;
+ let level=0,ox,oy,K,focusX,focusY,ready=false,resume=false,pick=0,drag=null,frame=0;
+ // A new selection only moves the ink markers on the overview.
+ const overview=document.createElement('canvas');
+ const X=x=>(x-ox)/K,Y=y=>(y-oy)/K;
+ function center(x,y){
+   // Keep the requested focus even when the viewport hits a map edge.
+   focusX=x;focusY=y;
+   K=MAP_CELL/levels[level];
+   ox=clamp(x-W*K/2,MAPW.ox,MAPW.ox+W*(MAP_CELL-K));
+   oy=clamp(y-H*K/2,MAPW.oy,MAPW.oy+H*(MAP_CELL-K));
+ }
+ // Print the coarse survey once. Symbols are sampled from the stands of
+ // this seed. No forest regions or sprite workers are needed for the map.
  function printBase(){
-   const c=paper.getContext('2d'),im=c.createImageData(MAPW.W,MAPW.H);
-   for(let y=0,i=0;y<MAPW.H;y++)for(let x=0;x<MAPW.W;x++,i++){
-     const water=MAPW.m[i],n=h2(x,y,54)*13-6;
+   if(!NOTRAIL)ensureTrail(MAPW.oy);
+   const c=paper.getContext('2d'),im=c.createImageData(W,H),m=MAPW.m;
+   for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+     const water=m[i],n=h2(x,y,54)*17-8;
      const shade=water?0:Math.round(vn(x*.016,y*.016,23)*6)*4;
+     const coast=m[i-1]!==water||m[i+1]!==water||m[i+W]!==water||m[i-W]!==water;
      const k=4*i;
-     im.data[k]=(water?88:233-shade)+n; im.data[k+1]=(water?147:206-shade*.66)+n;
-     im.data[k+2]=(water?155:148-shade*.48)+n; im.data[k+3]=255;
+     im.data[k]=(water?coast?146:94:coast?155:239-shade)+n;
+     im.data[k+1]=(water?coast?185:153:coast?132:213-shade*.66)+n;
+     im.data[k+2]=(water?coast?174:157:coast?86:154-shade*.48)+n;
+     im.data[k+3]=255;
    }
    c.putImageData(im,0,0);
-   c.fillStyle='#58939b';
-   for(const l of LAYERS)if(l.mat==='lake'&&(l.pit||l.oxbow)){
-     const [a,b,u,v]=l.bb;
-     for(let x=a;x<u;x+=MAP_CELL)for(let y=b;y<v;y+=MAP_CELL)
-       if(localWater(l,x,y)<0)c.fillRect(X(x),Y(y),1.5,1.5);
-   }
-   c.strokeStyle='#76573640';c.lineWidth=2;c.beginPath();
-   for(let y=0;y<1737;y+=100){c.moveTo(0,y);c.lineTo(1500,y)}
-   for(let x=0;x<1500;x+=100){c.moveTo(x,0);c.lineTo(x,1737)}
-   c.stroke();
-   c.lineCap=c.lineJoin='round';
-   const network=LAYERS.filter(l=>l.line&&!l.trail&&['road','path','bridge','dam'].includes(l.mat));
-   for(const [color,width] of [['#644b33',10],['#fff0c8',5]]){
-     c.strokeStyle=color;c.lineWidth=width;c.beginPath();
-     for(const l of network)l.line.forEach(([x,y],i)=>i?c.lineTo(X(x),Y(y)):c.moveTo(X(x),Y(y)));
-     c.stroke();
-   }
-   c.fillStyle='#452e1e';c.font='bold 40px monospace';c.fillText('С ↑',1350,90);
-   c.fillRect(64,1630,10000/MAP_CELL,9);c.fillText('1 км',115,1608);
+   c.fillStyle='#77543121';
+   for(let y=0;y<H;y+=100)c.fillRect(0,y,W,2);
+   for(let x=0;x<W;x+=100)c.fillRect(x,0,2,H);
    ready=true;
  }
+ function woods(){
+   // Resample at each scale so trees never turn into giant map pixels.
+   const cell=Math.round(K*23);
+   for(let j=Math.floor(oy/cell);j<=(oy+H*K)/cell;j++)for(let i=Math.floor(ox/cell);i<=(ox+W*K)/cell;i++){
+     const a=(i+h2(i,j,7))*cell,b=(j+h2(i,j,9))*cell;
+     const x=Math.round(X(a)),y=Math.round(Y(b));
+     const s=standAt(a,b),r=h2(i,j,13);
+     if(r>s.keep*.86)continue;
+     if(level<2?MAPW.m[Math.floor((b-MAPW.oy)/MAP_CELL)*W+Math.floor((a-MAPW.ox)/MAP_CELL)]:mapwD(a,b)<0){
+       if(level<2&&r<.07){g.fillStyle='#d3e4c080';g.fillRect(x-9,y,18,2);g.fillRect(x,y+5,9,2)}
+       continue;
+     }
+     const pine=['spruce','pine','larch'].includes(wpick(mulberry((h2(i,j,83)*1e9)|0),s.kinds));
+     g.fillStyle=pine?'#55602a40':'#b26e2536';
+     g.fillRect(x-7,y-6,14,9);
+     g.fillStyle=pine?'#55602aa3':'#945b2b96';
+     g.fillRect(x-1,y,3,6);
+     if(pine){
+       for(let n=1;n<=6;n++)g.fillRect(x-n,y-13+n*2,n*2+1,2);
+     }else{
+       g.fillRect(x-5,y-10,11,3);g.fillRect(x-7,y-7,3,7);g.fillRect(x+5,y-7,3,7);
+     }
+   }
+ }
+ function legend(){
+   g.save();
+   g.fillStyle='#442e1b';g.strokeStyle='#ffedbd';g.lineWidth=7;g.lineJoin='round';
+   g.font='bold 39px Georgia,serif';g.textAlign='center';
+   const meters=[1000,250,100,30][level],len=meters*10/K,txt=level?meters+' м':'1 км';
+   g.strokeText(txt,60+len/2,H-95);g.fillText(txt,60+len/2,H-95);
+   g.strokeRect(60,H-79,len,12);g.fillRect(60,H-79,len,12);
+   g.fillStyle='#fff0c1';g.fillRect(60+len*.5,H-77,len*.5-2,8);
+   g.translate(W-104,128);
+   g.fillStyle='#49341e';g.strokeText('С',0,-55);g.fillText('С',0,-55);
+   for(let i=0;i<4;i++){
+     g.beginPath();g.moveTo(-11,0);g.lineTo(0,-49);g.lineTo(11,0);g.lineTo(0,11);g.closePath();
+     g.stroke();g.fill();g.rotate(TAU/4);
+   }
+   g.restore();
+ }
+ const labels=['Ключ','Бухта','Дамба','Мельница','Пасека','Штольня','Дубовый холм','Залесье','Южный','Старица','Кордон','Вышка','Карьер'];
+ const labelOffset=[[0,86],[-8,-78],[38,85],[160,-34],[144,0],[12,86],[23,85],[84,-80],[6,-85],[152,0],[139,-6],[132,0],[-146,-7]];
  function draw(){
    if(!ready)printBase();
-   g.drawImage(paper,0,0);
-   g.textAlign='center';g.textBaseline='middle';g.font='bold 45px monospace';
+   const z=levels[level];
+   if(!level&&overview.width===W)g.drawImage(overview,0,0);
+   else{
+     if(level<2)g.drawImage(paper,(ox-MAPW.ox)/MAP_CELL,(oy-MAPW.oy)/MAP_CELL,W/z,H/z,0,0,W,H);
+     else{g.fillStyle='#c9be82';g.fillRect(0,0,W,H)}
+     woods();
+     chartTerrain(g,ox,oy,K,false);
+     legend();
+     if(!level){
+       overview.width=W;overview.height=H;
+       overview.getContext('2d').drawImage(map,0,0);
+     }
+   }
+   g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
    for(const [i,s] of stops.entries()){
      const x=X(s.x),y=Y(s.y);
-     g.beginPath();g.arc(x,y,39,0,TAU);g.fillStyle=pick===i?'#963d1f':'#392519';g.fill();
-     g.strokeStyle=pick===i?'#ffbf57':'#fff1c8';g.lineWidth=pick===i?10:5;g.stroke();
-     g.fillStyle='#ffebba';g.fillText(i+1,x,y+2);
      nav.children[i].setAttribute('aria-pressed',String(i===pick));
+     if(x<-44||y<-44||x>W+44||y>H+44)continue;
+     const [dx,dy]=labelOffset[i];
+     // In a local plan keep the arrival point clear of the number.
+     const py=y-(level>=2?94:0);
+     if(level>=2){
+       g.strokeStyle='#803715';g.lineWidth=5;g.beginPath();g.moveTo(x,y-48);g.lineTo(x,y);g.stroke();
+     }else{
+       g.font='bold 40px Georgia,serif';g.strokeStyle='#f8e6bb';g.lineWidth=12;
+       g.strokeText(labels[i],x+dx,y+dy);g.fillStyle='#49321b';g.fillText(labels[i],x+dx,y+dy);
+     }
+     g.beginPath();g.arc(x,py,39,0,TAU);g.fillStyle=pick===i?'#963d1f':'#392519';g.fill();
+     g.strokeStyle=pick===i?'#ffbf57':'#fff1c8';g.lineWidth=pick===i?10:5;g.stroke();
+     g.font='bold 45px monospace';g.fillStyle='#ffebba';g.fillText(i+1,x,py+2);
    }
    function marker(o,color){
-     g.save();g.translate(clamp(X(o.x),18,1482),clamp(Y(o.y),18,1719));
+     if(level&&(X(o.x)<0||X(o.x)>W||Y(o.y)<0||Y(o.y)>H))return;
+     g.save();g.translate(clamp(X(o.x),18,W-18),clamp(Y(o.y),18,H-18));
      g.rotate(TAU/8);g.fillStyle=color;g.fillRect(-14,-14,28,28);
      g.strokeStyle='#fff9de';g.lineWidth=6;g.strokeRect(-14,-14,28,28);g.restore();
    }
 
    // At a stop, ring its number instead of painting over it.
-   const here=stops.find(s=>Math.hypot(s.x-R.x,s.y-R.y)<42*MAP_CELL);
+   $('atlasMinus').disabled=level===0;
+   $('atlasPlus').disabled=level===levels.length-1;
+   $('atlasHome').textContent=level?'Вся карта · ×'+z:'Вся карта';
+   map.style.cursor=level?'grab':'pointer';
+   const here=level<2&&stops.find(s=>Math.hypot(s.x-R.x,s.y-R.y)<42*K);
    if(here){
      g.beginPath();g.arc(X(here.x),Y(here.y),52,0,TAU);g.strokeStyle='#bd381d';g.lineWidth=7;g.stroke();
    }else marker(R,'#d63716');
@@ -108,18 +185,52 @@
    go.disabled=R.foot||!!R.dm||!!R.mountReq||!!R.offReq||distance<70;
    go.textContent=R.foot?'Нужен велосипед':'Переместиться';
  }
+ function select(i){
+   pick=i;
+   if(level)center(stops[i].x,stops[i].y);
+   draw();
+ }
  for(const [i,s] of stops.entries()){
     const b=document.createElement('button'),n=document.createElement('b');
     n.textContent=String(i+1).padStart(2,'0');b.append(n,s.name);
-    b.onclick=()=>{pick=i;draw()};nav.append(b);
+    b.onclick=()=>select(i);nav.append(b);
  }
- map.onclick=e=>{
-   const rect=map.getBoundingClientRect(),x=(e.clientX-rect.left)*map.width/rect.width,y=(e.clientY-rect.top)*map.height/rect.height;
-   const i=stops.findIndex(s=>Math.hypot(X(s.x)-x,Y(s.y)-y)<55);
-   if(i>=0){pick=i;draw()}
+ function zoom(n){
+   const s=stops[pick],x=level?focusX:s.x,y=level?focusY:s.y;
+   level=clamp(level+n,0,levels.length-1);
+   center(x,y);draw();
+ }
+ $('atlasPlus').onclick=()=>zoom(1);
+ $('atlasMinus').onclick=()=>zoom(-1);
+ $('atlasHome').onclick=()=>zoom(-levels.length);
+ map.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   map.setPointerCapture(e.pointerId);
+   drag={x:e.clientX,y:e.clientY,ox,oy,moved:false};
+ };
+ map.onpointermove=e=>{
+   if(!drag||!e.isPrimary)return;
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(Math.hypot(dx,dy)>5)drag.moved=true;
+   if(!level||!drag.moved)return;
+   const k=K*W/map.getBoundingClientRect().width;
+   center(drag.ox+W*K/2-dx*k,drag.oy+H*K/2-dy*k);
+   if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()});
+ };
+ map.onpointercancel=()=>{drag=null};
+ map.onpointerup=e=>{
+   if(!drag||!e.isPrimary)return;
+   const moved=drag.moved;drag=null;if(moved)return;
+   const r=map.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+   const i=stops.findIndex((s,n)=>{
+     const dx=x-X(s.x),dy=y-Y(s.y),[u,v]=labelOffset[n];
+     if(level>=2)return Math.hypot(dx,dy+94)<60;
+     return Math.hypot(dx,dy)<60||(Math.abs(dx-u)<labels[n].length*11&&Math.abs(dy-v)<28);
+   });
+   if(i>=0)select(i);
  };
  function close(){
-   dialog.close();if(resume&&paused)togglePause();
+   cancelAnimationFrame(frame);frame=0;drag=null;dialog.close();if(resume&&paused)togglePause();
    $('bAtlas').blur();KEYS.clear();resetFrameTiming();
  }
  function open(){
@@ -128,7 +239,7 @@
    KEYS.clear();STICK.on=false;elStick.hidden=true;REVHOLD=false;
    const d=s=>Math.hypot(s.x-R.x,s.y-R.y);
    pick=stops.reduce((a,s,i)=>d(s)<d(stops[a])?i:a,0);
-   draw();dialog.showModal();
+   level=0;center(R.x,R.y);draw();dialog.showModal();
  }
  go.onclick=()=>{
    if(go.disabled)return;

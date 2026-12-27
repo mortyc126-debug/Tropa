@@ -20,6 +20,35 @@ PREP = """()=>{
    assert(seen.has(id),'Unreachable '+id);
    assert(!blocked(x,y,2.4)&&!bikeBlocked(x,y,s.heading*Math.PI/180),'Blocked start '+id);
  }
+ // A 22 px forest cell can straddle two 256 px regions. The candidate
+ // belongs to exactly one of them, including in negative coordinates.
+ const {OBJS,REGIONS,cellCand,FCELL,stage1,inSolid,objsIn,CROWN_R}=__SB;
+ for(const w of PLW){
+   const [x,y]=w.toW(w.P.spawn.x,w.P.spawn.y);
+   for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)
+     regionMake(Math.floor(x/RG)+i,Math.floor(y/RG)+j);
+ }
+ const ids=new Set();
+ for(const o of OBJS){
+   assert(!ids.has(o.id),'Duplicate '+o.id);
+   ids.add(o.id);
+   if(o.kind!=='prefab')continue;
+   stage1(o);
+   assert(o.mask.some(Boolean),'Empty sprite '+o.id);
+   for(const s of o.solids){
+     assert(blocked((s[0]+s[2])/2,(s[1]+s[3])/2,1),'Missing collision '+o.id);
+     for(const t of objsIn(...s.slice(0,4)))if(t.kind==='gen'&&CROWN_R[t.t])
+       assert(!inSolid(s,t.x,t.y,0),'Trunk in solid '+o.id+' '+t.id);
+   }
+ }
+ for(const {i,j} of REGIONS.values()){
+   const x=i*RG,y=j*RG;
+   for(let b=Math.floor(y/FCELL);b*FCELL<y+RG;b++)for(let a=Math.floor(x/FCELL);a*FCELL<x+RG;a++){
+     const c=cellCand(a,b);
+     if(!c||c.x<x||c.y<y||c.x>=x+RG||c.y>=y+RG||matAt(c.x,c.y)==='beach')continue;
+     assert(ids.has('f'+a+'_'+b),'Lost forest cell '+[a,b]);
+   }
+ }
  const roads=[...links,...WORLD_ROADS,{id:'dam',pts:DAMR.pts},{id:'mill',pts:DAMR.mill}];
  for(const r of roads){
    for(const p of [r.pts[0],r.pts.at(-1),r.pts[50],r.pts.at(-51)]){
@@ -65,18 +94,43 @@ RIDE = """index=>{
  }
 }"""
 
+ATLAS = """()=>{
+ const buttons=document.querySelectorAll('#atlas nav button');
+ if(buttons.length!==13)throw Error('Missing destinations');
+ for(const b of buttons){
+   document.getElementById('atlasHome').click();
+   b.click();
+   for(let z=0;z<4;z++){
+     if(z)document.getElementById('atlasPlus').click();
+     const [x,y,level]=window.mapProbe();
+     if(level!==z||x<30||x>1470||y<30||y>1707)
+       throw Error('Marker outside map '+[b.textContent,x,y,level]);
+     if(z>=2&&(Math.abs(x-750)>1||Math.abs(y-868.5)>1))
+       throw Error('Lost zoom anchor '+b.textContent);
+   }
+ }
+}"""
+
+
 def main():
     html = MAIN.read_text(encoding='utf-8').replace('window.__SB = {',
-        'window.__SB = {links,PLW,WORLD_ROADS,LAYERS,LAYER,bikeBlocked,blocked,matAt,regionMake,RG,R,slopeStep,ride,SURF,')
+        'window.__SB = {REGIONS,cellCand,FCELL,CROWN_R,inSolid,stage1,objsIn,links,PLW,WORLD_ROADS,LAYERS,LAYER,bikeBlocked,blocked,matAt,regionMake,RG,R,slopeStep,ride,SURF,')
+    html = html.replace(' function select(i){',
+        ' window.mapProbe=()=>[X(stops[pick].x),Y(stops[pick].y),level]; function select(i){')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         page = browser.new_page()
+        errors=[]
+        page.on('pageerror',lambda e: errors.append(str(e)))
         page.add_init_script("window.__SKETCH=true;localStorage.setItem('trail.seed','67481')")
         page.route('**/*',lambda route:route.fulfill(body=html,content_type='text/html'))
         page.goto('http://localhost/index.html', timeout=120000)
         for i,key in enumerate(page.evaluate(PREP)):
             page.evaluate(RIDE,i)
             print(key, 'OK',flush=True)
+        page.evaluate(ATLAS)
+        assert not errors, errors
+        print('13 destinations at 4 scales OK')
         browser.close()
 
 

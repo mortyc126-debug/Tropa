@@ -97,6 +97,17 @@ def compose(base):
     rep('boxShadow(o,v) : castShadowV(o.mask,', 'boxShadow(o,v) : o.sp?.shadowModel ? siteShadows[o.W.P.id][1](o,v) : castShadowV(o.mask,')
     fws = next(line for line in html.splitlines() if line.startswith('const FWS = '))
     rep(fws, '')
+    # Use the same model-to-world ratio as the cars in Zales. Apply after
+    # extracting the station van, whose doors and gear have their own bounds.
+    for model, scale in [('car',1.4),('van',1.4),('oldcar',1.32)]:
+        start = html.index('PF.'+model+' = ')
+        end = html.index(']].map(t3w)',start)+len(']].map(t3w)')
+        vehicle = html[start:end]
+        finish = ('return M' if model=='van' else 'return flip ? t3flipX(M) : M')+' }, [0]);'
+        if vehicle.count(finish)!=1:
+            raise ValueError(f'Unexpected factory for {model}')
+        rep(vehicle,vehicle.replace(finish,f't3scale(M, {scale}); '+finish)
+            .replace('.map(t3w)',f'.map(box => t3w(box.map(v => v * {scale})))'))
     rep('const PL = PLACES[', '\n'.join(modules)+'\n'+(ENGINE/'sites.js').read_text()+'\n'+fws+'\nconst PL = PLACES[')
     # The coarse map includes an old pond near Almaz. Only the surveyed
     # shoreline is authoritative for physics, painting and water sounds here.
@@ -106,12 +117,11 @@ def compose(base):
     rep('function placeOf(x, y) { let best', """function placeOf(x, y) {
   for(const l of layersNear(x,y))if(l.W && l.mat==='glade' && layerD(l,x,y)<30)return l.W;
   let best""")
-    rep("if (L.ellipse) { const [ex, ey, rx, ry]", """if(L.oxbow || L.pit) {
-      for(let py=0;py<MH;py++)for(let px=0;px<MW;px++){
-        const d=localWater(L,x0+px*K,y0+py*K);
-        if(d<L.bank)g.fillRect(px,py,1,1);
-      }
-    } else if (L.ellipse) { const [ex, ey, rx, ry]""")
+    rep('function drawMap() {', (ENGINE/'cartography.js').read_text()+'\nfunction drawMap() {')
+    mini = html.index('function drawMap() {')
+    a = html.index('  if (MAPW.on)',mini)
+    b = html.index("  g.fillStyle = '#f2e4c8'",a)
+    rep(html[a:b], '  chartTerrain(g,x0,y0,K,true);\n')
     rep("здесь тропа уйдёт в общую карту", "по тропе")
     rep("турбаза, деревушка и дорога между ними остаются", "дороги и все места сохраняются")
     rep("const PLACE_OBJS = [];", """const PLACE_OBJS = [];
