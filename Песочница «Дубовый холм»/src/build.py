@@ -35,7 +35,7 @@ rep("const PL = PLACES.koltso;", local("relief.js") + "\n" + local("hill.js") + 
 hooks.tree(rep, local)
 # The spiral is sampled analytically. Avoid multiplying segment count by eight.
 rep("o.line = wanderLine(o.line,", "if (L.id !== 'spiral') o.line = wanderLine(o.line,")
-rep("col = groundShade(groundColor(x, y), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y)")
+rep("col = groundShade(groundColor(x, y, hit), x, y, grid)", "col = hillSurface(groundShade(groundColor(x, y, hit), x, y, grid), x, y)")
 rep("function terrH(x, y, full = true) {", "function terrH(x, y, full = true) { const hill=hillHeight(x,y); if(hill!==null)return hill;")
 rep("return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);", "return hillHit(x, y, rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);")
 hooks.life(rep, local)

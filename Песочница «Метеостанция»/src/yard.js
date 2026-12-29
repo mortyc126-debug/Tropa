@@ -1,39 +1,12 @@
-// Service slab. Conduits run flush with the paving, with removable lids
-// at the tees. Keep the entrance clear for wheels as well as pedestrians.
+// Remains of the poured footing, surrounded by the station meadow.
 function yardPixel(x,y){
- const [x0,y0,x1,y1]=wxYard,u=x-x0,v=y-y0;
- const edge=Math.min(u,v,x1-x,y1-y),p=h2(x,y,54);
- const grain=vn(x*.073,y*.073,838),damp=vn(x*.022,y*.044,83);
- const salt=grain*.6+p*.4,gate=x>=1257&&x<=1303;
- const dark=[68,68,60],joint=[99,95,82],bright=[184,173,144];
- if(edge<=4&&!(gate&&y>833))return edge<2?joint:bright;
- // Grated drains along the fence and across the threshold.
- if((Math.abs(y-836)<=2&&(gate||x<1242||x>1320))||
-   (Math.abs(y-655)<=2&&x>1205&&x<1440))return x%3===0?joint:dark;
- const across=x>1221&&x<1448&&Math.abs(y-764)<=2;
- const branch=(Math.abs(x-1444)<=2&&y>=735&&y<765)||
-  (Math.abs(x-1229)<=2&&y>=709&&y<796)||
-  (Math.abs(x-1312)<=2&&y>=696&&y<765)||
-  (Math.abs(x-1323)<=2&&y>=764&&y<797)||
-  (Math.abs(x-1394)<=2&&y>=752&&y<765)||
-  (Math.abs(x-1408)<=2&&y>=764&&y<806);
- if(across||branch){
-  if(across&&Math.abs(y-764)===2)return dark;
-  if((across?x:y)%12===0)return dark;
-  return p>.48?[132,125,108]:[115,112,99];
- }
- if(y>=760&&y<=768&&[1229,1312,1408,1444].some(a=>Math.abs(a-x)<=4))
-  return y===760||y===768?dark:joint;
- // Expansion joints, raised rims of pads and the worn yellow safety paint.
- const seam=Math.min(u%30,v%29);
- if(seam===0)return salt>.77?[106,110,60]:joint;
- if(seam===1&&p>.27)return bright;
- const ring=Math.hypot(x-wxMastBase[0],y-wxMastBase[1]);
- if((Math.abs(ring-23)<1.4||Math.abs(x-1280)===16&&y>790||
-     (edge===9&&!(gate&&y>830)))&&p>.24)return [193,150,71];
- if(damp>.68&&Math.abs(vn(u*.12,v*.092,451)-.54)<.022)return joint;
- const k=.74+.18*salt+.11*damp+.06*h2(u/30,v/29,515);
- return cmul([165,158,142],k);
+ const [x0,y0,x1,y1]=wxYard;
+ const edge=Math.min(x-x0,y-y0,x1-x,y1-y);
+ const grit=h2(x,y,54),damp=vn(x*.14,y*.14,83);
+ const crack=Math.abs(y-747-(x-1317)*.4+5*vn(x*.24,y*.2,13));
+ if(edge<1+4*damp&&grit<.75)return cmul([100,96,60],.68+grit*.45);
+ if(crack<.68)return grit>.64?[88,96,48]:[76,69,55];
+ return cmul([143,135,114],.7+.2*grit+.29*damp);
 }
 
 (()=>{
@@ -49,6 +22,34 @@ function yardPixel(x,y){
  function glow(x,y,r,c,a,glare=false){
   return {x,y,r,c,a,glare,k:'lamp',sy:glare?1:.76,fall:'sq'};
  }
+ PF.wxBarograph=()=>{
+  const m=T3(),rust=[137,75,44],timber=[118,86,57],white=[189,183,148];
+  const worn={tex:(x,n,z)=>vn(x*.3+n*.17,z*.25,84)>.61?rust:[86,107,94]};
+  // Ventilated, double-roofed shelter with a glass inspection panel.
+  for(const x of [-14,12])for(const n of [0,12]){
+   t3box(m,x,n,0,x+2,n+2,29,steel,worn);
+   t3box(m,x-1,n-1,0,x+3,n+3,2,rust);
+  }
+  t3line(m,[-14,13,2],[13,13,12],steel);
+  t3line(m,[13,13,2],[-14,13,12],steel);
+  t3box(m,-15,-1,12,15,15,14,timber);
+  t3box(m,-13,1,14,13,14,27,white,{tex:(x,n,z)=>z%2<1?[103,105,87]:white});
+  t3box(m,-11,-.5,15,11,1,26,glass);
+  // Stack of aneroid capsules, linkage and clockwork paper drum.
+  for(let z=16;z<=20;z+=2)t3box(m,-9,-1,z,-3,0,z+1,zinc);
+  t3line(m,[-6,-1.2,21],[0,-1.2,23],amber);
+  t3box(m,3,-1,16,10,0,25,cream);
+  for(let z=16;z<=25;z+=3)t3line(m,[3,-1.2,z],[10,-1.2,z],[167,148,113]);
+  // The pen and pressure curve are drawn over the drum in drawInstruments.
+  for(const x of [-11,10])t3box(m,x,-2,14,x+1,-1,26,timber);
+  t3line(m,[-10,-2,24],[-6,-2,25],cream);
+  t3box(m,-17,-3,27,17,17,29,timber);
+  t3box(m,-18,-4,30,18,18,32,zinc,worn);
+  t3box(m,-17,-4,29,17,-3,30,rust);
+  const a=pack(m,[-14,-14,14,2]);
+  a.drip=[[-17,-26,17,-26,30]];
+  return a;
+ };
  PF.wxLamp=({dir})=>{
   const m=T3(),x=dir*15;
   pad(m,5,6);

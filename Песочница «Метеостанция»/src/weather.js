@@ -227,13 +227,16 @@
  };
 })();
 
-// Both the cup rotor and fabric respond to gusts. Integrate rotation in
-// simulation time, never from frame count or camera visibility.
-let rotorAngle=0,rotorSpeed=0;
-function stepInstruments(dt){
- const air=windAt(OX+wxMastBase[0],OY+wxMastBase[1]);
- rotorSpeed+=(Math.max(0,air-.025)*15-rotorSpeed)*(1-Math.exp(-dt*3));
- rotorAngle=(rotorAngle+dt*rotorSpeed)%TAU;
+// Two hours per column of the visible paper. Reconstruct the trace from
+// the local weather history, including when returning from another site.
+let pressureTick=-Infinity,pressureTrace=[];
+function barographTrace(h){
+ const tick=Math.floor(h*12);
+ if(tick!==pressureTick){
+   pressureTick=tick;
+   pressureTrace=Array.from({length:7},(_,i)=>wxAt(tick/12-2*i).hPa);
+ }
+ return pressureTrace;
 }
 function drawInstruments(o){
  const x=Math.round(o.x),y=Math.round(o.y);
@@ -243,17 +246,13 @@ function drawInstruments(o){
   for(let i=0;i<=n;i++)pixel(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,c,r);
  };
  const u=WINDX-.3*WINDY,v=WINDY*.66;
- if(o.p==='wxMast'){
-  for(let i=0;i<3;i++){
-   const a=rotorAngle+TAU*i/3,X=x+9*Math.cos(a),Y=y-125+5*Math.sin(a);
-   stroke([x,y-125],[X,Y],'#3b3730');
-   pixel(X-2,Y-1,'#363734',4);pixel(X-2,Y-2,'#d7c8a9',3);
-  }
-  const at=d=>[x+d*u,y-112+d*v];
-  stroke(at(-16),at(17),'#302e2a',2);
-  for(let j=8;j<=17;j++)stroke([at(j)[0],at(j)[1]-j*.37],[at(j)[0],at(j)[1]+j*.32],'#aa4029');
-  for(const s of [-1,1])stroke(at(-17),[at(-10)[0],at(-10)[1]+s*4],'#ede1be');
-  return;
+ if(o.p==='wxBarograph'){
+   const curve=barographTrace(wxHour());
+   const at=i=>[x+3+i,y-16-clamp((curve[i]-996)/5,0,6)];
+   for(let i=1;i<curve.length;i++)stroke(at(i-1),at(i),'#8f4931');
+   stroke([x-1,y-21],at(0),'#4a4438');
+   pixel(x+3,at(0)[1],'#492e23');
+   return;
  }
  const pressure=clamp(windAt(o.x,o.y)*2.9,0,1);
  let prev=[x,y-72];

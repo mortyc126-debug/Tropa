@@ -53,3 +53,38 @@ for(const k of ['needle','grass','leaf']){
 }
 assert.ok(frames.length&&frames.every(b=>b===SND.buf.leaves));
 console.log('Nine materials, stationary silence, step and plank cadence OK');
+
+const soundField = new Function(`
+  const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+  const smst=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+  const DAMR={culverts:[{x:0,y:0,tx:1,ty:0,nx:0,ny:-1,k:3}]}, DAMK={st:34}, CULV_OFF={3:[-10,0,10]};
+  const VIS=[{x:0,y:0,sp:{drip:[[-23,-23,21,-23,26]]}}];
+  ${src}
+  return {culvertSound,roofSound};
+`)();
+const pipeAt=x=>soundField.culvertSound(x,34);
+assert.ok(pipeAt(0).low>pipeAt(120).low && pipeAt(120).low>pipeAt(220).low);
+assert.ok(pipeAt(-45).pan>0 && pipeAt(45).pan<0);
+assert.equal(pipeAt(180).high,0);
+assert.equal(pipeAt(365).low,0);
+assert.equal(soundField.roofSound(15,3).level,1);
+assert.ok(soundField.roofSound(50,3).pan<0);
+assert.equal(soundField.roofSound(150,0).level,0);
+
+// A freewheel click depends on distance, with no trailing ticks after drive.
+const testHub=new Function('R','SND','shot',`
+  const TAU=Math.PI*2,cents=()=>1;
+  ${src}
+  return freehub;
+`)(R,SND,shot);
+SND.pawl={};
+for(const hz of [30,60,120]){
+  frames.length=0;
+  Object.assign(R,{foot:false,coast:true,v:50,braking:false,travel:50/hz,clickDistance:0});
+  for(let i=0;i<hz;i++)testHub('stone');
+  const ticks=Math.floor(50*12/(6.5*Math.PI*2));
+  assert.equal(frames.length,ticks);
+  R.coast=false;testHub('stone');
+  assert.equal(frames.length,ticks);
+  assert.equal(R.clickDistance,0);
+}

@@ -33,7 +33,6 @@ rep("function shadowBounds(o, v) {", "function shadowBounds(o, v) { if(o.sp?.sha
 rep("const c = castShadowV(o.mask,", "const c = o.sp?.shadowModel ? rangerShadow(o,v) : castShadowV(o.mask,")
 rep("!base.flat ", "base.flat !== true ")
 rep("f.flat || base.flat ?", "f.flat || base.flat === true ?")
-rep("const { blocked, ride, moveFoot }", "const { blocked, ride, moveFoot, bikeBlocked }")
 rep("ty = R.y - Math.cos(R.psi) * lead - H * .55;", "ty = R.y - Math.cos(R.psi) * lead - H * .55 - rangerLook(R.x-OX,R.y-OY,H);")
 sys.path.insert(0, str(Path(HERE).parents[1] / 'engine'))
 import sandbox_motion

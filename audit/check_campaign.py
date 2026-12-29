@@ -15,6 +15,37 @@ PREP = """()=>{
    if(seen.has(r.from))seen.add(r.to);
    if(seen.has(r.to))seen.add(r.from);
  }
+ // Compare the same piece of road both ways. Height differences across
+ // the verges are intentional, but the mill approach stays in the valley.
+ const grades=id=>{
+   const line=LAYER[id].line,result=[];
+   for(let i=1;i<line.length;i++){
+     const [a,b]=line[i-1],[x,y]=line[i],d=Math.hypot(x-a,y-b);
+     for(let j=0;j<d;j+=6){
+       const u=(x-a)/d,v=(y-b)/d,px=a+j*u,py=b+j*v;
+       const h=k=>__SB.terrH(px+u*k,py+v*k,false);
+       result.push((h(5)-h(-5))/10);
+     }
+   }
+   return result;
+ };
+ const approach=grades('gorny/mill'),ascent=grades('gorny/switchback'),hill=grades('koltso/spiral');
+ const peak=Math.max(...approach.map(Math.abs));
+ assert(peak<.16,'Spurious mill approach grade '+peak);
+ assert(Math.min(...ascent)<-.075&&Math.max(...hill)>.025,'Missing slope');
+ const skiff=__SB.skiff;
+ const origHour=__SB.DAY.h;
+ __SB.stage1(skiff);
+ for(const h of [7,18,8]){
+   __SB.DAY.h=h;__SB.stepSkiff();
+   const x=skiff.x,y=skiff.W.oy+331;
+   assert((blocked(x,y,2.4)===skiff)===(h===18),'Skiff collision out of sync');
+   for(let b=280;b<=340;b+=2)for(let a=-27;a<=27;a+=2){
+     const ob=blocked(x+a,skiff.W.oy+b,1);
+     assert(!ob||ob===true||ob===skiff,'Obstruction in launch lane '+ob?.id);
+   }
+ }
+ __SB.DAY.h=origHour;__SB.stepSkiff();
  for(const w of PLW){
    const {id,spawn:s}=w.P,[x,y]=w.toW(s.x,s.y);
    assert(seen.has(id),'Unreachable '+id);
@@ -70,31 +101,51 @@ PREP = """()=>{
      }
    }
  }
+ const mill=PLW.find(w=>w.P.id==='mill'), rider=__SB.R, {x:ox,y:oy}=rider;
+ for(const [id,name] of [['pond','Мельничный пруд'],['weir','Запруда']]){
+   const poi=mill.P.poi.find(p=>p.id===id);
+   const [x,y]=mill.toW(poi.x,poi.y);
+   regionMake(Math.floor(x/RG),Math.floor(y/RG));
+   assert(matAt(x,y)==='bridge'&&!blocked(x,y,2.4)&&!bikeBlocked(x,y,Math.PI/2),id+' inaccessible');
+   rider.x=x;rider.y=y;__SB.hintUpdate();
+   assert(!document.getElementById('hint').hidden&&document.getElementById('hintName').textContent===name,id+' hint lost');
+ }
+ rider.x=ox;rider.y=oy;__SB.hintUpdate();
  window.roads=roads;
  return roads.map(r=>r.id);
 }"""
 
 RIDE = """index=>{
- const {R,matAt,SLOPE,slopeStep,ride,SURF}=__SB;
+ const {R,matAt,SLOPE,slopeStep,ride,SURF,roadContact}=__SB;
  const {id,pts}=roads[index];
- for(const path of [pts,pts.slice().reverse()]){
+ const metres=pts.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1])/10,0);
+ const measured=[Math.round(metres)];
+ for(const pace of [1,1.43])for(const path of [pts,pts.slice().reverse()]){
    const [[x,y],[a,b]]=path;
    Object.assign(R,{x,y,psi:Math.atan2(a-x,y-b),v:0,steer:0,autoRev:0,forceTurn:0,blockT:0,foot:false});
    Object.assign(SLOPE,{f:0,l:0,k:1,a:0,dx:0,dy:0});
    let goal=1,arrived=false;
    for(let tick=0;tick<path.length*25;tick++){
      const d=Math.hypot(path[goal][0]-R.x,path[goal][1]-R.y);
-     if(goal===path.length-1 && d<7){arrived=true;break}
+     if(goal===path.length-1 && d<7){arrived=true;measured.push(+(tick*.04).toFixed(2));break}
      if(goal<path.length-1 && d<21)goal++;
      const [tx,ty]=path[goal];
      slopeStep(.04);
-     ride(R,.04,[tx-R.x,ty-R.y,1],false,false,SURF[matAt(R.x,R.y)].v,SLOPE,0);
+     const mat=matAt(R.x,R.y);
+     R.road=roadContact(R.x,R.y,mat,0);
+     ride(R,.04,[tx-R.x,ty-R.y,pace],false,false,SURF[mat].v*R.road.speed,SLOPE,0);
    }
    if(!arrived)throw Error('Stalled '+id+' '+(path===pts?'out':'back')+' at '+[goal,R.x,R.y]);
  }
+ return measured;
 }"""
 
 ATLAS = """()=>{
+ const matrix=window.distances();
+ for(const [i,row] of matrix.entries())for(const [j,d] of row.entries()){
+   if(!(d>=0&&Number.isFinite(d)))throw Error('Missing road '+[i,j]);
+   if(i<13&&Math.abs(d-matrix[j][i])>.001)throw Error('Asymmetric route '+[i,j]);
+ }
  const buttons=document.querySelectorAll('#atlas nav button');
  if(buttons.length!==13)throw Error('Missing destinations');
  for(const b of buttons){
@@ -114,9 +165,17 @@ ATLAS = """()=>{
 
 def main():
     html = MAIN.read_text(encoding='utf-8').replace('window.__SB = {',
-        'window.__SB = {REGIONS,cellCand,FCELL,CROWN_R,inSolid,stage1,objsIn,links,PLW,WORLD_ROADS,LAYERS,LAYER,bikeBlocked,blocked,matAt,regionMake,RG,R,slopeStep,ride,SURF,')
+        'window.__SB = {stepSkiff,get skiff(){return skiff},hintUpdate,REGIONS,cellCand,FCELL,CROWN_R,inSolid,stage1,objsIn,links,PLW,WORLD_ROADS,LAYERS,LAYER,bikeBlocked,blocked,matAt,regionMake,RG,R,slopeStep,ride,SURF,roadContact,')
     html = html.replace(' function select(i){',
-        ' window.mapProbe=()=>[X(stops[pick].x),Y(stops[pick].y),level]; function select(i){')
+        ''' window.distances=()=>{
+          const {x,y}=R;
+          const rows=[...stops,{x:627,y:594}].map(s=>{
+            R.x=s.x;R.y=s.y;fromHere=null;
+            return stops.map((_,i)=>routeFor(i)?.length);
+          });
+          R.x=x;R.y=y;fromHere=null;return rows;
+        };
+        window.mapProbe=()=>[X(stops[pick].x),Y(stops[pick].y),level]; function select(i){''')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         page = browser.new_page()
@@ -126,8 +185,8 @@ def main():
         page.route('**/*',lambda route:route.fulfill(body=html,content_type='text/html'))
         page.goto('http://localhost/index.html', timeout=120000)
         for i,key in enumerate(page.evaluate(PREP)):
-            page.evaluate(RIDE,i)
-            print(key, 'OK',flush=True)
+            seconds=page.evaluate(RIDE,i)
+            print(key, seconds,flush=True)
         page.evaluate(ATLAS)
         assert not errors, errors
         print('13 destinations at 4 scales OK')

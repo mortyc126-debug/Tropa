@@ -59,7 +59,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 <div id="devPanel" class="plate" hidden>
   <div id="devRider"></div><div id="devStats"></div><div id="devPick"></div>
   <button id="devCopy" type="button" hidden>Скопировать</button>
-  <div id="keys">стрелки / WASD — ехать, пробел — тормоз, X — откатить назад, G — сетка, P — пауза</div>
+  <div id="keys">WASD · Shift — быстрее · Caps Lock — медленнее · пробел — тормоз · X — назад · E — действие · G — сетка · Esc — пауза</div>
 </div>
 <div id="stick" hidden><div id="knob"></div></div>
 <div class="hud bottom">
@@ -69,6 +69,7 @@ button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
   <button id="bTime" type="button">Время: <b>цикл</b></button>
   <button id="bWind" type="button">Ветер: <b>авто</b></button>
   <button id="bDev" type="button">Сетка: <b>выкл</b></button>
+  <button id="bBrake" type="button" hidden>Тормоз</button>
   <button id="bBack" type="button" title="держать, чтобы откатить велосипед назад (клавиша X)" hidden>◀ Назад</button>
 </div>
 <button id="bAct" type="button" hidden></button>
@@ -854,14 +855,14 @@ const RIDER_N=16,ROX=16;
 const R3B=.5,R3SS=3,R3W=32+2*ROX,R3H=44;
 const R3Z=new Float32Array(R3W*R3SS*R3H*R3SS),R3C=new Int32Array(R3W*R3SS*R3H*R3SS),R3T=new Uint8Array(R3W*R3SS*R3H*R3SS);
 const rgbI=c=>(c[0]<<16)|(c[1]<<8)|c[2];
-function riderPixels(fr,yaw,lean,steer=0,ps=0,br=0,fs=-1,gk=0,gu=0,hr=null,dm=0,solo=0){
+function riderPixels(fr,yaw,lean,steer=0,ps=0,br=0,fs=-1,gk=0,gu=0,hr=null,dm=0,solo=0,park=0,effort=0,roll=null){
   const SS=R3SS,Wd=R3W,Ht=R3H,SW=Wd*SS,SH=Ht*SS,B=R3B,D=Math.PI/180,zb=R3Z,cb=R3C,tb=R3T;zb.fill(-1e9);cb.fill(-1);tb.fill(0);
   // ps (0..1): the foot of side fs (-1 left, 1 right) put down on the ground, the bike leaning a little toward it;
   // br (0..1): the breath of the standing rider
   // gk, gu: an idle gesture (1 look left, 2 look right, 3 look up, 4 a hand to the beanie, 5 a shift of weight, 6 a sigh)
   // and how far it has gone (0..1)
   // dm (0..1): getting off, from the foot down (0) to standing beside the bike, which is let down on its stand (1); solo: the bike alone, on its stand
-  const DMLN=solo?-6:dm>0?(()=>{const T2=[0,.42,.6,.76,.86,.93,1],V2=[6*fs,5*fs,4.2*fs,3*fs,1.5*fs,-6,-6];let i=0;while(i<T2.length-2&&dm>T2[i+1])i++;const u=Math.min(1,Math.max(0,(dm-T2[i])/(T2[i+1]-T2[i])));return V2[i]+(V2[i+1]-V2[i])*u*u*(3-2*u)})():null;
+  const parked=park||-6,DMLN=solo?parked:dm>0?(()=>{const T2=[0,.42,.6,.76,.86,.93,1],V2=[6*fs,5*fs,4.2*fs,3*fs,1.5*fs,parked,parked];let i=0;while(i<T2.length-2&&dm>T2[i+1])i++;const u=Math.min(1,Math.max(0,(dm-T2[i])/(T2[i+1]-T2[i])));return V2[i]+(V2[i+1]-V2[i])*u*u*(3-2*u)})():null;
   const pe=ps*ps*(3-2*ps),GE=gu*gu*(3-2*gu),ys=Math.sin(yaw*D),yc=Math.cos(yaw*D),LN=DMLN!==null?DMLN:lean+6*pe*fs-(gk===5?2.6*GE*fs:0),ls=Math.sin(LN*D),lc=Math.cos(LN*D);
   // the model's own axes in the world (X right on screen, N away from the camera along the ground, H up)
   const Fw=[ys,yc,0],Sw=[lc*yc,-lc*ys,-ls],Hw=[ls*yc,-ls*ys,lc];
@@ -918,11 +919,11 @@ function riderPixels(fr,yaw,lean,steer=0,ps=0,br=0,fs=-1,gk=0,gu=0,hr=null,dm=0,
       for(let q=0;q<=20;q++){const t=q/20*(rc-tt-.4),w=.3*(1-t/r);E(cf,chh,t,-w,0,0,1);E(cf,chh,t,w,0,0,1)}}
     CULL=1;ball(A,.75,()=>HUB)};
   // ---- the pose for this pedal frame ----
-  const C=hr?Object.assign({},RC,hr):RC,th=fr/RIDER_N*Math.PI*2,spin=-fr/RIDER_N*Math.PI,
+  const C=hr?Object.assign({},RC,hr):RC,th=fr/RIDER_N*Math.PI*2,spin=roll??(-fr/RIDER_N*Math.PI),
     // with a foot down the cranks turn to a standing position (the right pedal forward and a little low), and the rider
     // sits over toward the foot, a little lower and forward (PDF, PDZ), breathing (PBZ)
     TS=(fs<0?195:15)*D,dth=((TS-th+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,thc=th+dth*pe,o=Math.sin(thc)*.6*(1-pe)+.9*pe*fs-(gk===5?.7*GE*fs:0),
-    PDZ=.7*pe,PDF=.5*pe,PBZ=.55*Math.sin(br*2*Math.PI)+(gk===6?.9*GE:0); // half a turn of the wheel per pedal cycle,
+    PDZ=.7*pe-Math.max(0,effort)*(1.85+.22*Math.cos(2*th)),PDF=.5*pe+1.23*effort,PBZ=-1.24*effort+.55*Math.sin(br*2*Math.PI)+(gk===6?.9*GE:0); // half a turn of the wheel per pedal cycle,
   // about its true speed; the eight glints (a quarter turn apart) and six spokes come back to the same places, so the
   // loop of frames is seamless and a glint is always rolling steadily round the tyre
   // Seen straight from behind the drawing follows the hand-made sprite, cranks close to the rear wheel; turned, the
@@ -949,6 +950,8 @@ function riderPixels(fr,yaw,lean,steer=0,ps=0,br=0,fs=-1,gk=0,gu=0,hr=null,dm=0,
   tube([0,1.2,6.5],[BBX,1.2,BBH],.28,.28,()=>FRD,1);tube([0,-1.2,6.5],[BBX,-1.2,BBH],.28,.28,()=>FRD,1);             // chain stays
   const fr3=d=>tone(d,FR);
   tube(BB,[5,0,16.4],.55,.55,fr3);tube([5,0,15.3],[19.7,0,15.8],.55,.55,fr3);tube(BB,[20.1,0,13.2],.62,.62,fr3);        // seat, top, down tube
+  tube([6.1,0,15.34],[6.9,0,15.37],.57,.57,()=>rgbI([145,108,76]));
+  tube([16.4,0,15.69],[16.8,0,15.7],.57,.57,()=>rgbI([163,153,132]));
   tube([19.6,0,16.6],[20.4,0,12.2],.72,.72,fr3);                                                                      // head tube
   tube(stP([20.4,.95,12.4]),stP([24.5,1.05,6.5]),.38,.38,d=>tone(d,FR,.6,.1),1);tube(stP([20.4,-.95,12.4]),stP([24.5,-1.05,6.5]),.38,.38,d=>tone(d,FR,.6,.1),1); // fork
   tube(stP([19.6,0,16.4]),stP([18.6,0,19.3]),.5,.5,d=>tone(d,STEM));                                                             // stem
@@ -967,7 +970,7 @@ function riderPixels(fr,yaw,lean,steer=0,ps=0,br=0,fs=-1,gk=0,gu=0,hr=null,dm=0,
     const ped=side=>{const a=thc+(side>0?Math.PI:0);return[BBX+RC3*Math.cos(-a),side*3.5,BBH+RC3*Math.sin(-a)]};
     // the cranks at the standing position, the pedals; the kickstand on the left, folded up until it is kicked down
     for(const side of[-1,1]){const pd=ped(side);tube([BBX,side*1.9,BBH],[pd[0],side*2.9,pd[2]],.32,.32,d=>tone(d,CRK),1);box(add(pd,[0,side*.5,-.1]),[[1.05,0,0],[0,.75,0],[0,0,.22]],d=>tone(d,PED))}
-    const KS=solo?1:sm((dm-.8)/.07);tube([6.6,-1.5,4.6],lerp([1.6,-1.7,5.7],W2M([4.3,-3.5,.18]),KS),.24,.2,d=>tone(d,CRK),1);
+    const KS=park?0:solo?1:sm((dm-.8)/.07);tube([6.6,-1.5,4.6],lerp([1.6,-1.7,5.7],W2M([4.3,-3.5,.18]),KS),.24,.2,d=>tone(d,CRK),1);
     if(!solo){
       // the keys of the movement: their times, and at each the place of the hips, the lean of the body, how far it has come upright off the bike...
       const T=[0,.2,.3,.42,.5,.6,.76,.88,1],n=T.length;let ki=0;while(ki<n-2&&dm>T[ki+1])ki++;
@@ -1523,6 +1526,10 @@ function wxEp(h) { wxEpisodes(h + 200); let lo = 0, hi = WXEP.length - 1; while 
 // what one episode brings at hour h (u: how far through it, 0..1; hd: the hour of the day)
 function wxOf(E, h, hd) { const u = (h - E.a) / (E.b - E.a), day = Math.exp(-((hd - 14) ** 2) / 18), dawn = Math.exp(-((hd - 6.5) ** 2) / 8), night = hd < 7 || hd > 20 ? 1 : 0;
   const n1 = wxVn(h / 3.5, 11), n2 = wxVn(h / 1.3, 12), q = { cloud: 0, mm: 0, wind: 0, dir: 0, tA: 0, damp: 0, kind: E.k };
+  // Approximate pressure in hPa, tied to the same fronts and their timing.
+  // The trace is continuous across the blended episode boundaries.
+  q.hPa=({H:1026,WF:1016,WS:1008,CF:1000,PF:1014,OC:1005}[E.k]??1013)
+    +(E.k==='PF'?12:E.k==='WF'?-10:0)*(wxC(u)-.5)+3*(n1-.5);
   switch (E.k) {
     case 'H': q.cloud = E.r > .5 ? wxC(.72 + .25 * wxVn(h / 7, 16) - .12 * night * (E.r < .7 ? 1 : 0)) /* (the grey high of autumn: low stratus, still, dry) */ : wxC(.06 + 1.6 * E.r * E.r * (.55 + .8 * wxVn(h / 9, 13)) + .22 * day * E.r2 - .2 * night); q.wind = .8 + 2.2 * E.r2 * (.4 + .8 * day); q.dir = 40 + 110 * E.r3; q.tA = -2.2 + 1.2 * E.r; q.damp = .7; break;
     case 'WF': q.cloud = wxC(.55 + .6 * u); q.mm = u > .45 ? (.3 + 1.2 * E.r * n1) * Math.min(1, (u - .4) * 4) : 0; q.wind = 4 + 3 * E.r2; q.dir = 150 + 40 * E.r3; q.tA = .6; q.damp = .85; break;
@@ -1534,7 +1541,7 @@ function wxOf(E, h, hd) { const u = (h - E.a) / (E.b - E.a), day = Math.exp(-((h
 const wxC = v => v < 0 ? 0 : v > 1 ? 1 : v;
 // the weather at game hour h (since the first day's midnight): the episodes blended over three hours at their joins, then the day's round
 function wxAt(h) { const i = wxEp(h), E = WXEP[i], hd = ((h % 24) + 24) % 24; let q = wxOf(E, h, hd);
-  const blend = (F, w) => { const p = wxOf(F, h, hd); for (const k of ['cloud', 'mm', 'wind', 'tA', 'damp']) q[k] = q[k] * (1 - w) + p[k] * w; let dd = ((p.dir - q.dir + 540) % 360) - 180; q.dir = (q.dir + dd * w + 360) % 360 };
+  const blend = (F, w) => { const p = wxOf(F, h, hd); for (const k of ['cloud', 'mm', 'wind', 'tA', 'damp', 'hPa']) q[k] = q[k] * (1 - w) + p[k] * w; let dd = ((p.dir - q.dir + 540) % 360) - 180; q.dir = (q.dir + dd * w + 360) % 360 };
   if (h - E.a < 1.5 && i > 0) blend(WXEP[i - 1], .5 - (h - E.a) / 3); else if (E.b - h < 1.5) blend(WXEP[i + 1], .5 - (E.b - h) / 3);
   // the temperature: early October; the day's swing big under a clear sky, small under cloud; the air of each episode warmer or colder
   const amp = 1.8 + 5.6 * (1 - q.cloud), tod = Math.cos((hd - 14.5) / 24 * 2 * Math.PI), temp = 6 + q.tA + amp * (tod * .58 + .08) + (wxVn(h / 30, 14) - .5) * 2.5;
@@ -1542,7 +1549,7 @@ function wxAt(h) { const i = wxEp(h), E = WXEP[i], hd = ((h % 24) + 24) % 24; le
   const calm = wxC((3 - q.wind) / 2), clear = wxC((.55 - q.cloud) / .4), tfog = hd < 10.5 ? wxC(1 - Math.abs(hd - 6.8) / 4) : hd > 21 ? wxC((hd - 21) / 4) * .6 : 0;
   let fog = calm * clear * tfog * q.damp * (.75 + 1.15 * wxVn(h / 20, 15)); if (q.kind === 'WS') fog = Math.max(fog, (.18 + .25 * (1 - wxC(q.wind / 7))) * (hd < 9 || hd > 19 ? 1.3 : .8));
   const mm = Math.max(0, q.mm); if (mm > .4) fog *= .6;
-  return { h, kind: q.kind, cloud: wxC(q.cloud + (mm > .05 ? .1 : 0)), mm, wind: Math.max(.3, q.wind), dir: q.dir, temp, fog: wxC(fog) } }
+  return { h, kind: q.kind, hPa: q.hPa, cloud: wxC(q.cloud + (mm > .05 ? .1 : 0)), mm, wind: Math.max(.3, q.wind), dir: q.dir, temp, fog: wxC(fog) } }
 
 // The game's days: each opening of the game is the next day (kept in the browser), and the clock's midnight turns it over too, so a
 // day never comes twice; the weather is the model's at that day and hour (and, a manual kind aside, the wind too). What is to come is
@@ -1573,7 +1580,8 @@ const SE={sr:6.76,ss:18.39,litter:.74,fall:1.07,dry:.67,mush:1,birds:.98,cold:.2
 function solarH(h){const sr=SE.sr,ss=SE.ss;return h<sr?h*SUNRISE/sr:h<ss?SUNRISE+(h-sr)*(SUNSET-SUNRISE)/(ss-sr):SUNSET+(h-ss)*(24-SUNSET)/(24-ss)}
 function clockH(x){const sr=SE.sr,ss=SE.ss;return x<SUNRISE?x*sr/SUNRISE:x<SUNSET?sr+(x-SUNRISE)*(ss-sr)/(SUNSET-SUNRISE):ss+(x-SUNSET)*(24-ss)/(24-SUNSET)}
 let SH=7.2;
-const DAY={h:7.2,mode:'cycle'};
+const DAY_MINUTES = 120; // real minutes of unpaused play per full cycle
+const DAY={h:7.2,mode:'cycle',k:24/DAY_MINUTES};
 const DAYMODES=[['cycle','цикл'],['morning','утро',7.4],['day','день',13],['evening','вечер',18.3],['night','ночь',.5]];
 const smst=x=>{x=x<0?0:x>1?1:x;return x*x*(3-2*x)};
 const bump=(h,a,b,c,d)=>smst((h-a)/(b-a))*smst((d-h)/(d-c)); // 0 before a, 1 between b and c, 0 after d
@@ -1600,16 +1608,19 @@ function computeLight(){SH=solarH(DAY.h);const h=SH,c=clamp(WX.cloud*.75+WX.fog*
   LT.murk=clamp(WX.fog*1.1+WX.rain*.7+WX.cloud*.3,0,1);
   LT.refl=Math.max(bump(h,5.6,6.3,7.4,8.6),bump(h,16.9,17.8,19.2,20.4))*(1-c*.8); // sunrise / sunset colours in the water
   LT.stars=night*(1-clamp(WX.cloud*1.2+WX.fog+WX.rain*2,0,1))}
-let FROST=0;
+let FROST=0, shadedFrost=0;
 function stepDay(dt){const h0=DAY.h;
   if(DAY.mode==='cycle')DAY.h+=dt/60*(DAY.k||1)
   else{const tg=clockH(DAYMODES.find(m=>m[0]===DAY.mode)[2]),d=((tg-DAY.h)%24+24)%24;if(d>.002&&d<23.99)DAY.h+=Math.min(d,dt*(.6+d*.45))}
   DAY.h=(DAY.h%24+24)%24;const dH=((DAY.h-h0)%24+24)%24;if(DAY.h<h0&&dH>0&&dH<12){WXD.day++;try{localStorage.setItem('trail.wxday',WXD.day)}catch(e){}}
   // game minutes for the weather: the clock's own while it runs; while a time of day is held, a minute a second
   const gm=DAY.mode==='cycle'?dH*60:dt;
-  {const tC=WX.now?WX.now.temp:1,calmClear=LT.day<.3&&WX.cloud<.45&&WX.fog<.75&&WX.rain<.02&&WIND.s<.42&&WET<.35&&tC<2.5;
-   if(calmClear)FROST=Math.min(1,FROST+dH*.32*(.15+.85*SE.cold));
-   FROST=Math.max(0,FROST-dH*(.75*LT.sunUp*(1-WX.cloud*.5)+.12*WX.cloud*(1-LT.day))-gm*WX.rain/25)}
+  {const tC=WX.now?WX.now.temp:1,calmClear=LT.day<.3&&WX.cloud<.45&&WX.fog<.75&&WX.rain<.02&&WIND.s<.42&&WET<.75&&tC<2.5;
+   const crystals=calmClear?dH*.32*(.15+.85*SE.cold)*(1+.4*WET):0;
+   const sun=dH*.75*LT.sunUp*(1-WX.cloud*.5);
+   const thaw=dH*(.12*WX.cloud*(1-LT.day)+.042*Math.max(0,tC-1))+gm*WX.rain/25;
+   FROST=clamp(FROST+crystals-sun-thaw,0,1);
+   shadedFrost=clamp(shadedFrost+crystals-.26*sun-thaw,0,1)}
   const want=R.foot?0:clamp(Math.max((LT.murk-.12)/.3,(LT.dark-.18)/.25),0,1);LT.lamp+=(want-LT.lamp)*Math.min(1,dt*(R.foot?3:.8)); // the lamp comes on at dusk and in murk
   computeLight();return gm}
 const partOfDay=h=>{const x=solarH(h);return x<4.8?'ночь':x<11?'утро':x<16.5?'день':x<21?'вечер':'ночь'};
@@ -1707,6 +1718,10 @@ function soundGraph(A){const B=SND.buf;
   SND.rainLt=bed(B.rain_light,[['lowpass',6500,.5]],.8);
   SND.rainHv=bed(B.rain_heavy,[['lowpass',7000,.5]],.8);
   SND.stream=bed(B.stream,[],.7,.1);
+  SND.pipe=bed(makeNoise(A,'brown',5.9),[['bandpass',142,1.9]],.92,.1);
+  SND.outflow=bed(B.stream,[['highpass',260,.6],['lowpass',3100,.7]],.92,.08);
+  SND.roof=bed(B.rain_light,[['highpass',580,.65],['peaking',1560,1.2]],.94,.04);
+  SND.roof.f[1].gain.value=7;
   SND.rumble=bed(makeNoise(A,'brown',7.3),[['lowpass',170,.6]],.2);
   SND.hiss=bed(makeNoise(A,'pink',6.1),[['highpass',1600,.6],['lowpass',4500,.6]],.3);
   // the tyres rolling: soft low noise through a band that the surface tunes (a dull hum on the path, a hollow drum on
@@ -1719,8 +1734,8 @@ function soundGraph(A){const B=SND.buf;
   {const sr=A.sampleRate,n=Math.floor(sr*.45),b=A.createBuffer(1,n,sr),d=b.getChannelData(0);let lp=0;const f=28+Math.random()*8;
    for(let i=0;i<n;i++){const t_=i/sr,env=Math.sin(Math.PI*t_/.45),am=Math.pow(Math.abs(Math.sin(Math.PI*f*t_)),3);lp+=((Math.random()*2-1)-lp)*.35;d[i]=lp*env*am}SND.flutter=b}
   SND.reeds=bed(makeNoise(A,'pink',5.8),[['bandpass',1650,.54],['lowpass',4150,.5]],.85);
-  SND.LOOPS=[SND.reeds,SND.birds,SND.windT,SND.windL,SND.rainLv,SND.rainLt,SND.rainHv,SND.stream,SND.rumble,SND.hiss,SND.roll,SND.slosh];
-  ['reeds','birds','windT','windL','rainLv','rainLt','rainHv','stream','rumble','hiss','roll','slosh'].forEach(n=>SND[n].name=n);
+  SND.LOOPS=[SND.pipe,SND.outflow,SND.roof,SND.reeds,SND.birds,SND.windT,SND.windL,SND.rainLv,SND.rainLt,SND.rainHv,SND.stream,SND.rumble,SND.hiss,SND.roll,SND.slosh];
+  ['pipe','outflow','roof','reeds','birds','windT','windL','rainLv','rainLt','rainHv','stream','rumble','hiss','roll','slosh'].forEach(n=>SND[n].name=n);
   // crunch bus for bits of gravel and leaves under the tyre
   const cb=A.createBiquadFilter();cb.type='highpass';cb.frequency.value=260;const cl=A.createBiquadFilter();cl.type='lowpass';cl.frequency.value=3800;cl.Q.value=.5;const cg=A.createGain();cg.gain.value=1;cb.connect(cl);cl.connect(cg);cg.connect(SND.master);SND.crunchIn=cb}
 const nowA=()=>SND.ctx.currentTime;
@@ -5246,7 +5261,7 @@ const fvFrames = build => { const Ms = T3LEANS.map(build); let x0 = 0, y0 = 0, x
   for (const M of Ms) { for (const f of M.faces) f.pts.forEach(grow); for (const L of M.lines) { grow(L.a); grow(L.b) } for (const [p] of M.dots) grow(p) }
   const ax = Math.ceil(-x0) + 2, ay = Math.ceil(-y0) + 2, w = Math.ceil(x1 - x0) + 5, h = Math.ceil(y1 - y0) + 5;
   return Ms.map(M => { const s = new Spr(w, h); t3draw(s, M, ax, ay, 0, M.seed || 1); s.outline(.36, .58); rimSpr(s); dnFill(s); return { s, ax, ay } }) };
-PF.netrack = ({ len = 56, nets = 2, seed = 7, col = [84, 82, 54], hang = 15 } = {}) => {
+PF.netrack = ({ len = 56, nets = 2, seed = 7, col = [84, 82, 54], hang = 15, floats=false } = {}) => {
   const HL = len / 2, TOP = 29, build = k => { const M = T3(), rnd = mulberry(seed); M.seed = seed;
     for (const x of [-HL, HL]) { t3post(M, x, 0, 1.2, TOP + 1, FV.wood); t3line(M, [x, -6, 0], [x, 0, TOP - 6], FV.woodD); t3line(M, [x + .6, -6, 0], [x + .6, 0, TOP - 6], FV.wood) }
     t3roll(M, -HL - 3, HL + 3, 0, 1, FV.wood, { z0: TOP - 1, endCol: FV.woodL });
@@ -5254,7 +5269,13 @@ PF.netrack = ({ len = 56, nets = 2, seed = 7, col = [84, 82, 54], hang = 15 } = 
     for (let q = 0; q < nets; q++) { const x0 = -HL + q * nw + 1.5, x1 = -HL + (q + 1) * nw - 1.5, pts = [[x0, -.9, TOP - 1.5], [x1, -.9, TOP - 1.5]], steps = 9;
       for (let i = steps; i >= 0; i--) { const u = i / steps, x = x0 + (x1 - x0) * u, z = TOP - 1.5 - hang * (.75 + .25 * Math.sin(u * 7 + q * 2 + rnd() * .4)) * (1 - .16 * Math.abs(2 * u - 1)); pts.push([x + sw * (TOP - z) / hang, -.9 - (TOP - z) * .03, z]) }
       t3face(M, pts, col, null, { both: true, fabric: true, zb: .4, tex: (x, n, z) => { const g = ((Math.round(x * .75 + z * .75) % 3 === 0) || (Math.round(x * .75 - z * .75) % 3 === 0)); return g ? (h2(Math.round(x), Math.round(z), seed) < .12 ? cmul(col, 1.5) : col) : null } });
-      for (let x = x0 + 1; x < x1; x += 3.4) M.dots.push([[x, -1.1, TOP - 2.4], [214, 172, 112]]);
+      for(let x=x0+1;x<x1;x+=floats?6.6:3.4){
+        if(!floats){M.dots.push([[x,-1.1,TOP-2.4],[148,112,77]]);continue}
+        const z=TOP-3.1-rnd()*1.9;
+        t3line(M,[x,-1.4,TOP-1],[x,-1.5,z],[116,100,67]);
+        t3box(M,x-1.6,-2.8,z-1.6,x+1.6,-1.45,z+1.3,rnd()>.4?[55,114,78]:[68,132,88]);
+        M.dots.push([[x-1,-3,z+1],[164,190,126]]);
+      }
       for (let i = 0; i <= steps; i += 2) { const u = i / steps, x = x0 + (x1 - x0) * u, z = TOP - 1.5 - hang * (.75 + .25 * Math.sin(u * 7 + q * 2)) * (1 - .16 * Math.abs(2 * u - 1)); M.dots.push([[x + sw * (TOP - z) / hang, -1.1, z + .6], [112, 116, 120]]) } }
     return M };
   const FR = fvFrames(build), sp = FR[2];
@@ -5441,7 +5462,12 @@ function terrGrid(ci, cj) {
 function groundShade(c, x, y, G) {
   const u = (x - G.x0) / G.st + 1, v = (y - G.y0) / G.st + 1, i = Math.min(G.N - 2, Math.floor(u)), j = Math.min(G.N - 2, Math.floor(v)), fx = u - i, fy = v - j, N = G.N, k = j * N + i;
   const gx = (G.GX[k] * (1 - fx) + G.GX[k + 1] * fx) * (1 - fy) + (G.GX[k + N] * (1 - fx) + G.GX[k + N + 1] * fx) * fy, gy = (G.GY[k] * (1 - fx) + G.GY[k + 1] * fx) * (1 - fy) + (G.GY[k + N] * (1 - fx) + G.GY[k + N + 1] * fx) * fy;
-  const s = .55 * gx + .83 * gy, f = clamp(1 + 3.4 * s, .64, 1.36), w = clamp(s * .9, -.05, .05);
+  // Directional light and curvature darken the foot of a bank but pick out
+  // its lip. Interpolate the normals so the grid never prints on the ground.
+  const s=.55*gx+.83*gy, steep=smst((Math.hypot(gx,gy)-.018)/.12);
+  const lip=(G.GX[k]-G.GX[k+1])*(1-fy)+(G.GX[k+N]-G.GX[k+N+1])*fy+
+    (G.GY[k]-G.GY[k+N])*(1-fx)+(G.GY[k+1]-G.GY[k+N+1])*fx;
+  const f=clamp(1+3.95*s-.095*steep+clamp(.65*lip,-.085,.095),.51,1.42),w=clamp(s*.94,-.075,.055);
   return [clamp(Math.round(c[0] * f * (1 + w)), 0, 255), clamp(Math.round(c[1] * f), 0, 255), clamp(Math.round(c[2] * f * (1 - w)), 0, 255)] }
 // the slope under the rider: along the way he is heading (+ uphill), across it (+ to his right), as a fraction; and what it does to his speed
 const SLOPE = { f: 0, l: 0, k: 1, a: 0, dx: 0, dy: 0 };
@@ -5837,14 +5863,15 @@ PF.gaterest = ({ seed = 2 } = {}) => { const sp = t3sprite(() => { const M = T3(
 // a culvert's post on the dam's top: a short concrete post striped black and white, on a concrete headwall
 // ---- the mill's things ----
 // an overshot water wheel, seen face on: two rims, eight spokes, sixteen buckets round it, an iron hub; wet and darker below. Six frames turn it
-// through an eighth of a turn (its spokes repeat every eighth), and the engine steps them round (wheelIdx)
-PF.wheel = ({ r = 20, seed = 1, th = 6 } = {}) => { const bx = th * T3S, by = -th, W = 2 * r + 12 + Math.ceil(bx * 1.6), H = 2 * r + 8 + th * 2, cx = r + 6, cy = r + 3 + th * 2, wood = [[84, 62, 42], [112, 84, 56], [146, 112, 76]], N = 6;
-  const frame = k => pfMake(W, H, cx, H - 3, s => { const a0 = k / N * Math.PI / 4;
+// A full revolution so one waterlogged paddle stays identifiable.
+PF.wheel = ({ r = 20, seed = 1, th = 6 } = {}) => { const bx = th * T3S, by = -th, W = 2 * r + 12 + Math.ceil(bx * 1.6), H = 2 * r + 8 + th * 2, cx = r + 6, cy = r + 3 + th * 2, wood = [[84, 62, 42], [112, 84, 56], [146, 112, 76]], N = 48;
+  const frame = k => pfMake(W, H, cx, H - 3, s => { const a0 = k / N * TAU;
+    const board=(angle)=>Math.cos(angle-.1)>.98?[59,43,33]:wood[2];
     const front = (dx, dy) => { const rr = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) - a0, pa = ((ang % (Math.PI / 8)) + Math.PI / 8) % (Math.PI / 8), sa = ((ang % (Math.PI / 4)) + Math.PI / 4) % (Math.PI / 4), sd = rr * Math.sin(Math.min(sa, Math.PI / 4 - sa));
-      if (rr < 3.2) return rr < 1.4 ? [36, 36, 38] : [70, 68, 66]; if (rr >= r - 1 && rr <= r + 3.2 && pa < .16) return wood[2]; if (rr >= r - 2.4 && rr <= r - .6) return wood[1]; if (Math.abs(rr - r * .55) < .8) return wood[0]; if (rr < r - 1 && sd < .8) return wood[0]; return null };
+      if (rr < 3.2) return rr < 1.4 ? [36, 36, 38] : [70, 68, 66]; if (rr >= r - 1 && rr <= r + 3.2 && pa < .16) return board(ang); if (rr >= r - 2.4 && rr <= r - .6) return wood[1]; if (Math.abs(rr - r * .55) < .8) return wood[0]; if (rr < r - 1 && sd < .8) return wood[0]; return null };
     const paddle = (dx, dy) => { const rr = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) - a0, pa = ((ang % (Math.PI / 8)) + Math.PI / 8) % (Math.PI / 8); return rr >= r - .8 && rr <= r + 3.2 && pa < .22 };
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + .5 - cx, dy = y + .5 - cy; let c = front(dx, dy), back = false;
-      if (!c) for (let q = 1; q <= 6; q++) { const t = q / 6; if (paddle(dx - bx * t, dy - by * t)) { c = cmul(wood[2], .8 - .14 * t); break } } // (the paddle boards, end on, running back to the far rim)
+      if (!c) for (let q = 1; q <= 6; q++) { const t = q / 6; if (paddle(dx - bx * t, dy - by * t)) { c = cmul(board(Math.atan2(dy-by*t,dx-bx*t)-a0), .8 - .14 * t); break } } // (the paddle boards, end on, running back to the far rim)
       if (!c) { const rr = Math.hypot(dx - bx, dy - by); if (rr >= r - 2.4 && rr <= r - .6) { c = wood[1]; back = true } else if (rr < 2.4) c = [40, 40, 42] } // (the far rim)
       if (!c) { const L2 = bx * bx + by * by, t = (dx * bx + dy * by) / L2, off = Math.abs(dx * by - dy * bx) / Math.sqrt(L2); if (t > 0 && t < 1.7 && off < 1.7) c = off < .6 ? [70, 66, 62] : [48, 46, 44] } // (the shaft, into the wall)
       if (c) { if (h2(x, y, seed) < .12) c = cmul(c, .88); s.set(x, y, cmul(c, (dy > 2 ? .78 : 1) * (back ? .62 : 1))) } } });
@@ -6003,7 +6030,21 @@ PF.beacon = ({ seed = 1 } = {}) => { const sp = t3sprite(() => { const M = T3();
     t3box(M, -1, -1, H + 19, 1, 1, H + 22, [70, 72, 76]); t3box(M, -1.4, -1.4, H + 22, 1.4, 1.4, H + 24.5, [236, 206, 120]); return M }, [0]);
   return { s: sp[0].s, ax: sp[0].ax, ay: sp[0].ay, solids: [[-7.5, -7.5, 7.5, 7.5]].map(t3w) } };
 // which frame the barrier shows: open (the last) unless the object is told to be shut, and swung to as it is changed
-function wheelIdx(o) { const n = o.pfr.length; o.wa = (o.wa || 0) + LASTDT * (o.params && o.params.spin || 1.1); return (n - Math.floor(o.wa / (Math.PI / 4) * n) % n) % n }
+function wheelIdx(o){
+  const n=o.pfr.length;
+  return (n-Math.floor((o.wa||0)*n/TAU)%n)%n;
+}
+function stepMillWheel(o,dt){
+  // Looking at the front rim, the dark blade enters on the lower left.
+  const strike=TAU*34/48, before=o.wa||0;
+  const after=before+dt*(o.params.spin??1.1);
+  o.wa=after%TAU;
+  if(before>=strike||after<strike||!SND.on||!SND.ready||document.hidden)return;
+  const dx=o.x-R.x, level=smst(1-Math.hypot(dx,o.y-R.y)/185);
+  if(level>0)shot(SND.knock,0,.115,.205*level,
+    {rate:.78,lp:320+520*level,pan:clamp(dx/80,-.85,.85),wet:.17,fade:.003});
+}
+
 function gateIdx(o) { const n = o.pfr.length, tgt = o.shut ? 0 : 1; if (o.gv === undefined) o.gv = tgt; o.gv += (tgt - o.gv) * Math.min(1, LASTDT * 1.7); return clamp(Math.round(o.gv * (n - 1)), 0, n - 1) }
 
 // ---- the cowshed, its paddock, the hay ----
@@ -6197,7 +6238,9 @@ function drawGuardGlow() { for (const P of NPCS) { if (!P.smoker || P.tx === und
 // place), `upland` (kinds that belong to dry ground: never on the dam, never on the sand within `dry` px of the water) ----
 const visMat = (x, y) => { const h = layerAt(x, y); if (h.L && h.L.mat === 'dam' && damPart(h.L, x, y) === 0) { const u = underLayer(x, y); return u.L ? u.L.mat : PL.base } return h.L ? h.L.mat : PL.base };
 const lakeDist = (x, y) => bayDist(x, y);
-function scatterOK(S, L, t, x, y, W) { const dL = layerD(L, x, y);
+function scatterOK(S, L, t, x, y, W) {
+  if(W.P.id==='buhta'&&Math.abs(x-W.ox-1885)<40&&Math.abs(y-W.oy-295)<56)return false;
+  const dL = layerD(L, x, y);
   if (S.band ? dL < S.band[0] || dL > S.band[1] : dL > -6 || inPond(x, y, 4)) return false;
   const [lx, ly] = W.toL(x, y);
   if (S.box && !(lx >= S.box[0] && lx <= S.box[2] && ly >= S.box[1] && ly <= S.box[3])) return false;
@@ -6491,9 +6534,9 @@ const BKIND = {
     pal: { crown: [186, 70, 62], face: [194, 78, 68], cheek: [194, 78, 68], throat: [196, 86, 74], back: [172, 62, 56], back2: [190, 96, 84], rump: [206, 90, 70], breast: [198, 84, 72], belly: [194, 104, 90], wing: [90, 54, 46], wing2: [68, 42, 38], tail: [70, 44, 40], bill: [74, 70, 68], leg: [70, 56, 50], eye: [20, 18, 18] } },
   crossbillF: { name: 'клёст-еловик', cls: 'T', k: 1.2, billk: 1.05, flock: [1, 1], feet: 'tree', flee: 18, speed: 48, call: 'chip', hab: {}, bound: 1,
     pal: { crown: [148, 158, 86], face: [158, 166, 96], cheek: [158, 166, 96], throat: [176, 178, 112], back: [138, 148, 78], back2: [168, 170, 100], rump: [196, 188, 90], breast: [176, 178, 108], belly: [190, 190, 128], wing: [92, 90, 66], wing2: [70, 68, 52], tail: [74, 72, 54], bill: [74, 70, 68], leg: [70, 62, 52], eye: [20, 18, 18] } },
-  woodpecker: { name: 'большой пёстрый дятел', cls: 'M', k: 1.2, billk: 1.25, flock: [1, 1], feet: 'trunk', flee: 24, speed: 54, call: 'kick', drum: 1, hab: { fm: 1.8, fb: 1.5, fs: 1.4, fh: .9, v: .1 },
+  woodpecker: { name: 'большой пёстрый дятел', cls: 'M', k: 1.2, billk: 1.25, flock: [1, 1], feet: 'tree', flee: 24, speed: 54, call: 'kick', drum: 1, hab: { fm: 1.8, fb: 1.5, fs: 1.4, fh: .9, v: .1 },
     pal: { crown: [20, 20, 24], face: [240, 240, 236], cheek: [20, 20, 24], throat: [236, 234, 228], back: [22, 22, 26], back2: [236, 236, 232], rump: [22, 22, 26], breast: [226, 212, 190], belly: [224, 206, 184], wing: [26, 26, 30], wing2: [22, 22, 26], wbar: [240, 240, 236], tail: [30, 30, 34], bill: [48, 48, 52], leg: [60, 56, 54], eye: [30, 24, 24], crest: [200, 38, 40] } },
-  nuthatch: { name: 'поползень', cls: 'T', k: 1.2, billk: 1.2, flock: [1, 1], feet: 'trunk', flee: 16, speed: 46, call: 'nut', hab: { fm: 2, fb: 1.2, fh: 1.5, fs: .8, v: .4 },
+  nuthatch: { name: 'поползень', cls: 'T', k: 1.2, billk: 1.2, flock: [1, 1], feet: 'tree', flee: 16, speed: 46, call: 'nut', hab: { fm: 2, fb: 1.2, fh: 1.5, fs: .8, v: .4 },
     pal: { crown: [108, 130, 160], face: [240, 238, 232], cheek: [28, 28, 34], throat: [244, 242, 236], back: [106, 128, 158], back2: [138, 150, 168], rump: [112, 132, 160], breast: [226, 174, 118], belly: [216, 160, 108], wing: [98, 120, 150], wing2: [78, 98, 128], tail: [92, 112, 142], bill: [52, 54, 60], leg: [70, 62, 56], eye: [20, 18, 18] } },
   mallard: { name: 'кряква', cls: 'D', k: 1, flock: [2, 5], feet: 'water', flee: 44, speed: 56, call: 'quack', mate: 'mallardF', matep: .45, hab: { w: 4 },
     pal: { crown: [28, 108, 70], face: [30, 112, 72], cheek: [30, 112, 72], throat: [30, 112, 72], bib: [124, 72, 50], back: [136, 124, 112], back2: [170, 168, 170], rump: [30, 30, 34], breast: [124, 72, 50], belly: [186, 186, 190], wing: [162, 160, 164], wing2: [120, 118, 124], wbar: [64, 96, 176], tail: [226, 226, 228], bill: [228, 204, 62], leg: [236, 140, 50], eye: [20, 18, 18] } },
@@ -6505,23 +6548,23 @@ const BKIND = {
 
 // =====================================================================================================================
 // BIRDS, THE LIFE: the ordinary birds of the end of October, each where it belongs. Sparrows about the yards, crows on the shore and on the roofs and the poles,
-// jackdaws on the chimneys; tits, a jay or a bullfinch in the trees at the edge of the forest, a woodpecker on a trunk; fieldfares and siskins over the glade;
+// jackdaws on the chimneys; tits, a jay or a bullfinch in the trees at the edge of the forest, a woodpecker on a bough; fieldfares and siskins over the glade;
 // mallards in the bay; and high up now and then a skein of geese going south. (The gulls are in gulls.js.)
 // A flock is the unit: it sits, feeds and moves as one. It stays where it is for minutes: the ground birds walk along as they feed, the tits and the finches flit
-// about their tree, the woodpecker climbs its trunk. When the rider comes near it goes up all together, away from him and from the way he is going, to a place of
+// about their tree, the woodpecker taps a branch. When the rider comes near it goes up all together, away from him and from the way he is going, to a place of
 // its own kind a little way off, and comes down there in a glide. Now and then a flock moves on by itself, or one comes in from outside; new flocks are found out
 // of sight, ahead, so the sky is not always full of arrivals. Small birds beat their wings fast and dip as they go (the finches, the tits and the sparrows bound),
 // crows row slowly and glide. By day only: at dusk the flocks leave to roost (the crows in a stream over the sky); in rain and fog there are few.
 // =====================================================================================================================
 // (the crows streaming to their roost high over the wood: the same crows, smaller with the height and the distance)
 BKIND.crowfar = Object.assign({}, BKIND.crow, { k: .6, feet: 'air', hab: {} });
-const BIRDS = [], BFL = [], BSPR = new Map(), BNODES = new WeakMap(), BTRUNK = new WeakMap(), BLDS = [], BOCC = new Set(), BSKY = [];
+const BIRDS = [], BFL = [], BSPR = new Map(), BNODES = new WeakMap(), BLDS = [], BOCC = new Set(), BSKY = [];
 let BTEST = false, BFIRST = false, BSPAWNT = 3, BAIRT = 30, BSKYT = 90 + Math.random() * 120, BDUSKT = 10, BZONE = { v: .3, g: .3, s: .1, f: .3, w: .1 }, BZT = 0, BSTART = false, BID = 1, BFID = 1, BCNT = 0;
 const BGAIT = { crow: 'walk', jackdaw: 'walk', magpie: 'walk', pigeon: 'walk', fieldfare: 'run', mallard: 'walk', mallardF: 'walk' };
 const BDBG = { rest: 0, air: 0, flush: 0, move: 0, leave: 0, cull: 0, flit: 0 }; // (what has happened, for the tests)
 const BHIGH = 26; // (a bird flying higher than this is over the roofs and is drawn over everything; lower, it goes behind what stands in front of it)
 const BTREE = new Set(['pine', 'spruce', 'birch', 'aspen', 'decid', 'bare', 'rowan', 'oak', 'larch', 'linden', 'maple']);
-const BBUSH = new Set(['bush', 'barebush', 'juniper', 'sapling']); // (the small birds sit in the bushes too)
+const BBUSH = new Set(['bush', 'barebush', 'rosehip', 'juniper', 'sapling']); // (the small birds sit in the bushes too)
 const BPROP = new Set(['house', 'smokehouse', 'boatshed', 'cowshed', 'haystack', 'bales', 'logpile', 'fishrack', 'netrack', 'boat', 'pole', 'signpost', 'oldcar', 'fence', 'well', 'barrels', 'crates', 'booth']);
 // how each size of bird flies: wingbeats a second and how much it glides (the small ones bound instead: a burst of beats, then the wings shut and a dip)
 const BFLY = { T: { beat: 11, glide: 0 }, M: { beat: 6.5, glide: .1 }, C: { beat: 3.6, glide: .3 }, D: { beat: 6, glide: 0 }, G: { beat: 2.6, glide: 0 } };
@@ -6530,7 +6573,7 @@ const bAct = () => clamp(1.25 - LT.dark * 1.7, 0, 1) * (1 - .5 * WX.rain) * (1 -
 const bRand = (a, b) => a + Math.random() * (b - a), bPick = a => a[Math.floor(Math.random() * a.length)];
 // the pictures a kind will need, made one a frame in the quiet moments (a new kind arriving with several of them at once would be a hitch)
 const BWARM = [];
-function bWarmInit() { for (const id in BKIND) { const K = BKIND[id], fl = K.bound ? ['fup', 'fmid', 'fdn', 'fold'] : ['fup', 'fmid', 'fdn']; const poses = K.feet === 'trunk' ? ['cling', 'hammer'].concat(fl) : K.feet === 'water' ? ['swim', 'dabble'].concat(fl) : K.feet === 'air' ? fl : K.feet === 'tree' ? ['stand', 'hop'].concat(fl) : ['stand', 'hop', 'peck'].concat(fl);
+function bWarmInit() { for (const id in BKIND) { const K = BKIND[id], fl = K.bound ? ['fup', 'fmid', 'fdn', 'fold'] : ['fup', 'fmid', 'fdn']; const poses = K.drum ? ['stand', 'hop', 'peck'].concat(fl) : K.feet === 'water' ? ['swim', 'dabble'].concat(fl) : K.feet === 'air' ? fl : K.feet === 'tree' ? ['stand', 'hop'].concat(fl) : ['stand', 'hop', 'peck'].concat(fl);
     for (const po of poses) for (const f of [false, true]) BWARM.push([id, po, f]) } BWARM.reverse() }
 function bInit() { BSTART = true; bWarmInit(); for (const o of OBJS) { if (o.kind !== 'prefab') continue; if (o.p === 'house' || o.p === 'watermill' || o.p === 'smokehouse' || o.p === 'boatshed' || o.p === 'cowshed' || o.p === 'booth') BLDS.push([o.x, o.y - 10, (o.params && o.params.w ? o.params.w / 2 : 22) + 6]) } }
 // the ground a bird may stand on
@@ -6546,8 +6589,15 @@ function bKindAt(c, per) { let tot = 0; const w = []; for (const id in BKIND) { 
 // picture where the edge is flat or a peak. In a tree or a bush: every flat stretch of an upper edge with room above it: the tops of the branches all through
 // the crown, the edges of the gaps in it, the twigs at its rim, and its outline at the top; not down by the foot, where the trunk is
 function bPerches(o) { let L = BNODES.get(o); if (L) return L; L = []; BNODES.set(o, L); const m = o.mask, w = o.mw, h = o.mh; if (!m || !w) return L;
-  if (o.kind === 'gen' && (BTREE.has(o.t) || BBUSH.has(o.t))) { const yMax = Math.min(h - 1, Math.round(o.ay) - (BBUSH.has(o.t) ? 3 : 12));
+  if (o.kind === 'gen' && (BTREE.has(o.t) || BBUSH.has(o.t))) {
+    // A lit notch in the bark also has an upper edge. Keep birds out of
+    // the lower trunk and its centre line, even in a sparse autumn crown.
+    const shrub = BBUSH.has(o.t), margin = clamp(w * .09, 5, 10);
+    const yMax = Math.min(h - 1, Math.round(o.ay * (shrub ? .65 : .7)), o.ay - (shrub ? 3 : 12));
     for (let y = 2; y < yMax; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; if (!m[i] || m[i - w] || !(m[i - 1] || m[i + 1])) continue; // (an upper edge with a pixel of wood or leaf beside it to take the feet)
+      if (!shrub && Math.abs(x - o.ax) < margin) continue;
+      // Require a supporting tuft or twig, not a single detached fleck.
+      if (!(m[i+w-1] || m[i+w] || m[i+w+1] || (m[i-1] && m[i+1]))) continue;
       let c = 0; while (c < 9 && y - 1 - c >= 0) { const r = (y - 1 - c) * w + x; if (m[r] || m[r - 1] || m[r + 1]) break; c++ } if (c >= 4) L.push([x, y, c]) }
     return L }
   const top = new Int16Array(w).fill(-1); for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (m[y * w + x]) { top[x] = y; break }
@@ -6558,25 +6608,34 @@ const bNeed = K => ({ T: 5, M: 6, C: 8, D: 8 }[K.cls] || 6);
 const bPerchable = (o, tree, prop, bush) => o.ready && o.mask && ((tree && o.kind === 'gen' && BTREE.has(o.t)) || (bush && o.kind === 'gen' && BBUSH.has(o.t)) || (prop && o.kind === 'prefab' && BPROP.has(o.p) && !(o.p === 'pole' && o.params && o.params.bird)));
 // a free sitting place on a thing: one of its perches nobody holds and the rider is not right by
 function bNodeOn(o, px0, need = 5) { const L0 = bPerches(o), L = need > 4 ? L0.filter(p => p[2] >= need) : L0; if (!L.length) return null; const ox = Math.round(o.x - o.ax), oy = Math.round(o.y - o.ay), C = px0 === undefined ? L : L.slice().sort((a, b) => Math.abs(ox + a[0] - px0) - Math.abs(ox + b[0] - px0)).slice(0, 6);
-  for (let n = 0; n < 5; n++) { const p = bPick(C), key = (o.id || o.x + ',' + o.y) + ':' + p[0] + '/' + p[1]; if (BOCC.has(key)) continue; const px = ox + p[0] + .5, py = oy + p[1]; if (Math.hypot(px - R.x, o.y - R.y) < 24) continue; return { x: px, y: o.y + .6, z: o.y + .6 - py, key, o, px: p[0], py: p[1] } } return null }
+  for (let n = 0; n < 5; n++) { const p = bPick(C), key = (o.id || o.x + ',' + o.y) + (BBUSH.has(o.t) ? ':shrub' : ':' + p[0] + '/' + p[1]); if (BOCC.has(key)) continue; const px = ox + p[0] + .5, py = oy + p[1]; if (Math.hypot(px - R.x, o.y - R.y) < 24) continue; return { x: px, y: o.y + .6, z: o.y + .6 - py, key, o, px: p[0], py: p[1] } } return null }
 // a bird on a branch of a crown that sways in the wind: its feet go with the branch in the picture of the moment (the nearest upper edge within two pixels
 // of the place it sat at rest), so it is not left hanging in the air beside it. (The pictures' masks are made once each, as they are needed.)
 const BFM = new WeakMap();
 function bFrameMask(cv) { let m = BFM.get(cv); if (m) return m; m = poseMask(cv); BFM.set(cv, m); return m }
-function bOnBranch(B) { const nd = B.node; B.sx = 0; B.sy = 0; if (!nd || nd.px === undefined || !nd.o.fcv || nd.o.fi === undefined) return; const cv = nd.o.fcv[nd.o.fi]; if (!cv || cv.width !== nd.o.mw) return;
-  const m = bFrameMask(cv), w = cv.width, h = cv.height; let bd = 99; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = nd.px + dx, y = nd.py + dy; if (x < 1 || y < 1 || x >= w - 1 || y >= h) continue; const i = y * w + x; if (m[i] && !m[i - w]) { const d = dx * dx + dy * dy * 1.2; if (d < bd) { bd = d; B.sx = dx; B.sy = dy } } } }
+function bOnBranch(B) {
+  B.sx = B.sy = 0;
+  const nd = B.node;
+  if (!nd || nd.px === undefined || !nd.o) return;
+  const o = nd.o, cv = o.fcv?.[o.fi];
+  if (cv && cv.width === o.mw) {
+    // Estimate the wind displacement, then snap feet to an actual edge.
+    const m = bFrameMask(cv), w = cv.width;
+    const wind = 2 * o.fi / Math.max(1, o.fcv.length - 1) - 1;
+    const offset = Math.round(wind * (o.ay - nd.py) * .075);
+    let best = Infinity;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = offset - 2; dx <= offset + 2; dx++) {
+      const x = nd.px + dx, y = nd.py + dy;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= cv.height) continue;
+      const i = y * w + x, dist = (dx - offset) ** 2 + dy * dy * 1.2;
+      if (dist < best && m[i] && !m[i-w]) { best = dist; B.sx = dx; B.sy = dy }
+    }
+  }
+  if (Math.abs(o.bp) > .02) B.sx += Math.round(o.bp * SOFT[o.t].sh * (o.ay - nd.py - B.sy));
+}
 // a free sitting place on some thing near (x, y), of the kind the bird likes: trees, bushes or the works of men
 function bNodeNear(x, y, r, wantTree, wantProp, wantBush, need) { const cand = []; for (const o of objsIn(x - r, y - r, x + r, y + r)) if (bPerchable(o, wantTree, wantProp, wantBush) && Math.hypot(o.x - x, o.y - y) < r) cand.push(o);
   for (let n = 0; n < 6 && cand.length; n++) { const nd = bNodeOn(bPick(cand), undefined, need); if (nd) return nd } return null }
-// where a bird can cling to a tree: the trunk, found as the rows above the foot where the picture is only a few pixels wide
-function bTrunks(o) { let L = BTRUNK.get(o); if (L) return L; L = []; BTRUNK.set(o, L); const m = o.mask, w = o.mw, h = o.mh; if (!m || !w || !BTREE.has(o.t)) return L; const cx = Math.round(o.ax);
-  for (let y = Math.round(o.ay) - 7; y > Math.max(2, Math.round(o.ay) - 40); y -= 2) { if (!m[y * w + cx]) continue; let x0 = cx, x1 = cx; while (x0 > 0 && m[y * w + x0 - 1]) x0--; while (x1 < w - 1 && m[y * w + x1 + 1]) x1++; const wd = x1 - x0 + 1; if (wd >= 2 && wd <= 6) L.push([(x0 + x1) / 2 + .5, y, wd / 2]) }
-  return L }
-function bTrunkOn(o, near) { const L = bTrunks(o); if (!L.length) return null; const ox = Math.round(o.x - o.ax), oy = Math.round(o.y - o.ay);
-  for (let n = 0; n < 5; n++) { const p = near ? bPick(L.filter(q => Math.abs(q[1] - near) <= 6)) || bPick(L) : bPick(L), key = (o.id || o.x + ',' + o.y) + ':t' + p[1]; if (BOCC.has(key)) continue;
-    const px = ox + p[0], py = oy + p[1]; if (Math.hypot(px - R.x, py - R.y) < 26) continue; return { x: px, y: o.y + .6, z: o.y + .6 - py, key, o, cling: 1, hw: p[2], L, ox, oy, row: p[1] } } return null }
-function bTrunkNear(x, y, r) { const cand = []; for (const o of objsIn(x - r, y - r, x + r, y + r)) if (o.ready && o.mask && o.kind === 'gen' && BTREE.has(o.t) && Math.hypot(o.x - x, o.y - y) < r) cand.push(o);
-  for (let n = 0; n < 6 && cand.length; n++) { const nd = bTrunkOn(bPick(cand)); if (nd) return nd } return null }
 // ---- the wires of the power line: sparrows (or jackdaws, pigeons, a crow or two) sit along a span in a row, spaced along it, and sway with it. Where a
 // bird sits is found the way drawWire draws the cable (the same sag, the same sway, the same pixels), so its feet are on the wire and not beside it ----
 const bWireLen = Wr => Math.hypot(Wr.b[0] - Wr.a[0], Wr.b[1] - Wr.a[1]);
@@ -6590,22 +6649,19 @@ function bWireNode(Wr, u, K) { if (Wr._i === undefined) Wr._i = WIRES.indexOf(Wr
   const uu = slot * sp / len, [X, Y, gy] = bWireAt(Wr, uu), y = gy + .4; if (Math.hypot(X - R.x, gy - R.y) < 20) return null; return { x: X, y, z: y - Y + .5, key, wire: Wr, u: uu, slot } }
 // the span of the line nearest a point, within r (along its ground), and where along it
 function bWireNear(x, y, r) { let best = null, bd = r; for (const Wr of WIRES) { if (!bWireOK(Wr)) continue; const [x0, y0] = Wr.ga, [x1, y1] = Wr.gb, dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1, u = clamp(((x - x0) * dx + (y - y0) * dy) / l2, .15, .85), d = Math.hypot(x - x0 - dx * u, y - y0 - dy * u); if (d < bd) { bd = d; best = { Wr, u, d, gx: x0 + dx * u, gy: y0 + dy * u } } } return best }
-// the bird takes its place on a trunk: on the side the sprite's body hangs to
-function bCling(B, nd) { B.node = nd; B.cling = 1; B.x = nd.x + (B.f > 0 ? -nd.hw : nd.hw); B.y = nd.y; B.z = nd.z }
 function bFree(B) { B.dk = undefined; if (B.node) { BOCC.delete(B.node.key); B.node = null } if (B.tnode) { BOCC.delete(B.tnode.key); B.tnode = null } } // (the place it sits on, and the one it is flying to)
 function bMake(id, x, y, z) { const K = BKIND[id], B = { id: BID++, kind: id, K, x, y, z: z || 0, vx: 0, vy: 0, vz: 0, st: 'ground', f: Math.random() < .5 ? 1 : -1, t: bRand(1, 4), ph: Math.random() * 6, wp: Math.random(), bnd: Math.random(), boff: 0, spd: bRand(.9, 1.1), pk: 0, hop: 0,
     call: bRand(4, 20), fl: null, node: null, tnode: null, T: null, delay: 0, zc: bRand(-2, 4), alert: 0, gl: false }; BIRDS.push(B); return B }
-const bRest = F => F.mode === 'ground' ? bRand(80, 220) : F.mode === 'water' ? bRand(120, 300) : F.mode === 'trunk' ? bRand(50, 140) : bRand(60, 180); // (how long a flock stays before it moves on by itself)
-// the way a flock of a kind sits at a place: on the ground (or, the crows, the jackdaws, the pigeons and the sparrows of the village, on the roofs), in the trees, on a trunk, on the water
+const bRest = F => F.mode === 'ground' ? bRand(80, 220) : F.mode === 'water' ? bRand(120, 300) : bRand(60, 180); // (how long a flock stays before it moves on by itself)
+// the way a flock of a kind sits at a place: on the ground (or, the crows, the jackdaws, the pigeons and the sparrows of the village, on the roofs), in the trees, on the water
 function bModeAt(K, x, y, fleeing) { if (K.feet !== 'ground') return K.feet; const wire = () => K.wire && Math.random() < K.wire && bWireNear(x, y, fleeing ? 170 : 70);
   if (fleeing) { if (Math.random() < (K.cls === 'T' ? .55 : K.roof || .35)) return wire() ? 'wire' : K.cls === 'T' ? 'tree' : 'roof'; return 'ground' }
   if (K.wire && Math.random() < K.wire * .6 && bWireNear(x, y, 60)) return 'wire'; // (the line runs along the street: where it is near, a good many sit on it)
   return bctx(x, y).v > .3 && Math.random() < (K.roof || 0) ? (wire() ? 'wire' : 'roof') : 'ground' }
-// one member's place in its flock's spot: a ground place spaced from the others, a perch on the flock's tree or roof (or one near), a trunk, a patch of water
+// one member's place in its flock's spot: a ground place spaced from the others, a perch on the flock's tree or roof (or one near), a patch of water
 function bSpot(F, x, y, obj, taken, pref) { const K = F.K, mode = F.mode;
   if (mode === 'water') { for (let k = 0; k < 10; k++) { const a = Math.random() * TAU, r = Math.random() * (pref && k < 5 ? 5 : 20), px = (pref && k < 5 ? pref.x : x) + Math.cos(a) * r, py = (pref && k < 5 ? pref.y : y) + Math.sin(a) * r * .6; if (bWater(px, py) && !taken.some(q => Math.hypot(q.x - px, q.y - py) < 6)) return { x: px, y: py, z: 0, kind: 'water' } } return null }
   if (mode === 'ground') { const sep = { T: 5, M: 7.5, C: 9, D: 12 }[K.cls] || 7, rr = sep * (1.4 + 1.1 * Math.sqrt(F.n || 3)); for (let k = 0; k < 16; k++) { const near = pref && k < 6, a = Math.random() * TAU, r = near ? Math.random() * sep * .8 : Math.sqrt(Math.random()) * rr, px = (near ? pref.x : x) + Math.cos(a) * r, py = (near ? pref.y : y) + Math.sin(a) * r * .7; if (taken.some(q => Math.hypot(q.x - px, (q.y - py) * 1.4) < sep)) continue; if (bGround(px, py)) return { x: px, y: py, z: 0, kind: 'ground' } } return null }
-  if (mode === 'trunk') { const nd = (obj && bTrunkOn(obj)) || bTrunkNear(x, y, 50); return nd ? { x: nd.x, y: nd.y, z: nd.z, kind: 'node', node: nd } : null }
   if (mode === 'wire') { const Wr = F.wire; if (!Wr) return null; const len = bWireLen(Wr), u0 = clamp((F.uc ?? .5) + (pref ? ((pref.x - x) * (Wr.gb[0] - Wr.ga[0]) + (pref.y - y) * (Wr.gb[1] - Wr.ga[1])) / (len * len) : 0), .12, .88), sp = bWireSp(K) / len;
     for (let k = 0; k < 12; k++) { const nd = bWireNode(Wr, u0 + (k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sp : 0) + (Math.random() - .5) * sp * .3, K); if (nd) return { x: nd.x, y: nd.y, z: nd.z, kind: 'node', node: nd } } return null }
   const tree = mode === 'tree' || mode === 'roof', prop = mode === 'roof', bush = mode === 'tree' && K.cls === 'T'; let nd = obj && bPerchable(obj, tree, prop, bush) ? bNodeOn(obj, pref ? pref.x : undefined, bNeed(K)) : null; if (!nd) nd = bNodeNear(x, y, 40, tree, prop, bush, bNeed(K));
@@ -6613,10 +6669,10 @@ function bSpot(F, x, y, obj, taken, pref) { const K = F.K, mode = F.mode;
 // a flock of one kind put at its place; `fromAir`: it comes flying in to it from the edge of the view
 function bSpawnGroup(id, x, y, fromAir) { const K = BKIND[id], n = K.flock[0] + Math.floor(Math.random() * (K.flock[1] - K.flock[0] + 1)), F = { id: BFID++, kind: id, K, n, members: [], home: { x, y }, mode: bModeAt(K, x, y, false), obj: null, rest: 0, calm: 0, dx: 0, dy: 0 };
   if (F.mode === 'wire') { const W0 = bWireNear(x, y, 70); if (W0) { F.wire = W0.Wr; F.uc = W0.u; x = W0.gx; y = W0.gy } else F.mode = 'roof' }
-  if (F.mode === 'trunk' || F.mode === 'tree' || F.mode === 'roof') { const r = 70, cand = []; for (const o of objsIn(x - r, y - r, x + r, y + r)) if (F.mode === 'trunk' ? (o.ready && o.mask && o.kind === 'gen' && BTREE.has(o.t)) : bPerchable(o, true, F.mode === 'roof', F.mode === 'tree' && K.cls === 'T')) cand.push(o); if (!cand.length) { if (K.feet !== 'ground') return null; F.mode = 'ground' } else F.obj = bPick(cand) }
+  if (F.mode === 'tree' || F.mode === 'roof') { const r = 70, cand = []; for (const o of objsIn(x - r, y - r, x + r, y + r)) if (bPerchable(o, true, F.mode === 'roof', F.mode === 'tree' && K.cls === 'T')) cand.push(o); if (!cand.length) { if (K.feet !== 'ground') return null; F.mode = 'ground' } else F.obj = bPick(cand) }
   const taken = [];
   for (let i = 0; i < n; i++) { const sp = bSpot(F, F.obj ? F.obj.x : x, F.obj ? F.obj.y : y, F.obj, taken, F.mode === 'wire' ? { x: x + (i - (n - 1) / 2) * bWireSp(K) * (F.wire.gb[0] - F.wire.ga[0]) / bWireLen(F.wire), y: y + (i - (n - 1) / 2) * bWireSp(K) * (F.wire.gb[1] - F.wire.ga[1]) / bWireLen(F.wire) } : undefined); if (!sp) continue; taken.push(sp); const B = bMake(K.mate && i > 0 && Math.random() < (K.matep || .5) ? K.mate : id, sp.x, sp.y, sp.z); B.fl = F; F.members.push(B);
-    if (sp.kind === 'water') { B.st = 'swim'; B.hd = Math.random() * TAU } else if (sp.node) { B.st = 'perch'; BOCC.add(sp.node.key); if (sp.node.cling) bCling(B, sp.node); else B.node = sp.node } else B.st = 'ground' }
+    if (sp.kind === 'water') { B.st = 'swim'; B.hd = Math.random() * TAU } else if (sp.node) { B.st = 'perch'; BOCC.add(sp.node.key); B.node = sp.node } else B.st = 'ground' }
   if (!F.members.length) return null; F.rest = bRest(F); BFL.push(F);
   if (fromAir) { const cx = CAM.x + W / 2, cy = CAM.y + H / 2, a = Math.atan2(F.home.y - cy, F.home.x - cx) + bRand(-.6, .6), ex = cx + Math.cos(a) * (W * .5 + 40), ey = cy + Math.sin(a) * (H * .5 + 40);
     for (const B of F.members) { const T = { x: B.x, y: B.y, z: B.z, kind: B.st === 'swim' ? 'water' : B.node ? 'node' : 'ground', node: B.node, f: B.f }; B.tnode = B.node; B.node = null; B.T = T; B.x = ex + bRand(-10, 10); B.y = ey + bRand(-8, 8); B.z = bRand(24, 34); bFlyStart(B, 0); B.vx = (T.x - B.x) * .2; B.vy = (T.y - B.y) * .2; B.cz = Math.max(B.z, T.z + 8) } }
@@ -6627,7 +6683,7 @@ function bPlan(F, from, dmin, dmax) { const K = F.K; let cx = 0, cy = 0, n = 0; 
   const score = (x, y) => Math.min(Math.hypot(x - R.x, y - R.y), segD(path, x, y) * 1.3) + (bInZone(x, y) ? 0 : -300) + Math.random() * 16; let mode = bModeAt(K, cx, cy, !!from);
   let best = null, bs = -1e9;
   if (mode === 'wire') { for (const Wr of WIRES) { if (!bWireOK(Wr)) continue; for (const u of [.2, .35, .5, .65, .8]) { const gx = Wr.ga[0] + (Wr.gb[0] - Wr.ga[0]) * u, gy = Wr.ga[1] + (Wr.gb[1] - Wr.ga[1]) * u, d = Math.hypot(gx - cx, gy - cy); if (d < dmin || d > dmax || (Wr === F.wire && Math.abs(u - F.uc) < .2)) continue; if (from && Math.cos(Math.atan2(gy - cy, gx - cx) - away) < -.15) continue; const s = score(gx, gy); if (s > bs) { bs = s; best = { x: gx, y: gy, mode, obj: null, wire: Wr, uc: u } } } } if (!best) mode = 'roof' }
-  if (!best && mode !== 'ground' && mode !== 'water') { for (const o of objsIn(cx - dmax, cy - dmax, cx + dmax, cy + dmax)) { if (o === F.obj) continue; const ok = mode === 'trunk' ? (o.ready && o.mask && o.kind === 'gen' && BTREE.has(o.t)) : bPerchable(o, true, mode === 'roof', mode === 'tree' && K.cls === 'T'); if (!ok) continue;
+  if (!best && mode !== 'ground' && mode !== 'water') { for (const o of objsIn(cx - dmax, cy - dmax, cx + dmax, cy + dmax)) { if (o === F.obj) continue; const ok = bPerchable(o, true, mode === 'roof', mode === 'tree' && K.cls === 'T'); if (!ok) continue;
       const d = Math.hypot(o.x - cx, o.y - cy); if (d < dmin || d > dmax) continue; if (from && Math.cos(Math.atan2(o.y - cy, o.x - cx) - away) < -.15) continue; const s = score(o.x, o.y); if (s > bs) { bs = s; best = { x: o.x, y: o.y, mode, obj: o } } } }
   if (!best) { const m2 = mode === 'water' ? 'water' : K.feet === 'ground' ? 'ground' : null; if (!m2) return null;
     for (let k = 0; k < 18; k++) { const a = away + (Math.random() - .5) * 2 * spread, d = bRand(dmin, dmax), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * .8; if (m2 === 'water' ? !bWater(x, y) : !bGround(x, y)) continue; const s = score(x, y); if (s > bs) { bs = s; best = { x, y, mode: m2, obj: null } } } }
@@ -6643,14 +6699,14 @@ function bFlee(F) { const K = F.K, r = K.cls === 'T' ? [36, 110] : K.cls === 'D'
 // a member leaves the ground for the flock's spot: its own place there, then the flight
 function bTakeoff(B, inAir) { const F = B.fl, D = F && F.D, pref = D && B.off ? { x: D.x + B.off[0], y: D.y + B.off[1] } : null; let T = D ? bSpot(F, D.obj ? D.obj.x : D.x, D.obj ? D.obj.y : D.y, D.obj, F.taken, pref) : null;
   if (!T && D && B.K.feet === 'ground') { const F2 = { K: B.K, mode: 'ground', n: F.n }; T = bSpot(F2, D.x, D.y, null, F.taken) }
-  if (!T) { bLeave(B); return } F.taken.push(T); if (T.node) { BOCC.add(T.node.key); B.tnode = T.node; if (T.node.cling) T.f = Math.random() < .5 ? 1 : -1 }
+  if (!T) { bLeave(B); return } F.taken.push(T); if (T.node) { BOCC.add(T.node.key); B.tnode = T.node; }
   if (B.st === 'up' && B.was === 'swim') RINGS.push({ x: B.x, y: B.y, t: 0, life: .9 }, { x: B.x + 1, y: B.y, t: -.1, life: .9 });
   B.T = T; if (inAir) { const z = B.z, vx = B.vx, vy = B.vy, vz = B.vz; bFlyStart(B, 0); B.z = z; B.vx = vx; B.vy = vy; B.vz = vz; B.ft = 1; B.cz = Math.max(B.cz, z); return }
   bFlyStart(B, 1); const away = Math.atan2(B.y - B.from[1], B.x - B.from[0]); B.vx = Math.cos(away) * 12; B.vy = Math.sin(away) * 9 }
-function bFlyStart(B, jump) { const T = B.T, d0 = Math.hypot(T.x - B.x, T.y - B.y); B.st = 'fly'; B.ft = 0; B.d0 = d0; B.vz = jump ? bRand(22, 30) : 0; B.f = T.x >= B.x ? 1 : -1; B.cling = 0; B.z = Math.max(B.z, 0); B.hp = 0;
+function bFlyStart(B, jump) { const T = B.T, d0 = Math.hypot(T.x - B.x, T.y - B.y); B.st = 'fly'; B.ft = 0; B.d0 = d0; B.vz = jump ? bRand(22, 30) : 0; B.f = T.x >= B.x ? 1 : -1; B.z = Math.max(B.z, 0); B.hp = 0;
   if (jump && d0 > 1) { const v = B.K.speed * .5; B.vx = (T.x - B.x) / d0 * v; B.vy = (T.y - B.y) / d0 * v } // (off in a burst, already going)
   B.cz = T.z + (B.K.feet === 'water' ? clamp(d0 * .07, 3, 12) : clamp(d0 * .15, 5, 30)) + B.zc; if (T.kind === 'node') B.cz = Math.max(B.cz, T.z + 4); B.cz = Math.max(B.cz, B.z + (jump ? 3 : 0)) }
-function bLeave(B) { const a = Math.atan2(B.y - R.y, B.x - R.x) + bRand(-.8, .8), d = 420; bFree(B); B.T = { x: B.x + Math.cos(a) * d, y: B.y + Math.sin(a) * d * .7, z: 36, kind: 'leave' }; B.st = 'fly'; B.leave = true; B.ft = 1; B.cz = 34 + B.zc * 2; B.vz = Math.max(B.vz, 10); B.cling = 0;
+function bLeave(B) { const a = Math.atan2(B.y - R.y, B.x - R.x) + bRand(-.8, .8), d = 420; bFree(B); B.T = { x: B.x + Math.cos(a) * d, y: B.y + Math.sin(a) * d * .7, z: 36, kind: 'leave' }; B.st = 'fly'; B.leave = true; B.ft = 1; B.cz = 34 + B.zc * 2; B.vz = Math.max(B.vz, 10);
   if (B.fl) { const i = B.fl.members.indexOf(B); if (i >= 0) B.fl.members.splice(i, 1); B.fl = null } BDBG.leave++ }
 function bCall(B) { if (!B.K.call) return; bVoice(B.K.call, B.x, B.y - B.z) }
 function stepBirds(dt) { if (!BSTART) bInit(); const act = bAct(), rv = Math.abs(R.v), zx0 = CAM.x - 150, zy0 = CAM.y - 120, zx1 = CAM.x + W + 150, zy1 = CAM.y + H + 150;
@@ -6683,18 +6739,24 @@ function stepBirds(dt) { if (!BSTART) bInit(); const act = bAct(), rv = Math.abs
     if (B.x < zx0 - 140 || B.x > zx1 + 140 || B.y < zy0 - 140 || B.y > zy1 + 140 || B.st === 'off') { bFree(B); if (B.fl) { const j = B.fl.members.indexOf(B); if (j >= 0) B.fl.members.splice(j, 1) } BIRDS.splice(i, 1); continue }
     B.call -= dt; if (B.call <= 0) { B.call = K.cls === 'C' ? bRand(10, 30) : bRand(6, 22); if (d < 260 && (B.st !== 'swim' || Math.random() < .5)) bCall(B) }
     if (B.st === 'up') { B.upT -= dt; if (B.upT <= 0) { B.was = B.was || 'ground'; bTakeoff(B) } continue }
-    if (B.st === 'perch' || B.st === 'ground' || B.st === 'swim') { B.t -= dt; const flee = K.flee * (B.st === 'perch' && B.z > 8 ? .62 : 1) * (.55 + .45 * Math.min(1, rv / 40)); B.alert = d < flee * 1.6 ? 1 : 0; B.was = B.st;
+    if (B.st === 'perch' || B.st === 'ground' || B.st === 'swim') { B.t -= dt; const shrub = B.st === 'perch' && BBUSH.has(B.node?.o?.t);
+      const flee = shrub ? Math.max(20 + Math.min(rv * .24, 14), K.flee * .85) :
+        K.flee * (B.st === 'perch' && B.z > 8 ? .62 : 1) * (.55 + .45 * Math.min(1, rv / 40));
+      B.alert = d < flee * 1.6 ? 1 : 0; B.was = B.st;
       if (d < flee && K.flee > 0 && B.fl) { bFlee(B.fl); continue }
       if (d < flee && K.flee > 0 && !B.fl) { bLeave(B); continue } }
-    if (B.st === 'perch' && B.cling) { // on a trunk: climbs a little up or down it, turns, drums (the woodpecker)
-      if (B.hop > 0) B.hop -= dt; if (B.pk > 0) B.pk -= dt; if (B.t <= 0) { B.t = bRand(.6, 2); const r = Math.random(), nd = B.node;
-        if (r < .5 && nd && nd.L) { const q = bPick(nd.L.filter(p => p[1] !== nd.row && Math.abs(p[1] - nd.row) <= 6)); if (q) { const key = (nd.o.id || nd.o.x + ',' + nd.o.y) + ':t' + q[1]; if (!BOCC.has(key)) { BOCC.delete(nd.key); const n2 = { x: nd.ox + q[0], y: nd.y, z: nd.o.y + .6 - (nd.oy + q[1]), key, o: nd.o, cling: 1, hw: q[2], L: nd.L, ox: nd.ox, oy: nd.oy, row: q[1] }; BOCC.add(key); bCling(B, n2); B.hop = .16 } } }
-        else if (r < .75 && K.drum) { B.pk = bRand(.5, 1.1); B.t = B.pk + bRand(.6, 1.6); if (d < 260) bVoice('drum', B.x, B.y - B.z) } else if (r < .85 && nd) { B.f = -B.f; bCling(B, nd) } } }
-    else if (B.st === 'perch' && B.node && B.node.wire) { // on a wire: sways with it, turns, shuffles a step along it now and then
+    if (B.st === 'perch' && B.node && B.node.wire) { // on a wire: sways with it, turns, shuffles a step along it now and then
       const nd = B.node, [X, Y] = bWireAt(nd.wire, nd.u); B.x = X; B.z = B.y - Y + .5; B.dk = nd.wire.key + .05; if (B.hop > 0) B.hop -= dt;
       if (B.t <= 0) { B.t = bRand(2, 7); const r = Math.random(); if (r < .3) B.f = -B.f; else if (r < .45) { const n2 = bWireNode(nd.wire, nd.u + (Math.random() < .5 ? 1 : -1) * bWireSp(K) / bWireLen(nd.wire), K); if (n2) { BOCC.delete(nd.key); BOCC.add(n2.key); B.node = n2; B.hop = .16 } } } }
     else if (B.st === 'perch') { // on a branch or a roof: turns, shifts its feet; the small birds of the trees flit to a twig near by now and then
-      if (B.hop > 0) B.hop -= dt; bOnBranch(B); if (B.t <= 0) { const treeBird = K.feet === 'tree'; B.t = treeBird ? bRand(1.5, 5) : bRand(2, 7); const r = Math.random();
+      if (B.hop > 0) B.hop -= dt;
+      if (B.pk > 0) B.pk -= dt;
+      if (B.t <= 0) { const treeBird = K.feet === 'tree'; B.t = treeBird ? bRand(1.5, 5) : bRand(2, 7); const r = Math.random();
+        if (K.drum && !B.alert && r > .64) {
+          B.pk = bRand(.5, 1.1);
+          if (d < 260) bVoice('drum', B.x, B.y - B.z);
+          continue;
+        }
         if (treeBird && !B.node?.hill && r < .32 && !B.alert && B.node) { const nd = Math.random() < .7 && B.node.o ? bNodeOn(B.node.o, B.x + bRand(-14, 14), bNeed(K)) : bNodeNear(B.x, B.y, 22, true, false, K.cls === 'T', bNeed(K)); if (nd && nd.key !== B.node.key && Math.hypot(nd.x - B.x, nd.z - B.z) > 2 && Math.hypot(nd.x - B.x, nd.z - B.z) < 30) { bFlit(B, nd); continue } }
         if (r < .3) B.f = -B.f; else if (r < .55) B.hop = .16 } }
     else if (B.st === 'ground') { // feeding: pecks, hops a step or two, turns; keeps near the flock's feeding place; looks at the rider when he is near
@@ -6729,9 +6791,9 @@ function bStepFly(B, dt) { const T = B.T, K = B.K, FL = BFLY[K.cls] || BFLY.M; B
   else { B.gl = FL.glide > 0 && B.ft > .8 && (leave || dist > 12) && ((Math.sin(t * .8 + B.id * 1.9) > 1 - FL.glide * 2.2 && B.vz < 2) || (!leave && dist < A && B.vz < -1)); if (!B.gl) B.wp += dt * FL.beat * (!leave && dist < 12 ? 1.35 : 1); B.boff = 0 }
   if (leave) { if (Math.abs(B.x - CAM.x - W / 2) > W * .5 + 330 || Math.abs(B.y - CAM.y - H / 2) > H * .5 + 280) B.st = 'off'; return }
   if (dist < 1.4 && Math.abs(B.z - T.z) < 1.6) { B.vx = B.vy = B.vz = 0; B.boff = 0; B.x = T.x; B.y = T.y; B.z = T.z; B.t = bRand(1, 3);
-    if (T.kind === 'node' && T.node) { B.node = T.node; B.tnode = null; B.st = 'perch'; if (T.node.cling) { B.f = T.f || B.f; bCling(B, T.node) } else B.cling = 0 }
+    if (T.kind === 'node' && T.node) { B.node = T.node; B.tnode = null; B.st = 'perch'; }
     else if (T.kind === 'water' && matAt(B.x, B.y) === 'lake') { B.z = 0; B.st = 'swim'; B.hd = Math.random() * TAU; B.t = bRand(2, 8); RINGS.push({ x: B.x, y: B.y, t: 0, life: .9 }) }
-    else { B.z = 0; B.st = 'ground'; B.cling = 0 } B.leave = false } }
+    else { B.z = 0; B.st = 'ground'; } B.leave = false } }
 // ---- the sky: a skein of geese in a wedge far up; at dusk a long straggling line of crows going to roost ----
 function stepBirdsSky(dt, act) { BSKYT -= dt; BDUSKT -= dt; const eve = DAY.h > 14 && LT.dark > .08 && LT.dark < .7 && WX.rain < .4;
   if (BSKYT <= 0) { BSKYT = bRand(160, 320); if (act > .6) skySpawn('goose') }
@@ -6747,8 +6809,10 @@ function skySpawn(kind) { const goose = kind === 'goose', dirx = goose ? -1 : (M
 function drawBirdShadow(B) { const z = B.z; if (z < 1.5) return; ctx.fillStyle = `rgba(8,14,8,${clamp(.2 - z * .004, .04, .18).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(B.x + z * .22, B.y + .5, Math.max(1.6, (B.K.k || 1) * (B.K.cls === 'C' ? 3.6 : B.K.cls === 'M' ? 3 : 2.2) - z * .03), .9, 0, 0, TAU); ctx.fill() }
 function bPose(B) { const K = B.K; if (B.st === 'up') return 'fup';
   if (B.st === 'fly' || B.st === 'flit') { if (B.gl) return K.bound ? 'fold' : 'fmid'; const p = B.wp % 1; return p < .25 ? 'fup' : p < .5 ? 'fmid' : p < .75 ? 'fdn' : 'fmid' }
-  if (B.st === 'swim') return B.pk > 0 ? 'dabble' : 'swim'; if (B.st === 'perch') return B.cling ? (B.pk > 0 ? 'hammer' : 'cling') : B.hop > 0 ? 'hop' : 'stand'; if (B.pk > 0) return 'peck'; if (B.hop > 0) return 'hop'; return 'stand' }
-function drawBird(B) { const S = bsprite(B.kind, bPose(B), B.f < 0), sw = B.st === 'perch' && !B.cling, gz = B.z + (B.boff || 0) - (sw ? B.sy || 0 : 0); if (B.st === 'ground') { ctx.fillStyle = 'rgba(8,14,8,.16)'; ctx.fillRect(Math.round(B.x) - 1, Math.round(B.y), 3, 1) } else if (B.st === 'swim') { ctx.fillStyle = 'rgba(210,225,232,.16)'; ctx.fillRect(Math.round(B.x) - 4, Math.round(B.y), 8, 1) }
+  if (B.st === 'swim') return B.pk > 0 ? 'dabble' : 'swim'; if (B.st === 'perch') return K.drum && B.pk > 0 && Math.sin(B.pk * 48) > 0 ? 'peck' : B.hop > 0 ? 'hop' : 'stand'; if (B.pk > 0) return 'peck'; if (B.hop > 0) return 'hop'; return 'stand' }
+function drawBird(B) {
+  if (B.st === 'perch') bOnBranch(B);
+  const S = bsprite(B.kind, bPose(B), B.f < 0), sw = B.st === 'perch', gz = B.z + (B.boff || 0) - (sw ? B.sy || 0 : 0); if (B.st === 'ground') { ctx.fillStyle = 'rgba(8,14,8,.16)'; ctx.fillRect(Math.round(B.x) - 1, Math.round(B.y), 3, 1) } else if (B.st === 'swim') { ctx.fillStyle = 'rgba(210,225,232,.16)'; ctx.fillRect(Math.round(B.x) - 4, Math.round(B.y), 8, 1) }
   ctx.drawImage(S.cv, Math.round(B.x + (sw ? B.sx || 0 : 0)) - S.ax, Math.round(B.y - gz) - S.ay) }
 // over everything: the birds that fly over the roofs, and the geese and the crows high up
 function drawBirdsHigh() { for (const B of BIRDS) if ((B.st === 'fly' || B.st === 'flit') && B.z >= BHIGH && B.x > CAM.x - 24 && B.x < CAM.x + W + 24 && B.y - B.z > CAM.y - 30 && B.y - B.z < CAM.y + H + 30) drawBird(B);
@@ -6992,7 +7056,7 @@ const TRKC = [null,
   { c: [170, 142, 104], k: .012 }, // 4 the soil pushed up beside it
   { c: [50, 42, 24], k: .03 },   // 5 the grass pressed down
   { c: [44, 42, 40], k: .05 },   // 6 the gravel scuffed
-  { c: [30, 26, 22], k: .05 }];  // 7 wet tyres
+  { c: [30, 26, 22], k: .05 }, { c: [44, 31, 21], k: .007 }, {c:[194,203,194],k:.32}];  // 7 wet tyres
 // per kind of ground: the mark of the groove (code, strength) and of its rim
 const TRKS = { sand: { m: 1, a: .78, rim: 2, ra: .55 }, dirt: { m: 3, a: .8, rim: 4, ra: .4 }, grass: { m: 5, a: .62 }, hard: { m: 6, a: .2 } };
 const TRKM = { beach: 'sand', road: 'dirt', path: 'dirt', dirt: 'dirt', track: 'dirt', trodden: 'dirt', rut: 'dirt', bog: 'dirt', gravel: 'hard', dam: 'hard', bridge: null, lake: null, river: null, pond: null, brook: null };
@@ -7002,12 +7066,26 @@ function trkChunk(ci, cj) { const key = ci + ',' + cj; let C = TRK.get(key); if 
 function trkPut(x, y, m, a) { x = Math.floor(x); y = Math.floor(y); const ci = Math.floor(x / CK), cj = Math.floor(y / CK), C = trkChunk(ci, cj), lx = x - ci * CK, ly = y - cj * CK, i = ly * CK + lx; if (C.a[i] >= a) return;
   C.a[i] = a; C.m[i] = m; const c = TRKC[m].c; C.g.clearRect(lx, ly, 1, 1); C.g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`; C.g.fillRect(lx, ly, 1, 1) }
 // a tyre's mark at a point (dx, dy: the way it is going): what the ground there takes, how strong in the wet
-function trkMark(x, y, dx, dy) { if (deckLift(x, y) > 0) return; const sk = TRKM[matAt(x, y)]; if (sk === null) return; const S = TRKS[sk || 'grass'];
+function trkMark(x, y, dx, dy) {
+  const mat=matAt(x,y);
+  if(mat==='bridge'||deckLift(x,y)>0){
+    if(WET>.1)trkPut(x,y,9,WET*(R.braking?.52:.27));return
+  }
+  const sk=TRKM[mat]; if (sk === null) return; const S = TRKS[sk || 'grass'];
   if (S === TRKS.sand) { const L = typeof wLocal === 'function' ? wLocal(x, y) : null; if (L && L.dw > -(WS.RU || 2) * 1.1) return } // (where the waves run up, the sand is smoothed again at once)
-  let m = S.m, a = S.a * (S === TRKS.dirt ? Math.min(1.2, 1 + .5 * WET) : 1); if (TRKWET > 0 && .7 * Math.min(1, TRKWET / 2.5) > a * .6) { m = 7; a = .7 * Math.min(1, TRKWET / 2.5) }
-  const l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, sd = nx + ny > 0 ? -1 : 1, tr = (Math.floor(x) + Math.floor(y)) & 1 ? 1 : .8; // (sd: the side toward the light, up and to the left; tr: the tread)
-  trkPut(x, y, m, a * tr); trkPut(x - nx * sd, y - ny * sd, m, a * .62 * tr); // (a line two pixels wide: the groove and its shoulder)
-  if (S.rim && m !== 7) trkPut(x + nx * sd, y + ny * sd, S.rim, S.ra) }
+  const damp=smst(WET/.65);
+  let m=S.m, a=S.a;
+  if(S===TRKS.dirt){
+    const soft=R.road?.rough??.45;
+    a=Math.min(1,.34+.43*soft+.21*damp+(R.braking?.19:0));
+    if(WET>.16)m=8
+  }
+  if(S===TRKS.hard||S===TRKS.grass){a+=.24*damp; if(WET>.22)m=7}
+  if (TRKWET > 0 && .7 * Math.min(1, TRKWET / 2.5) > a) { m = 7; a = .7 * Math.min(1, TRKWET / 2.5) }
+  const l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, sd = nx + ny > 0 ? -1 : 1, tr = R.braking&&R.v>7?1:(Math.floor(x) + Math.floor(y)) & 1 ? 1 : .8; // (sd: the side toward the light, up and to the left; tr: the tread)
+  trkPut(x, y, m, a * tr); trkPut(x - nx * sd, y - ny * sd, m, a * (.62 + .18*damp) * tr); // (a line two pixels wide: the groove and its shoulder)
+  if(R.braking&&R.v>7&&S.rim)trkPut(x-2*nx*sd,y-2*ny*sd,m,.54*a*tr);
+  if (S.rim && m !== 7 && (m!==8 || tr===1)) trkPut(x + nx * sd, y + ny * sd, S.rim, S.ra) }
 // a square brought up to date: all the fading since it was last looked at, and its picture made again from what is left
 function trkUpdate(key, C) { const dt = t - C.tu; if (dt < .25) return; C.tu = t; const A = C.a, M = C.m, d = C.img.data, rain = 1 + WX.rain, F = TRKC.map(q => q ? Math.exp(-q.k * dt * rain) : 1); let live = 0;
   for (let i = 0; i < A.length; i++) { let a = A[i]; if (!(a > 0)) { d[i * 4 + 3] = 0; continue } const q = TRKC[M[i]]; a *= F[M[i]]; if (a < .03) { a = 0; d[i * 4 + 3] = 0 } else { live++; d[i * 4] = q.c[0]; d[i * 4 + 1] = q.c[1]; d[i * 4 + 2] = q.c[2]; d[i * 4 + 3] = a * 255 } A[i] = a }
@@ -7177,8 +7255,8 @@ const PLACES = {};
     // who sits at each fire when it burns: offset from the fire and the way they face
     sitters: { 'fire-o': [[-16, 2, 90], [12, 10, 315]], 'fire-g': [[14, 3, 270]], 'fire-b': [[-13, 2, 90], [13, 3, 270]], 'fire-y': [[-14, 4, 90]], 'fire-r': [[-19, 3, 90], [3, 16, 0]] },
     poi: [
-      { id: 'orders', name: 'Смотритель турбазы', hint: 'здесь берут и сдают заказы', x: 378, y: 371, r: 26 },
-      { id: 'rental', name: 'Прокат', hint: 'палатки, снаряжение, велосипеды', x: 345, y: 370, r: 30 },
+      { id: 'orders', name: 'Смотритель турбазы', hint: 'В зелёной куртке у крыльца. Спроси его о велосипеде.', x: 378, y: 371, r: 26 },
+      { id: 'rental', name: 'У крыльца', hint: 'На стойке остались велосипеды отдыхающих.', x: 345, y: 370, r: 30 },
       { id: 'board', name: 'Доска заказов', hint: 'записки жителей и туристов', x: 563, y: 384, r: 22 },
       { id: 'spring', name: 'Родник «Студёный ключ»', hint: 'питьевая вода, круглый год +5 °C', x: 812, y: 440, r: 30 },
       { id: 'wash', name: 'Умывальники', hint: 'вода из родника, носят вёдрами', x: 690, y: 312, r: 22 },
@@ -7227,12 +7305,13 @@ const PLACES = {};
     { id: 'well', p: 'well', x: 386, y: 387 },
     { id: 'logpile', p: 'logpile', x: 168, y: 340, seed: 11 },
     // nets and fish drying on the shore side
-    { id: 'netrack-1', p: 'netrack', x: 142, y: 300, len: 58, nets: 2, seed: 7 }, { id: 'netrack-2', p: 'netrack', x: 706, y: 254, len: 50, nets: 2, seed: 17, col: [70, 92, 84] },
+    { id: 'netrack-1', p: 'netrack', x: 648, y: 287, len: 48, nets: 2, seed: 7, hang:19, col:[54,43,33] },
+    { id: 'netrack-2', p: 'netrack', x: 1380, y: 323, len: 51, nets: 2, seed: 17, col: [174,162,124], floats:true },
     { id: 'fishrack-1', p: 'fishrack', x: 386, y: 318, len: 46, rows: 3, seed: 11 }, { id: 'fishrack-2', p: 'fishrack', x: 864, y: 262, len: 40, rows: 3, seed: 23, gold: .3 },
     { id: 'crates-1', p: 'crates', x: 540, y: 298, seed: 4 }, { id: 'barrels-1', p: 'barrels', x: 690, y: 290, seed: 3, n: 3 }, { id: 'barrels-2', p: 'barrels', x: 1418, y: 352, seed: 9, n: 2 },
     // boats: two turned over on the sand, one on its keel, two afloat by the jetty
     { id: 'mtp', p: 'mtp', x: 84, y: 438 },
-    { id: 'boat-1', p: 'boat', x: 296, y: 302, col: [66, 112, 150], seed: 2 }, { id: 'boat-2', p: 'boat', x: 204, y: 310, col: [168, 60, 48], up: true, seed: 3 },
+    { id: 'boat-1', p: 'boat', x: 1885, y: 245, col: [66, 112, 150], seed: 2 }, { id: 'boat-2', p: 'boat', x: 204, y: 310, col: [168, 60, 48], up: true, seed: 3 },
     { id: 'boat-5', p: 'boat', x: 1792, y: 372, col: [60, 120, 104], up: true, flip: true, seed: 5 },
     { id: 'boat-3', p: 'boat', x: 1748, y: 248, col: [214, 210, 196], kind: 'motor', water: true, seed: 4 }, { id: 'boat-4', p: 'boat', x: 1630, y: 266, col: [60, 120, 104], water: true, flip: true, seed: 6 },
     // the jetty's pilings, both sides
@@ -7456,7 +7535,7 @@ const PLACES = {};
       { id: 'weir', name: 'Запруда', hint: 'вода переливается через бревенчатый гребень и шумит', x: 1130, y: 318, r: 60 },
       { id: 'mill', name: 'Мельница', hint: 'колесо скрипит и плещет; жернова мелют по субботам', x: 1420, y: 488, r: 44 },
       { id: 'flume', name: 'Щит и жёлоб', hint: 'щит в запруде пускает воду из пруда в жёлоб; по нему она бежит вниз к колесу', x: 1330, y: 330, r: 26 },
-      { id: 'pond', name: 'Мельничный пруд', hint: 'тихая вода выше запруды, в ней отражается лес', x: 1130, y: 200, r: 70 },
+      { id: 'pond', name: 'Мельничный пруд', hint: 'тихая вода выше запруды, в ней отражается лес', ...at2(226, 0), r: 46 },
       { id: 'house', name: 'Дом мельника', hint: 'у крыльца поленница, на лавке сохнет тулуп', x: 1650, y: 652, r: 34 },
     ],
     exits: [
@@ -9273,14 +9352,108 @@ function weirColor(L, x, y) { if (MAPW.on && mapwD(x, y) > 1.5) { SKIPS.push(L);
 function gladeColor(x, y) { let c = G.grass[quant(fbm(x * .06, y * .06, SEED + 16) * .85 + .1, x, y, 5, .7)]; const v = vn(x * .045, y * .045, SEED + 14) + (vn(x * .2, y * .2, SEED + 15) - .5) * .2;
   if (v > .56 && h2(x, y, SEED + 17) < (v - .56) * 3) c = BG.gladeS[h2(x, y, SEED + 18) < .5 ? 0 : 1]; return c }
 const SHORE_SOFT = new Set(['glade', 'forest', 'bor', 'trodden', 'path', 'dirt', 'track', 'grass', 'bog']);
-function groundColor(x, y) { const c = groundColor0(x, y); if (!MAPW.on) return c; const dw = mapwD(x, y); if (dw < 0 || dw > 11) return c;
+// BEGIN engine/road.js
+// The same cross section drives the painted ruts, tyre noise and resistance.
+// A road is sampled in world coordinates, including when a tile is rebuilt.
+const roadSoils={
+  clay:   {tint:[134,90,62], fleck:[88,60,47], drag:.050, soak:.45, sound:'dirt'},
+  gravel: {tint:[151,142,129],fleck:[194,183,161],drag:.075,soak:.13,sound:'stone'},
+  needle: {tint:[159,122,78],fleck:[97,71,42],drag:.035,soak:.19,sound:'needle'},
+  silt:   {tint:[112,96,66], fleck:[79,73,53],drag:.085,soak:.5,sound:'mud'},
+  loam:   {tint:[136,102,72],fleck:[189,124,49],drag:.045,soak:.29,sound:'leaf'},
+  sand:   {tint:[198,163,105],fleck:[224,195,137],drag:.1,soak:.08,sound:'sand'}
+};
+function standSoil(x,y){
+  switch(standAt(x,y)?.id){
+    case 'bank':case 'flood':return roadSoils.silt;
+    case 'scree':case 'ridge':return roadSoils.gravel;
+    case 'heath':case 'wind':return roadSoils.sand;
+    case 'bor':case 'spruce':return roadSoils.needle;
+    case 'oak':case 'mixed':case 'birch':case 'hazel':return roadSoils.loam;
+    default:return roadSoils.clay;
+  }
+}
+// Blend the soil under adjacent stands without painting a square grid on
+// the road. Cache only the last cell, never a world-sized texture.
+let soilPatch;
+function mixSoil(a,b,k){
+  if(a===b)return a;
+  return {tint:cmix(a.tint,b.tint,k),fleck:k<.5?a.fleck:b.fleck,
+    drag:a.drag+(b.drag-a.drag)*k,soak:a.soak+(b.soak-a.soak)*k,
+    sound:k<.5?a.sound:b.sound};
+}
+function roadSoil(x,y){
+  const pitch=36,i=Math.floor(x/pitch)*pitch,j=Math.floor(y/pitch)*pitch;
+  if(!soilPatch||soilPatch.i!==i||soilPatch.j!==j||soilPatch.seed!==SEED){
+    soilPatch={i,j,seed:SEED,a:standSoil(i,j),b:standSoil(i+pitch,j),
+      c:standSoil(i,j+pitch),d:standSoil(i+pitch,j+pitch)};
+  }
+  const {a,b,c,d}=soilPatch;
+  if(a===b&&b===c&&c===d)return a;
+  const u=smst((x-i)/pitch),v=smst((y-j)/pitch);
+  return mixSoil(mixSoil(a,b,u),mixSoil(c,d,u),v);
+}
+function wheelTrack(u){return smst(1-Math.abs(u-.48)/.225)}
+function roadPaint(c,x,y,u){
+  const soil=roadSoil(x,y),packed=wheelTrack(u),edge=smst((u-.66)/.32);
+  const scatter=h2(x,y,SEED+1891),patch=vn(x*.053,y*.053,SEED+1892);
+  if(scatter<(.013+.075*edge+.055*patch)*(1-.88*packed))return soil.fleck;
+  const base=cmix(c,soil.tint,.19+.24*patch+.09*edge);
+  return cmix(base,[73,58,43],edge*(.08+soil.soak*.46)+packed*.045);
+}
+function roadContact(x,y,mat,wet){
+  const timber=mat==='bridge'||deckLift(x,y)>0;
+  if(timber)return {speed:1-.09*wet,grip:1-.49*wet,drag:7,tone:'timber',rough:.15};
+  if(mat!=='road'&&mat!=='path'&&mat!=='dirt'&&mat!=='rut'){
+    const soft=mat==='beach'||mat==='bog'||mat==='forest';
+    return {speed:1,grip:soft ? .85-.18*wet : 1-.14*wet,drag:soft?17:9,rough:.4};
+  }
+  const h=layerAt(x,y),w=h.w||h.L?.w||1;
+  const u=clamp(1+h.d/w,0,1),lane=mat==='road'?wheelTrack(u):1-smst(u);
+  const edge=smst((u-.66)/.32),soil=roadSoil(x,y);
+  const loose=(1-lane)*(h.L?.grassy?1:.86),rough=.12+.43*loose+.31*edge+soil.drag*1.3;
+  const water=wet*soil.soak*(.72+.35*edge+.19*loose);
+  return {speed:1.04-soil.drag-.093*loose-.13*edge-.53*water,
+    grip:1-.11*loose-.08*edge-.86*water,drag:6+rough*7+water*10,
+    tone:water>.23?'mud':lane>.64&&soil.sound!=='stone'?'dirt':soil.sound==='mud'?'grass':soil.sound,rough};
+}
+
+// Only generate the extra poses actually seen on the road. Wheels have their
+// own phase when the clutch is free. The cranks keep their last exact frame.
+const rollingSprites=new Map();
+function roadPose(dt,ds){
+  R.roadPose=null;
+  // A shallow sustained grade shifts the shoulders. Save standing on the
+  // pedals for the steep traverses and lift in time with a downstroke.
+  const grade=R.pedalling?SLOPE.f:0;
+  const lean=smst((grade-.01)/.028);
+  const rise=smst((grade-.04)/.044)*smst((Math.sin(t*1.65)+.2)*1.6);
+  const effort=R.coast?-1:.43*lean+.57*rise;
+  R.effort=(R.effort||0)+(effort-(R.effort||0))*Math.min(1,dt*6);
+  R.spin=R.pedalling?-R.crank/2:((R.spin||0)-ds/6.5)%TAU;
+  const pose=Math.round(R.effort*3);
+  if(!pose&&!R.coast)return;
+  const phase=R.pedalling?-1:((Math.round(R.spin*12/Math.PI)%12)+12)%12;
+  const key=['roll',R.yi,R.li,R.f,pose,phase].join('|');
+  if(!rollingSprites.has(key)&&!SPND.has(key)){
+    const j=rJob(R.yi,R.li,R.f);
+    j.effort=pose/3;j.roll=phase<0?null:phase*Math.PI/12;j.sk=key;
+    if(RWORK.length){
+      const worker=RWORK.reduce((a,b)=>a.busy<=b.busy?a:b);
+      if(worker.busy<9){SPND.add(key);worker.busy++;worker.postMessage(j)}
+    }else stStore(key,riderLocal(j.f,j.yaw,j.lean,j.steer,0,0,-1,0,0,j.hr,0,0,0,j.effort,j.roll).d);
+  }
+  R.roadPose=rollingSprites.get(key);
+}
+// END engine/road.js
+function groundColor(x, y, hit = layerAt(x,y)) { const c = groundColor0(x, y, hit); if (!MAPW.on) return c; const dw = mapwD(x, y); if (dw < 0 || dw > 11) return c;
   const band = 3.2 + 6.5 * vn(x * .03, y * .03, SEED + 1210); if (dw > band) return c; const h = layerAt(x, y), m = h.L ? h.L.mat : PL.base; if (!SHORE_SOFT.has(m)) return c;
   const k = 1 - dw / band, g = h2(x, y, SEED + 1211); if (dw > band - 1.4 && g < .5) return c; // (its landward edge ragged, the grass coming down into it)
   if (g < .06) return g < .025 ? [146, 142, 132] : [112, 108, 100]; // (pebbles)
   const sand = cmix([170, 152, 116], [192, 176, 138], vn(x * .2, y * .2, SEED + 1212)), wet = cmix(sand, [118, 104, 80], clamp((1.8 - dw) / 1.8, 0, 1) * .8);
   return cmix(c, wet, clamp(k * 1.6, 0, 1)) }
-function groundColor0(x, y) {
-  const h = layerAt(x, y), L = h.L, mat = L ? L.mat : PL.base, d = h.d; let c;
+function groundColor0(x, y, h) {
+  const L = h.L, mat = L ? L.mat : PL.base, d = h.d; let c;
   if (L && L.pier) return pierColor(L, x, y);
   if (mat === 'road' && L.trail && boggy(x, y)) { // a road through a bog: dark water standing in its ruts and hollows
     const lw = layerAt(x, y).w || L.w, cd = d + lw, rut = Math.abs(cd - lw * .42) < 2.2 || Math.abs(cd - lw * 1.58) < 2.2, v = vn(x * .04, y * .06, SEED + 565);
@@ -9288,12 +9461,12 @@ function groundColor0(x, y) {
   if (mat === 'road') { const lw = h.w || L.w, u = clamp((d + lw) / lw, 0, 1.2); // (u: across the road, nought down its middle, 1 at its edge)
     c = cmix(G.road[quant(fbm(x * .1, y * .1, SEED + 8) * .9, x, y, 5, .7)], ROADDUST, .32); // (packed, dusty: paler than any floor of the wood)
     // the two wheel tracks: pressed smoother and a shade darker, here and there wet and dark
-    const tk = clamp(1 - Math.abs(u - .48) / .16, 0, 1); if (tk > 0) { c = cmix(c, G.road[0], tk * .5); if (tk > .5 && vn(x * .09, y * .09, SEED + 591) > .76) c = G.rut }
+    c=roadPaint(c,x,y,u); const tk=wheelTrack(u); if (tk > 0) { c = cmix(c, G.road[0], tk * .5); if (tk > .5 && vn(x * .09, y * .09, SEED + 591) > .76) c = G.rut }
     // grass down the middle of a forest road (none near a village, where more goes along it)
     if (L.grassy && u < .26) { const g = (1 - u / .26) * clamp((vn(x * .04, y * .04, SEED + 590) - .3) * 2.5, 0, 1) * clamp((edgeD(x, y) - 20) / 80, 0, 1); if (h2(x, y, SEED + 592) < g) c = G.grass[quant(.25 + vn(x * .2, y * .2, SEED + 593) * .55, x, y, 5, .7)] }
     // the shoulders: loose and lighter, the grass coming in over the edge (no dark rim: a dirt road has no kerb)
     if (u > .74) { const e = Math.min(1, (u - .74) / .26); if (h2(x, y, SEED + 594) < e * e * (.6 + .5 * vn(x * .12, y * .12, SEED + 595))) c = G.grass[quant(.3 + vn(x * .2, y * .2, SEED + 596) * .5, x, y, 5, .7)]; else c = cmix(c, G.road[4], .25 * e) } }
-  else if (mat === 'path') { if (d > -1.1) c = G.edge[h2(x, y, 12) < .5 ? 0 : 1]; else c = G.road[quant(fbm(x * .1, y * .1, SEED + 11) * .8 + .15 + (d < -L.w * .6 ? .08 : 0), x, y, 5, .7)] }
+  else if (mat === 'path') { if (d > -1.1) c = G.edge[h2(x, y, 12) < .5 ? 0 : 1]; else c = G.road[quant(fbm(x * .1, y * .1, SEED + 11) * .8 + .15 + (d < -L.w * .6 ? .08 : 0), x, y, 5, .7)]; c=roadPaint(c,x,y,clamp(1+d/(h.w||L.w||1),0,1)) }
   else if (mat === 'brook') { // a spring brook: clear brown-green water over sand, darker down the middle, wet mud and pebbles at the edges
     if (d > -1.3) c = h2(x, y, SEED + 31) < .3 ? GW.peb[Math.floor(h2(x, y, SEED + 32) * 3)] : GW.mud[quant(vn(x * .3, y * .3, SEED + 33), x, y, 3)];
     else c = GW.str[quant(clamp(.25 + (-d / L.w) * .5 + (vn(x * .2, y * .2, SEED + 34) - .5) * .4, 0, 1), x, y, 5, .6)] }
@@ -9363,7 +9536,7 @@ const leafSpAt = (x, y, r) => { if (inClearing(x, y)) return r() < .55 ? 'birch'
 // how fast the bike goes on each surface (px a second at full pedalling) and how the tyres sound on it
 // (cruising speeds of a touring bike: 18 km/h on a dirt road, 16 on a path, 14 on gravel, 10-12 on grass, 9 on the soft
 // forest floor; 10 px/s = 3.6 km/h)
-const SURF = { bed: { v: 20, snd: 'grass' }, forest: { v: 26, snd: 'grass' }, pond: { v: 6, snd: 'grass' }, track: { v: 42, snd: 'gravel' }, dirt: { v: 40, snd: 'road' }, road: { v: 50, snd: 'road' }, path: { v: 44, snd: 'road' }, gravel: { v: 39, snd: 'gravel' }, trodden: { v: 33, snd: 'grass' }, glade: { v: 28, snd: 'grass' }, bor: { v: 25, snd: 'grass' }, brook: { v: 14, snd: 'grass' }, bridge: { v: 46, snd: 'road' }, bog: { v: 16, snd: 'grass' }, beach: { v: 31, snd: 'gravel' }, dam: { v: 42, snd: 'gravel' }, rut: { v: 33, snd: 'gravel' }, hump: { v: 27, snd: 'grass' }, lake: { v: 4, snd: 'grass' }, river: { v: 4, snd: 'grass' } };
+const SURF = { bed: { v: 20, snd: 'grass' }, forest: { v: 26, snd: 'grass' }, pond: { v: 6, snd: 'grass' }, track: { v: 42, snd: 'gravel' }, dirt: { v: 40, snd: 'road' }, road: { v: 56, snd: 'road' }, path: { v: 44, snd: 'road' }, gravel: { v: 39, snd: 'gravel' }, trodden: { v: 33, snd: 'grass' }, glade: { v: 28, snd: 'grass' }, bor: { v: 25, snd: 'grass' }, brook: { v: 14, snd: 'grass' }, bridge: { v: 46, snd: 'road' }, bog: { v: 16, snd: 'grass' }, beach: { v: 31, snd: 'gravel' }, dam: { v: 42, snd: 'gravel' }, rut: { v: 33, snd: 'gravel' }, hump: { v: 27, snd: 'grass' }, lake: { v: 4, snd: 'grass' }, river: { v: 4, snd: 'grass' } };
 
 // ================= objects =================
 // Every thing in the place, the scattered undergrowth and the forest round it. Kinds of the game are grown with the
@@ -9558,11 +9731,33 @@ const CK = 128, CHUNKS = new Map(); const ckey = lkey;
 function bakeChunk(ci, cj) { const key = ckey(ci, cj); if (CHUNKS.has(key)) return CHUNKS.get(key); const t0 = performance.now(), r = bakeChunk0(ci, cj); PC.chunk++; PC.chunkMs += performance.now() - t0; return r }
 // in the background a square is made a band of rows at a time (the ground colour is the costly part), so no frame waits
 // for a whole square; the rest (leaves, sticks, litter) is laid on when its last band is done
+const millWheels=OBJS.filter(o=>o.p==='wheel');
 const CBAND = new Map();
 function bakeRows(img, grid, first, end) {
   const { x0, y0 } = grid, d = img.data;
   for (let r = first; r < end; r++) for (let c = 0; c < CK; c++) {
-    const x = x0 + c, y = y0 + r, col = hillSurface(groundShade(groundColor(x, y), x, y, grid), x, y), i = (r * CK + c) * 4;
+    const x = x0 + c, y = y0 + r, hit=layerAt(x,y), mat=hit.L?.mat;
+    if(mat==='road'||mat==='path'){
+      // One small alpha mask per road tile. Damp tracks and verges appear
+      // gradually after rain, without invalidating the terrain cache.
+      const w=hit.w||hit.L.w||1,u=clamp(1+hit.d/w,0,1);
+      const verge=smst((u-.62)/.33),rut=mat==='road'?wheelTrack(u):0;
+      const px=(img.damp??=new ImageData(CK,CK)).data,i=(r*CK+c)*4;
+      px[i]=49;px[i+1]=39;px[i+2]=30;
+      px[i+3]=(26+68*verge+52*rut)*(.67+.46*vn(x*.14,y*.14,SEED+847));
+    }
+    // Keep runs in world space with the terrain tile. No extra terrain queries.
+    if((mat==='lake'||mat==='river'||mat==='pond')&&!hit.L.pier){
+      if(img.waterStart==null)img.waterStart=x;
+      if(c===CK-1){
+        (img.waterPath??=new Path2D()).rect(img.waterStart,y,x-img.waterStart+1,1);
+        img.waterStart=null;
+      }
+    }else if(img.waterStart!=null){
+      (img.waterPath??=new Path2D()).rect(img.waterStart,y,x-img.waterStart,1);
+      img.waterStart=null;
+    }
+    const col = hillSurface(groundShade(groundColor(x, y, hit), x, y, grid), x, y), i = (r * CK + c) * 4;
     d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255
   }
 }
@@ -9590,7 +9785,12 @@ function bakeChunk0(ci, cj, pre) { const key = ckey(ci, cj);
     for (let i = 0; i < L; i++) { set(x + ca * (i - L / 2), y + sa * (i - L / 2), i === 0 && r() < .5 ? lite : dark); if (i === 1) set(x + ca * (i - L / 2), y + sa * (i - L / 2) - 1, lite) }
     if (r() < .35) { const k = 1 + Math.floor(r() * (L - 2)), b = a + (r() < .5 ? .7 : -.7); for (let i = 1; i < 3; i++) set(x + ca * (k - L / 2) + Math.cos(b) * i, y + sa * (k - L / 2) + Math.sin(b) * .7 * i, dark) } }
   for (const o of objsIn(x0 - 60, y0 - 40, x0 + CK + 60, y0 + CK + 40)) { stage1(o); if (!o.litter) continue; for (const [dx, dy, gi, rot, age] of o.litter) { const x = o.x + dx, y = o.y + dy; if (x < x0 - 4 || y < y0 - 4 || x > x0 + CK + 4 || y > y0 + CK + 4) continue; const m = matAt(x, y); if (m === 'road' || m === 'gravel' || m === 'weir' && weirFace(x, y)) continue; lkStamp(set, x, y, LKINDS[gi], rot, age) } }
-  const cv = document.createElement('canvas'); cv.width = CK; cv.height = CK; cv.getContext('2d').putImageData(img, 0, 0); CHUNKS.set(key, cv); return cv }
+  const cv = document.createElement('canvas'); cv.width = CK; cv.height = CK; cv.getContext('2d').putImageData(img, 0, 0); cv.waterPath=img.waterPath;
+  if(img.damp){
+    const mask=cv.damp=document.createElement('canvas');
+    mask.width=mask.height=CK; mask.getContext('2d').putImageData(img.damp,0,0);
+  }
+  CHUNKS.set(key, cv); return cv }
 
 
 // ================= the rider: a bicycle that goes where you steer it =================
@@ -9619,7 +9819,7 @@ function rStore(yi, li, f, d) { let a = RSETS.get(rk(yi, li)); if (!a) { a = new
   if (a.n === RIDER_N) { a.mask = maskOf(sprite); a.sh = [] } }
 const rReady = (yi, li) => { const a = RSETS.get(rk(yi, li)); return !!a && a.n === RIDER_N };
 const RWORK = [];
-try { const url = URL.createObjectURL(new Blob([RIDER_SRC + 'onmessage=e=>{const j=e.data,r=riderPixels(j.f,j.yaw,j.lean,j.steer,j.ps,j.br,j.fs,j.gk,j.gu,j.hr,j.dm||0,j.solo||0);postMessage({yi:j.yi,li:j.li,f:j.f,sk:j.sk,d:r.d},[r.d.buffer])};'], { type: 'text/javascript' }));
+try { const url = URL.createObjectURL(new Blob([RIDER_SRC + 'onmessage=e=>{const j=e.data,r=riderPixels(j.f,j.yaw,j.lean,j.steer,j.ps,j.br,j.fs,j.gk,j.gu,j.hr,j.dm||0,j.solo||0,j.park||0,j.effort||0,j.roll??null);postMessage({yi:j.yi,li:j.li,f:j.f,sk:j.sk,d:r.d},[r.d.buffer])};'], { type: 'text/javascript' }));
   for (let i = 0; i < Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)); i++) { const w = new Worker(url); w.busy = 0; w.onmessage = e => { const m = e.data; w.busy--; if (m.sk !== undefined) { stStore(m.sk, m.d); return } RPND.delete(rk(m.yi, m.li) * 32 + m.f); rStore(m.yi, m.li, m.f, m.d) }; w.onerror = () => { const k = RWORK.indexOf(w); if (k >= 0) RWORK.splice(k, 1); RPND.clear(); SPND.clear(); for (const x of RWORK) x.busy = 0 }; RWORK.push(w) } } catch (e) { }
 function rJob(yi, li, f) { const yaw = yi * YSTEP; return { yi, li, f, yaw, lean: li * LEAN_DEG, steer: li * STEER_DEG, hr: HERO.rc } }
 // On foot, warm only upright directions every 15 degrees. Start at the rental
@@ -9651,14 +9851,15 @@ function rNext() {
 let RORDER = null;
 function rWarm() { if (RWORK.length) { let busy = RWORK.reduce((a, w) => a + w.busy, 0);
     // (the frames of a foot going down come first)
-    while (SQ.length && busy < RWORK.length * 6 + 4) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag); SPND.add(k); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage({ sk: k, f: f0, yaw: yi * YSTEP, lean: 0, steer: 0, ps: sp.ps, br: sp.br, fs: stSide(yi), gk: sp.gk, gu: sp.gu, hr: HERO.rc, dm: sp.dm || 0, solo: sp.solo || 0 }) }
+    while (SQ.length && busy < RWORK.length * 6 + 4) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag); SPND.add(k); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage({ sk: k, f: f0, yaw: yi * YSTEP, lean: 0, steer: 0, ps: sp.ps, br: sp.br, fs:+k.split('|')[3], park:+k.split('|')[4], gk: sp.gk, gu: sp.gu, hr: HERO.rc, dm: sp.dm || 0, solo: sp.solo || 0 }) }
     while (busy < RWORK.length * 6) { const j = rNext(); if (!j) return; RPND.add(rk(j[0], j[1]) * 32 + j[2]); let w = RWORK[0]; for (const x of RWORK) if (x.busy < w.busy) w = x; w.busy++; busy++; w.postMessage(rJob(...j)) } return }
-  if (SQ.length) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag), r = riderLocal(f0, yi * YSTEP, 0, 0, sp.ps, sp.br, stSide(yi), sp.gk, sp.gu, HERO.rc, sp.dm || 0, sp.solo || 0); stStore(k, r.d); return }
+  if (SQ.length) { const [k, yi, f0, tag] = SQ.shift(), sp = stSpec(tag), r = riderLocal(f0, yi * YSTEP, 0, 0, sp.ps, sp.br, +k.split('|')[3], sp.gk, sp.gu, HERO.rc, sp.dm||0, sp.solo||0, +k.split('|')[4]); stStore(k, r.d); return }
   const j = rNext(); if (j) { const q = rJob(...j), r = riderLocal(q.f, q.yaw, q.lean, q.steer, 0, 0, -1, 0, 0, q.hr); rStore(j[0], j[1], j[2], r.d) } }
 function rPick(yi, li) { if (rReady(yi, li)) return [yi, li]; let best = null, bd = 1e9; for (const [k, a] of RSETS) { if (a.n !== RIDER_N) continue; const yy = Math.floor(k / 3), ll = k % 3 - 1, dy = Math.min(Math.abs(yy - yi), NY - Math.abs(yy - yi)), d = dy + Math.abs(ll - li) * 1.5; if (d < bd) { bd = d; best = [yy, ll] } } return best }
 // where the lamps are on the sprite for a heading: the front lamp on the handlebar, the rear light on the rack
 const rProj = (yaw, f, h) => [ROXS + Math.sin(yaw * D2R) * (f - 8) * RS, ROYS - (Math.cos(yaw * D2R) * (f - 8) + RB * h) * RS];
 let REVHOLD = false;
+const brakeHeld=()=>KEYS.has('Space')||R.handBrake||R.offReq;
 const R = { autoRev: 0, blockT: 0, forceTurn: 0, x: 0, y: 0, psi: 0, v: 0, steer: 0, crank: 0, f: 0, yi: 0, li: 0, surf: 'road', walk: false,
   foot: GAMEMODE, gp: 0, gf: 0, gk: 'idle', ia: 'idle', ib: 0, it: 1, hd16: 0, stepN: 0, settle: false }; // (foot: the hero on foot, without the bike; gp..settle: their steps and how they stand)
 { const [x, y] = toW(PL.spawn.x, PL.spawn.y); R.x = x; R.y = y; R.psi = (PL.spawn.heading || 0) * D2R; R.yi = Math.round(PL.spawn.heading / YSTEP) % NY }
@@ -9670,11 +9871,34 @@ const BIKE_L = 14; // wheelbase, px
 // ---- input: the arrows or WASD say where to go (screen directions, north up); the bike steers there as a bicycle
 // does. On a touch screen a stick appears where the thumb lands. Space brakes. ----
 const KEYS = new Set(); const STICK = { on: false, id: -1, x0: 0, y0: 0, dx: 0, dy: 0 };
-addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault(); if (INTRO.on) { introKey(e); return } KEYS.add(e.code); if (e.code === 'KeyE' || e.code === 'Enter') heroAct(); if (e.code === 'KeyG' || e.code === 'F2') toggleDev(); if (e.code === 'KeyP') togglePause() });
-addEventListener('keyup', e => { KEYS.delete(e.code); if (INTRO.on) introKeyUp(e) }); addEventListener('blur', () => KEYS.clear());
+let slowMode=false;
+addEventListener('keydown',e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
+  if(INTRO.on){introKey(e);return}
+  if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)togglePause();return}
+  if(paused)return;
+  if(e.code==='KeyE'||e.code==='Enter'){
+    e.preventDefault();if(!e.repeat&&!KEYS.has(e.code)){KEYS.add(e.code);heroAct()}return;
+  }
+  if(e.repeat||busyBike())return;
+  if(e.code==='CapsLock'){slowMode=!slowMode;return}
+  KEYS.add(e.code);
+  if(e.code==='KeyG'||e.code==='F2')toggleDev();
+});
+addEventListener('keyup', e => { KEYS.delete(e.code); if (INTRO.on) introKeyUp(e) });
+addEventListener('blur',clearControls);
 let AUTOW = null; // (a walk the game takes for the player, a few steps: up to his place beside the bike)
-function wantDir(raw) { let x = 0, y = 0; if (KEYS.has('ArrowUp') || KEYS.has('KeyW')) y -= 1; if (KEYS.has('ArrowDown') || KEYS.has('KeyS')) y += 1; if (KEYS.has('ArrowLeft') || KEYS.has('KeyA')) x -= 1; if (KEYS.has('ArrowRight') || KEYS.has('KeyD')) x += 1;
-  if (x || y) { const m = Math.hypot(x, y); return [x / m, y / m, 1] } if (STICK.on) { const m = Math.hypot(STICK.dx, STICK.dy); if (m > 6) return [STICK.dx / m, STICK.dy / m, Math.min(1, (m - 6) / 40)] } return raw ? null : AUTOW }
+function ridePace(distance){
+  if(distance<=6)return 0;
+  if(distance<18)return .52*smst((distance-6)/12);
+  if(distance<32)return .52+.48*smst((distance-18)/14);
+  return 1+.43*smst((distance-32)/14);
+}
+function wantDir(raw) {
+  if(paused||R.dm||R.offReq)return null;
+  if(R.mountReq)return raw?null:AUTOW;
+  let x = 0, y = 0; if (KEYS.has('ArrowUp') || KEYS.has('KeyW')) y -= 1; if (KEYS.has('ArrowDown') || KEYS.has('KeyS')) y += 1; if (KEYS.has('ArrowLeft') || KEYS.has('KeyA')) x -= 1; if (KEYS.has('ArrowRight') || KEYS.has('KeyD')) x += 1;
+  if (x || y) { const m = Math.hypot(x, y); return [x/m,y/m,KEYS.has('ShiftLeft')||KEYS.has('ShiftRight')?1.43:slowMode ? .52:1] } if (STICK.on) { const m = Math.hypot(STICK.dx, STICK.dy); if (m > 6) return [STICK.dx / m, STICK.dy / m, ridePace(m)] } return raw ? null : AUTOW }
 // BEGIN engine/physics.js
 // Coordinates and radii are world pixels. A hit is false, true (water), or the first
 // blocking object. Keep the order: the escape rule depends on which object was hit.
@@ -9742,8 +9966,9 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
     const ranges = [];
     let target = 0, steering = 0, refused = false;
     r.walk = false;
-    if (r.autoRev > 0) r.autoRev -= dt;
-    if (reverse || r.autoRev > 0) {
+    if (brake) r.autoRev = 0;
+    else if (r.autoRev > 0) r.autoRev -= dt;
+    if (!brake && (reverse || r.autoRev > 0)) {
       target = -9;
       r.walk = true;
     } else if (want && !brake) {
@@ -9759,11 +9984,20 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
       }
     }
 
-    const acc = target > r.v ? (r.v < 0 ? 40 : 24) : brake ? 80 : (target < 0 || want) ? 30 : 12;
-    r.v += slope.a * dt;
+    const grip = r.road?.grip ?? 1;
+    const acc = brake ? 80 * grip : target > r.v ? (r.v < 0 ? 40 : 24 * Math.sqrt(grip))
+      : (target < 0 || want) ? 30 : (r.road?.drag ?? 12);
+    const ox = r.x, oy = r.y;
+    if (!brake) r.v += slope.a * dt;
     r.v += clamp(target - r.v, -acc * dt, acc * dt);
     r.steer += clamp(steering - r.steer, -dt * 2.4, dt * 2.4);
     const ds = r.v * dt, wob = wobble * clamp(r.v / 18, 0, 1);
+    // A held brake also pins the wheels against lateral slope drift.
+    if (brake && !r.v) {
+      r.blockT = 0;
+      r.forceTurn = 0;
+      return 0;
+    }
     const psi = r.psi + ds * Math.tan(r.steer + wob) / wheelbase;
     const x = r.x + Math.sin(psi) * ds + slope.dx * dt;
     const y = r.y - Math.cos(psi) * ds + slope.dy * dt;
@@ -9787,13 +10021,15 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
       if (r.blockT > .4) { r.autoRev = .9; r.blockT = 0 }
     } else if (!refused) r.blockT = 0;
     r.psi = wrapA(r.psi);
-    return ds;
+    return Math.sign(ds) * Math.hypot(r.x-ox, r.y-oy);
   }
 
   function moveFoot(r, x, y, radius) {
     if (x === r.x && y === r.y) return;
     const ranges = [];
-    if (blocked(r.x, r.y, radius, ranges) || !blocked(x, y, radius, ranges)) {
+    const obstruction = blocked(x, y, radius, ranges);
+    if (!obstruction || (obstruction !== true && obstruction === blocked(r.x, r.y, radius, ranges)
+        && movingAway(r, obstruction, x, y))) {
       r.x = x; r.y = y;
     } else if (!blocked(x, r.y, radius, ranges)) {
       r.x = x; r.v *= .85;
@@ -9805,10 +10041,11 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
   return { blocked, bikeBlocked, ride, moveFoot };
 }
 // END engine/physics.js
-const { blocked, ride, moveFoot } = createPhysics({
+const { blocked, ride, moveFoot, bikeBlocked } = createPhysics({
   bucketSize: BK, objectsIn: objsIn, prepare: stage1, inSolid, gateBlocks, clamp, wrapA, wheelbase: BIKE_L,
   terrainHit(x, y, rad) {
     if (inPond(x, y, -7) || damWater(x, y)) return true;
+    if(R.foot&&rad===FOOT.rad&&['lake','river','pond','weir'].includes(matAt(x,y)))return true;
     return hillHit(x, y, rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);
   }
 });
@@ -9847,11 +10084,11 @@ function footFromMask(o) { const W = o.mw, ay = Math.round(o.ay); let x0 = 1e9, 
 // floor fly up from the wheels.
 //   r: how near it touches; drag: how hard it holds the bike back; sh: how far it shears when leaning; snd: rustle,
 //   snap or none; lv: sheds leaves
-const SOFT = { bush: { r: 7, drag: 1.1, sh: .32, snd: 1, lv: 1 }, barebush: { r: 9, drag: 1.3, sh: .26, snd: 1, lv: 1, twig: 1 }, juniper: { r: 6, drag: 1, sh: .25, snd: 1 },
-  rosehip: { r: 6, drag: 1.3, sh: .3, snd: 1, lv: 1, twig: 1 }, lowshrub: { r: 5, drag: .45, sh: .4, snd: 1 }, sapling: { r: 4, drag: .5, sh: .45, snd: 1, lv: 1 },
+const SOFT = { bush: { r: 7, drag: 1.1, sh: .4, snd: 1, lv: 1 }, barebush: { r: 9, drag: 1.3, sh: .26, snd: 1, lv: 1, twig: 1 }, juniper: { r: 6, drag: 1, sh: .43, snd: 1 },
+  rosehip: { r: 6, drag: 1.3, sh: .38, snd: 1, lv: 1, twig: 1 }, lowshrub: { r: 5, drag: .45, sh: .4, snd: 1 }, sapling: { r: 4, drag: .5, sh: .45, snd: 1, lv: 1 },
   fern: { r: 6, drag: .3, sh: .5, snd: .6 }, grass: { r: 5, drag: .15, sh: .55, snd: .35 }, reed: { r: 5, drag: .2, sh: .5, snd: .5 },
   mush: { r: 2.5, drag: 0, sh: .5, crush: 1 }, branch: { r: 9, drag: .25, sh: 0, snap: 1 } };
-const BRUSH = new Set(), INB = new Set(); let kickAcc = 0; // (INB: the bushes the bike is in, till it is well clear of them)
+const BRUSH = new Set(), INB = new Set(); let kickAcc = 0; // INB holds plants currently pressed by a wheel or foot.
 function brushSnd(o, S, sp) { if (!SND.on || !SND.ctx || !SND.ready || !SND.buf.leaves) return; const pan = clamp((o.x - R.x) / 40, -.8, .8);
   if (S.snd && t - (o.sndT || -9) > .22) { o.sndT = t; const b = SND.buf.leaves; shot(b, Math.random() * (b.duration - .6), .28 + Math.random() * .25, clamp(.055 + sp * .008, 0, .29) * S.snd * (1-.42*WET), { rate: .9 + Math.random() * .3, pan, hp: 600 });
     if (S.twig && Math.random() < .5) twigSnap(pan, .5) } }
@@ -9859,25 +10096,60 @@ function brushSnd(o, S, sp) { if (!SND.on || !SND.ctx || !SND.ready || !SND.buf.
 function twigSnap(pan, k = 1) { if (!SND.on || !SND.ctx || !SX.buf.white) return; const n = 1 + (Math.random() * 3 | 0);
   for (let i = 0; i < n; i++) shot(SX.buf.white, Math.random() * 1.8, .012 + Math.random() * .02, (.32 + Math.random() * .2) * k, { hp: 1800 + Math.random() * 1500, lp: 9000, pan, at: i * (.02 + Math.random() * .05), fade: .002 }) }
 function stepBrush(dt) { const sp = Math.abs(R.v), sx = Math.sin(R.psi), sy = -Math.cos(R.psi);
-  if (sp > 1) for (const o of objsIn(R.x - 24, R.y - 24, R.x + 24, R.y + 24)) { const S = SOFT[o.t]; if (!S || !o.ready) continue;
-    // nearest of the bike's length (back wheel to front wheel) to the thing's foot
-    const px = o.x + (o.kx || 0) - R.x, py = o.y + (o.ky || 0) - R.y, u = clamp(px * sx + py * sy, -5, 9.5), dx = px - sx * u, dy = (py - sy * u) * 1.6, d = Math.hypot(dx, dy), rr = Math.max(S.r * Math.sqrt(o.sz || 1), o.nk && o.mw ? Math.min(16, o.mw * .3) : 0); if (d > rr) continue;
-    const deep = 1 - d / rr; BRUSH.add(o); o.touchT = t; if (!S.snap && !S.crush && o.mh > 6) { o.inB = rr; INB.add(o) }
+  for (const o of BRUSH) o.press = 0;
+  // Same axle positions as bikeBlocked. Project in the contact ellipse's
+  // metric so a diagonal pass doesn't miss the tyre. No wheel reach on foot.
+  if (sp > 0 || INB.size) for (const o of objsIn(R.x - 30, R.y - 30, R.x + 30, R.y + 30)) {
+    const S = SOFT[o.t]; if (!S || !o.ready || (!sp && (S.snap || S.crush))) continue;
+    const px = o.x + (o.kx || 0) - R.x, py = o.y + (o.ky || 0) - R.y;
+    const u = R.foot ? 0 : clamp((px * sx + py * sy * 2.56) / (sx * sx + sy * sy * 2.56), -7.5, 12);
+    const dx = px - sx * u, dy = (py - sy * u) * 1.6;
+    const rr = Math.max(S.r * Math.sqrt(o.sz || 1), o.nk && o.mw ? Math.min(16, o.mw * .3) : 0);
+    const d = Math.hypot(dx, dy); if (d >= rr) continue;
+    const deep = 1 - d / rr; BRUSH.add(o); o.touchT = t;
     if (S.snap) { // a branch: cracks once or twice as the wheel goes over, then lies broken; kicked a little aside
       if (d < 4 && t - (o.snapT || -9) > .4 && (o.snaps || 0) < 3) { o.snapT = t; o.snaps = (o.snaps || 0) + 1; twigSnap(clamp(px / 40, -.8, .8), o.snaps === 1 ? 1.3 : .8); R.v *= .9; o.kvx = (o.kvx || 0) + (sx * .6 + Math.sign(dx || 1) * .8) * Math.min(sp, 30) * .25; o.kvy = (o.kvy || 0) + sy * Math.min(sp, 30) * .12 } }
     else if (S.crush) { if (!o.crushed && d < 2.5) { o.crushed = true; o.cv = squash(o.cv) } }
-    else { // pushed away from the bike's line and along its way
-      const side = Math.abs(dx) > .4 ? Math.sign(dx) : (o.seed & 1 ? 1 : -1), push = clamp(side * .8 + sx * .5, -1, 1);
-      o.bv = (o.bv || 0) + push * deep * Math.min(sp, 40) * dt * 1.7; R.v -= R.v * S.drag * deep * dt * 2.2;
-      brushSnd(o, S, sp);
-      if (S.lv && o.leafPts && o.leafPts.length && Math.random() < dt * sp * .12) shakeLeaf(o) } }
-  for (const o of INB) { const px = o.x - R.x, py = (o.y - R.y) * 1.6; if (Math.hypot(px, py) > o.inB * 1.7 + 3) { o.inB = 0; INB.delete(o) } }
+    else {
+      // Keep the side throughout a pass. A front wheel crossing the root
+      // must not flip the branch back across the rear wheel.
+      if (!INB.has(o)) {
+        const lateral = (px * sy - py * sx) * sy;
+        o.bSide = Math.abs(lateral) > .45 ? Math.sign(lateral) :
+          Math.abs(sx) > .48 ? Math.sign(sx * (R.v || 1)) : (o.seed & 1 ? 1 : -1);
+        INB.add(o);
+      }
+      o.inB = rr;
+      o.press = o.bSide * deep * (2 - deep) * (R.foot ? .72 : 1);
+      R.v *= Math.exp(-S.drag * deep * dt * 2.2);
+      if (sp > 1) {
+        brushSnd(o, S, sp);
+        if (S.lv && o.leafPts && o.leafPts.length && Math.random() < dt * sp * .12) shakeLeaf(o);
+      }
+    }
+  }
   // the springs: a pushed thing leans, swings back past upright and settles
   for (const o of BRUSH) { const S = SOFT[o.t];
     if (S.snap) { o.kx = (o.kx || 0) + (o.kvx || 0) * dt; o.ky = (o.ky || 0) + (o.kvy || 0) * dt; o.kvx = (o.kvx || 0) * Math.exp(-dt * 8); o.kvy = (o.kvy || 0) * Math.exp(-dt * 8); if (Math.abs(o.kvx) + Math.abs(o.kvy) < .05) BRUSH.delete(o); continue }
     if (S.crush) { BRUSH.delete(o); continue }
-    const k = o.t === 'grass' || o.t === 'fern' || o.t === 'reed' ? 70 : 45, c = o.t === 'grass' ? 7 : 5.5; o.bv = (o.bv || 0) + (-k * (o.bp || 0) - c * o.bv) * dt; o.bp = clamp((o.bp || 0) + o.bv * dt, -1, 1);
-    if (Math.abs(o.bp) < .005 && Math.abs(o.bv) < .02) { o.bp = 0; o.bv = 0; BRUSH.delete(o) } }
+    // Critically damped while held, a small elastic rebound once clear.
+    // The closed form keeps the response consistent on slow phones.
+    const soft = o.t === 'grass' || o.t === 'fern' || o.t === 'reed';
+    const v = o.bv || 0, x = o.bp || 0;
+    if (o.press) {
+      const rate = soft ? 32 : 23, a = x - o.press, b = v + rate * a, decay = Math.exp(-rate * dt);
+      o.bp = o.press + (a + b * dt) * decay;
+      o.bv = (v - rate * b * dt) * decay;
+    } else {
+      o.inB = 0; INB.delete(o);
+      const c = soft ? 7 : 5, w = soft ? 11 : 8, decay = Math.exp(-c * dt);
+      const co = Math.cos(w * dt), sn = Math.sin(w * dt) / w;
+      o.bp = decay * (x * co + (v + c * x) * sn);
+      o.bv = decay * (v * co - (c * v + (w * w + c * c) * x) * sn);
+      if (Math.abs(o.bp) < .005 && Math.abs(o.bv) < .02) { o.bp = o.bv = 0; BRUSH.delete(o) }
+    }
+    o.bp = clamp(o.bp, -1, 1);
+  }
   // dry leaves thrown up by the wheels on the forest floor and the glade
   const m = R.surf; if (sp > 8 && (m === 'forest' || m === 'glade' || m === 'trodden' || m === 'bor')) { kickAcc += dt * sp * .08 * LITTERK; while (kickAcc >= 1) { kickAcc--; kickLeaf() } } }
 function shakeLeaf(o) { const p = o.leafPts[Math.floor(Math.random() * o.leafPts.length)], i = (p[1] * o.mw + p[0]) * 4; if (!o.pix || !o.pix[i + 3]) return; const c = [o.pix[i], o.pix[i + 1], o.pix[i + 2]]; if (c[0] + c[1] + c[2] < 120) return;
@@ -9901,8 +10173,9 @@ function squash(cv) { const w = cv.width, h = cv.height, c = document.createElem
 const ST_N = 8, ST_I = 4, ST_IDLE = [0, 1, 0, 3], ST_G = 4, // (the breath: base, in, base, out; ST_IDLE[m] / ST_I is br)
   GEST = { 1: { w: 2.2, dw: [.8, 1.7] }, 2: { w: 2.2, dw: [.8, 1.7] }, 3: { w: 1.5, dw: [1, 2] }, 4: { w: 1.6, dw: [1.2, 2], wob: 1 }, 5: { w: 2, dw: [.4, .9] }, 6: { w: 1.2, dw: [.5, 1] } },
   STAND = { k: 0, go: 0, t: 0, yi: 0, f0: 0, cv: null, still: 0, m: 0, mt: 0, bt: .6, w: 0, cool: 0, g: null, gp: 0, gw: 0, gt: 3, ghist: [] }, SPR_ST = new Map(), SPND = new Set(), SQ = [];
-const stKey = (yi, f0, tag) => yi + '|' + f0 + '|' + tag;
-const stSide = yi => Math.sin(yi * YSTEP * D2R) > .01 ? 1 : -1; // the foot goes down on the side that faces the camera (his right when he heads east, his left heading west)
+const stKey = (yi, f0, tag) => yi+'|'+f0+'|'+tag+'|'+stSide(yi)+'|'+(R.park?.tilt||0);
+const stSide=yi=>R.park?.yi===yi?R.park.fs:stDefaultSide(yi);
+const stDefaultSide = yi => Math.sin(yi * YSTEP * D2R) > .01 ? 1 : -1; // the foot goes down on the side that faces the camera (his right when he heads east, his left heading west)
 const DM_N = 36, DMDUR = 1.4; // (getting off: its frames, and how long it takes)
 const stSpec = tag => tag[0] === 'd' ? { ps: 1, br: 0, gk: 0, gu: 0, dm: +tag.slice(1) / DM_N } : tag === 'pb' ? { ps: 1, br: 0, gk: 0, gu: 0, dm: 1, solo: 1 } : tag[0] === 't' ? { ps: +tag.slice(1) / ST_N, br: 0, gk: 0, gu: 0 } : tag[0] === 'g' ? { ps: 1, br: 0, gk: +tag[1], gu: +tag.slice(3) / ST_G } : { ps: 1, br: +tag.slice(1) / ST_I, gk: 0, gu: 0 };
 function stWant(yi, f0) { SQ.length = 0; const L = []; for (let j = 1; j <= ST_N; j++) L.push('t' + j); for (const m of ST_IDLE) if (m) L.push('i' + m);
@@ -9910,14 +10183,21 @@ function stWant(yi, f0) { SQ.length = 0; const L = []; for (let j = 1; j <= ST_N
   for (const tag of L) { const k = stKey(yi, f0, tag); if (!SPR_ST.has(k) && !SPND.has(k)) SQ.push([k, yi, f0, tag]) } }
 function stWantG(id) { for (let j = 1; j <= ST_G; j++) { const tag = 'g' + id + '_' + j, k = stKey(STAND.yi, STAND.f0, tag); if (!SPR_ST.has(k) && !SPND.has(k) && !SQ.some(q => q[0] === k)) SQ.push([k, STAND.yi, STAND.f0, tag]) } }
 function stStore(k, d) { const sprite = new Spr(RW, RH, d), c = sprite.canvas();
-  c.mask = maskOf(sprite); c.sh = []; SPND.delete(k); SPR_ST.set(k, c);
+  c.mask = maskOf(sprite); c.sh = []; SPND.delete(k);
+  if(k.startsWith('roll|')){
+    rollingSprites.set(k,c);
+    if(rollingSprites.size>224)rollingSprites.delete(rollingSprites.keys().next().value);
+    return;
+  }
+  SPR_ST.set(k, c);
   if (SPR_ST.size > 1200) { const keep = STAND.yi + '|' + STAND.f0 + '|'; let n = 0; for (const q of SPR_ST.keys()) { if (q.startsWith(keep)) continue; SPR_ST.delete(q); if (++n >= 400) break } } }
 const stGet = j => SPR_ST.get(stKey(STAND.yi, STAND.f0, 't' + j));
 const stGetG = (id, j) => SPR_ST.get(stKey(STAND.yi, STAND.f0, 'g' + id + '_' + j));
 const stGReady = id => { for (let j = 1; j <= ST_G; j++) if (!stGetG(id, j)) return false; return true };
 const stRnd = ([a, b]) => a + Math.random() * (b - a);
 function stPick() { const H = STAND.ghist; let tot = 0; for (const id in GEST) if (!H.includes(+id)) tot += GEST[id].w; let x = Math.random() * tot; for (const id in GEST) { if (H.includes(+id)) continue; x -= GEST[id].w; if (x <= 0) return +id } return 1 } // (never one of the last two again)
-function stepStand(dt) { const S = STAND; S.cool = Math.max(0, S.cool - dt); const move = !!wantDir() && !KEYS.has('Space'), rev = KEYS.has('KeyX') || REVHOLD || R.autoRev > 0;
+function stepStand(dt) { const S = STAND; S.cool = Math.max(0, S.cool - dt); if(!S.k&&!S.go&&!R.offReq)R.park=null;
+  const brake = brakeHeld(), move = !!wantDir() && !brake, rev = !brake && (KEYS.has('KeyX') || REVHOLD || R.autoRev > 0);
   // he has stopped altogether, the bar is straight and the riding sprite of this heading is made (the movement starts from it)
   const still = Math.abs(R.v) < .8 && !move && !rev && Math.abs(R.steer) < .05 && !R.walk && rReady(R.yi, 0);
   S.still = still ? S.still + dt : 0;
@@ -9947,11 +10227,17 @@ function stepRider(dt) {
   const want = standing ? null : wantDir();
   R.surf = matAt(R.x, R.y);
   const surf = SURF[R.surf] || SURF.bor;
-  const reverse = !standing && (KEYS.has('KeyX') || REVHOLD);
+  const reverse = !standing && !R.offReq && (KEYS.has('KeyX') || REVHOLD);
   const wobble = (vn(t * .6, 3.3, SEED + 77) - .5) * .05;
-  const ds = ride(R, dt, want, KEYS.has('Space'), reverse, surf.v, SLOPE, wobble);
-  if (ds > 0) R.crank += ds / 55 * TAU; R.f = ((Math.floor(R.crank / TAU * RIDER_N) % RIDER_N) + RIDER_N) % RIDER_N;
-  R.yi = ((Math.round(R.psi / D2R / YSTEP) % NY) + NY) % NY; R.li = R.v > 4 ? (R.steer > .16 ? 1 : R.steer < -.16 ? -1 : 0) : 0 }
+  const braking=brakeHeld();
+  R.road=roadContact(R.x,R.y,R.surf,WET);
+  const ds=ride(R,dt,want,braking,reverse,surf.v*R.road.speed,SLOPE,wobble*(.62+R.road.rough));
+  R.travel=Math.max(0,ds);
+  R.braking=braking;
+  R.pedalling=!!want&&!braking&&!reverse&&!R.walk&&ds>0;
+  R.coast=!R.pedalling&&ds>0&&R.v>0;
+  if (R.pedalling) R.crank += ds / 55 * TAU; R.f = ((Math.floor(R.crank / TAU * RIDER_N) % RIDER_N) + RIDER_N) % RIDER_N;
+  R.yi = ((Math.round(R.psi / D2R / YSTEP) % NY) + NY) % NY; R.li = R.v > 4 ? (R.steer > .16 ? 1 : R.steer < -.16 ? -1 : 0) : 0; roadPose(dt,ds) }
 
 // ---- on foot: the hero walks or runs where the stick or the keys point (the keys run; with Shift held they walk; the stick
 // walks a little way out from its middle and runs further out). People turn quickly but not at once; they slow in a sharp
@@ -9962,8 +10248,8 @@ function stepRider(dt) {
 const FOOT = { walk: 13, run: 30, rad: 2.4 }, FOOT_SURF = { forest: .82, glade: .95, bog: .55, beach: .82, brook: .5, pond: .35, lake: .3, river: .3, rut: .9, hump: .85, dam: 1, bridge: 1 };
 function stepFoot(dt) { slopeStep(dt); R.surf = matAt(R.x, R.y); R.walk = false; R.li = 0; const want = wantDir(), fk = FOOT_SURF[R.surf] ?? 1;
   let vt = 0, da = 0; if (want) { const tgt = Math.atan2(want[0], -want[1]); da = wrapA(tgt - R.psi);
-    const run = KEYS.size ? !(KEYS.has('ShiftLeft') || KEYS.has('ShiftRight')) : want[2] > .62;
-    vt = (run ? FOOT.run : FOOT.walk * clamp(want[2] / .5, .45, 1)) * fk * clamp(1 - 1.6 * SLOPE.f, .55, 1.15) * (Math.abs(da) > 2.2 ? 0 : Math.abs(da) > 1.2 ? .45 : 1);
+    const pace=want[2];
+    vt = (pace<=1?FOOT.walk*pace:FOOT.walk+(FOOT.run-FOOT.walk)*smst((pace-1)/.43)) * fk * clamp(1 - 1.6 * SLOPE.f, .55, 1.15) * (Math.abs(da) > 2.2 ? 0 : Math.abs(da) > 1.2 ? .45 : 1);
     R.psi = wrapA(R.psi + clamp(da, -(R.v < 3 ? 12 : 8) * dt, (R.v < 3 ? 12 : 8) * dt)) }
   R.v += clamp(vt - R.v, -(vt < R.v - 10 ? 70 : 45) * dt, (R.v < FOOT.walk ? 40 : 26) * dt); if (R.v < .05 && !vt) R.v = 0;
   const s = R.v * dt, nx = R.x + Math.sin(R.psi) * s + SLOPE.dx * dt * .3, ny = R.y - Math.cos(R.psi) * s + SLOPE.dy * dt * .3, rad = FOOT.rad;
@@ -9987,43 +10273,202 @@ const stReady = (yi, f0) => { for (let j = 1; j <= ST_N; j++) if (!SPR_ST.has(st
 function dmWarm() { if (!R.foot && !R.dm && STAND.k === ST_N && STAND.go === 0 && !SQ.length) stWantD(STAND.yi, STAND.f0) } // (made ahead while he stands, when the workers have nothing else)
 // where he stands when off: between his feet at the end of the movement, from the bottom bracket's ground point (in the model's units, to the sprite's scale)
 function dmFeet(yi, fs) { const a = yi * YSTEP * D2R, df = 8.3 - 8, sd = 8.3 * fs; return [RS * (df * Math.sin(a) + sd * Math.cos(a)), -RS * (df * Math.cos(a) - sd * Math.sin(a))] }
-PF.riderbike = ({ key, yaw = 0 } = {}) => { const c = SPR_ST.get(key), s = new Spr(RW, RH); if (c) s.d.set(c.getContext('2d').getImageData(0, 0, RW, RH).data);
-  const a = yaw * D2R, hx = Math.abs(Math.sin(a)) * 7.5 + 2, hy = Math.abs(Math.cos(a)) * 6.5 + 1.5; return { s, ax: ROXS, ay: ROYS, solids: [[-hx, -hy, hx, hy]] } };
-function offStep(dt) { // asked to get off: stop, let the foot go down, wait for the frames, then go
-  if (wantDir() || KEYS.has('KeyX') || REVHOLD) { R.offReq = false; return } R.v *= Math.exp(-dt * 8); STAND.gt = Math.max(STAND.gt, 2); STAND.gp = 0;
-  if (STAND.k > 0) stWantD(STAND.yi, STAND.f0, true); else if (STAND.go === 0 && Math.abs(R.v) < .8) STAND.still = Math.max(STAND.still, .3);
-  if (STAND.k === ST_N && STAND.go === 0 && !STAND.g && dmHave(STAND.yi, STAND.f0, 6)) { R.offReq = false; R.dm = { k: 'off', t: 0, yi: STAND.yi, f0: STAND.f0, fs: stSide(STAND.yi) } } }
-function mountTry(dt = 0) { const o = BIKE, P = o.params; if (!dmReady(P.yi, P.f0) || !stReady(P.yi, P.f0)) { if (!SQ.length) { stWant(P.yi, P.f0); stWantD(P.yi, P.f0, true) } R.mountReq = true; return }
-  const [fx, fy] = dmFeet(P.yi, stSide(P.yi)), tx = o.x + fx, ty = o.y + fy, d = Math.hypot(tx - R.x, ty - R.y), hold = R.xf && R.xf.k === 'hold';
-  if (!hold && d > 1.5 && (R.mwT = (R.mwT || 0) + dt) < 1.6) { AUTOW = [(tx - R.x) / d, (ty - R.y) / d, d < 4 ? .35 : .55]; R.mountReq = true; return }
-  AUTOW = null; R.mwT = 0; R.mountReq = false; R.xf = null;
-  o.gone = true; BQ.remove(o); bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); BIKE = null;
-  R.foot = false; R.x = o.x; R.y = o.y; R.yi = P.yi; R.li = 0; R.psi = P.yi * YSTEP * D2R; R.v = 0; R.steer = 0; R.walk = false; R.autoRev = 0; R.f = P.f0; RORDER = null;
-  Object.assign(STAND, { k: ST_N, go: 0, yi: P.yi, f0: P.f0, t: 0, w: 0, g: null, gp: 0, gt: 3, m: 0, mt: 0 }); R.dm = { k: 'on', t: 0, yi: P.yi, f0: P.f0, fs: stSide(P.yi) } }
-function stepDM(dt) { const D = R.dm; R.v = 0; if (D.k === 'off') { const nx = Math.round(clamp((D.t + dt) / DMDUR, 0, 1) * DM_N); if (!dmHave(D.yi, D.f0, nx) || nx >= DM_N && !SPR_ST.has(stKey(D.yi, D.f0, 'pb'))) stWantD(D.yi, D.f0, true); else D.t += dt } else D.t += dt;
-  const u = clamp(D.t / DMDUR, 0, 1), q = D.k === 'off' ? u : 1 - u, j = Math.round(q * DM_N);
-  STAND.cv = (j > 0 ? SPR_ST.get(stKey(D.yi, D.f0, 'd' + j)) : null) || stGet(ST_N); if (u < 1) return; R.dm = null;
-  if (D.k === 'off') { const key = stKey(D.yi, D.f0, 'pb'), b = addPrefab('bike-own-' + (++BIKEN), 'riderbike', R.x, R.y, { key, yaw: D.yi * YSTEP, yi: D.yi, f0: D.f0 }, 'world'); bucketAdd(b); while (!stage2(b)); BIKE = b;
-    R.xf = { cv: SPR_ST.get(stKey(D.yi, D.f0, 'd' + DM_N)), ax: ROXS, ay: ROYS, x: R.x, y: R.y, t: 0, k: 'hold' };
-    const [ox, oy] = dmFeet(D.yi, D.fs); R.x += ox; R.y += oy; R.hd16 = ((Math.round(R.psi / (TAU / HDIRS)) % HDIRS) + HDIRS) % HDIRS; R.foot = true; R.gp = 0; R.settle = false; R.ia = 'idle'; R.it = 1.5; STAND.k = 0; STAND.go = 0; STAND.cv = null }
-  else { STAND.k = ST_N; STAND.go = 0; STAND.cv = stGet(ST_N) }
-  ACTK = null; heroActHud() }
-// ---- getting a bike, getting off it and on again: the camp's rental lets one have a bike (one of those in its rack); off it,
-// the bike stands where it was left, the way it was going, and one gets on it there again ----
-let BIKE = null, ACTK = null, BIKEN = 0; // (BIKE: the bike left standing, a thing of the world)
-function heroActNow() { if (R.dm || R.offReq || R.mountReq) return null; if (R.foot) { if (BIKE && Math.hypot(BIKE.x - R.x, BIKE.y - R.y) < 15) return { k: 'mount', t: 'Сесть на велосипед' };
-    let best = null, bd = 16; for (const o of OBJS) if (o.p === 'bike' && o !== BIKE && !o.gone) { const d = Math.hypot(o.x - R.x, o.y - R.y); if (d < bd) { bd = d; best = o } } return best ? { k: 'rent', t: 'Взять велосипед', o: best } : null }
-  return Math.abs(R.v) < 2 && !R.walk ? { k: 'off', t: 'Слезть с велосипеда' } : null }
-function heroAct() { const A = heroActNow(); if (!A) return;
-  if (A.k === 'off') { R.offReq = true; ACTK = null; heroActHud(); return }
-  if (A.k === 'mount' && BIKE.p === 'riderbike') { mountTry(); ACTK = null; heroActHud(); return }
-  if (A.k === 'rent' || A.k === 'mount') { const o = A.k === 'rent' ? A.o : BIKE, rot = o.params && o.params.rot; o.gone = true; BQ.remove(o); bucketRemove(o); shadowDirty(o); const k = OBJS.indexOf(o); if (k >= 0) OBJS.splice(k, 1); if (o === BIKE) BIKE = null;
-    R.x = o.x; R.y = o.y + (A.k === 'rent' ? 4 : 0); R.psi = rot !== undefined ? rot * D2R : Math.PI; R.v = 0; R.steer = 0; R.walk = false; R.autoRev = 0; R.foot = false; R.yi = ((Math.round(R.psi / D2R / YSTEP) % NY) + NY) % NY; R.li = 0; RORDER = null; R.bikeC = o.params && o.params.c }
-  else { const rot = ((Math.round(R.psi / D2R) % 360) + 360) % 360, b = addPrefab('bike-own-' + (++BIKEN), 'bike', R.x, R.y, { c: R.bikeC || [52, 108, 104], rot }, 'world'); bucketAdd(b); while (!stage2(b)); BIKE = b;
-    // (stepping off to the right of the bike)
-    const sx = Math.cos(R.psi), sy = Math.sin(R.psi); let px = R.x, py = R.y; for (const d of [9, -9, 12, -12, 15, -15]) if (!blocked(R.x + sx * d, R.y + sy * d, FOOT.rad)) { px = R.x + sx * d; py = R.y + sy * d; break } R.x = px; R.y = py; R.v = 0; R.foot = true; R.gp = 0; R.settle = false; STAND.k = 0; STAND.go = 0; STAND.cv = null }
-  ACTK = null; heroActHud() }
-function heroActHud() { const A = heroActNow(), k = A ? A.k : null; if (k === ACTK) return; ACTK = k; const b = $('bAct'); b.hidden = !A; if (A) b.innerHTML = A.t + ' <b>E</b>'; $('bBack').hidden = R.foot }
+// BEGIN engine/journey.js
+// Only the caretaker can issue a bicycle. A parked frame is always the
+// rider model that finished the dismount, including its crank and tilt.
+let BIKE=null, ACTK='', issued=!R.foot, caretakerTalk=false, noticeUntil=0;
+const busyBike=()=>!!(R.dm||R.offReq||R.mountReq);
+function clearControls(){
+  KEYS.clear();REVHOLD=false;STICK.on=false;STICK.id=-1;
+  STICK.dx=STICK.dy=0;elStick.hidden=true;
+  R.handBrake=false;
+}
+function announce(text){
+  noticeUntil=t+3;
+  elHint.hidden=false;elHintN.textContent='Велосипед';elHintT.textContent=text;
+}
+function hasGround(x,y){
+  const m=matAt(x,y);
+  return m!=='lake'&&m!=='river'&&m!=='pond'&&m!=='weir'&&m!=='brook'&&!walkHole(x,y);
+}
+function landingClear(x,y,ranges){
+  if(blocked(x,y,FOOT.rad,ranges)||!hasGround(x,y))return false;
+  const r=FOOT.rad;
+  return hasGround(x+r,y)&&hasGround(x-r,y)&&hasGround(x,y+r)&&hasGround(x,y-r);
+}
+function frameSegment(x,y,a){
+  const u=Math.sin(a),v=-Math.cos(a);
+  return [x-u*7.5,y-v*7.5,x+u*12,y+v*12,1.65];
+}
+function parkingPlan(x,y,yi){
+  const a=yi*YSTEP*D2R,u=Math.cos(a),v=Math.sin(a),ranges=[];
+  const front=stDefaultSide(yi),choices=[];
+  for(const fs of [front,-front]){
+    const [dx,dy]=dmFeet(yi,fs);
+    if(Math.abs(dx*u+dy*v)<=FOOT.rad+1.65)continue;
+    let ok=true;
+    for(let i=1;i<=6;i++){
+      if(!landingClear(x+dx*i/6,y+dy*i/6,ranges)){ok=false;break}
+    }
+    if(!ok)continue;
+    // The landing must clear the parked frame. Keep a continuous
+    // outward corridor, allowing diagonal exits along a wall or a gate.
+    let exit=false;
+    for(const angle of [0,.55,-.55,1.12,-1.12,1.57,-1.57]){
+      const ex=fs*Math.cos(a+angle),ey=fs*Math.sin(a+angle);
+      let i=1;
+      for(;i<=11;i++)if(!landingClear(x+dx+ex*i,y+dy+ey*i,ranges))break;
+      if(i>11){exit=true;break}
+    }
+    if(!exit)continue;
+    // Probe the opposite side at the saddle and bars. Only a fixed support
+    // can hold the bicycle. Never lean it towards the rider's landing.
+    let tilt=0;
+    for(let d=2.5;d<=5.5&&!tilt;d+=.5){
+      for(const f of [-2,1,6]){
+        const support=blocked(x+v*f-fs*u*d,y-u*f-fs*v*d,.4,ranges);
+        if(!support)continue;
+        if(CROWN_R[support.t]||support.sp?.drip||/fence|house|lodge|shed|wall/i.test(support.p||''))
+          tilt=-fs*Math.round(Math.asin((d-.4)/15)*180/Math.PI);
+        break;
+      }
+    }
+    if(tilt){
+      // A trunk at the saddle may be a useful prop, but do not lean the
+      // handlebar or frame across a second object or over a bank.
+      const lean=Math.sin(tilt*D2R);
+      for(const f of [-6,-3,0,4,8,11]){
+        const d=lean*(f===11?9:13);
+        const px=x+v*f+u*d,py=y-u*f+v*d;
+        if(!hasGround(px,py)||blocked(px,py,.16,ranges)){tilt=0;break}
+      }
+    }
+    choices.push({fs,tilt,yi});
+  }
+  return choices.find(c=>c.tilt)||choices[0]||null;
+}
+
+PF.riderbike=({key})=>{
+  const c=SPR_ST.get(key),s=new Spr(RW,RH);
+  if(c)s.d.set(c.getContext('2d').getImageData(0,0,RW,RH).data);
+  return {s,ax:ROXS,ay:ROYS,solids:[]};
+};
+function offStep(){
+  R.v=0;R.walk=false;R.autoRev=0;STAND.gt=3;STAND.gp=0;
+  if(STAND.k!==ST_N||STAND.go||STAND.g)return;
+  const {yi,f0}=STAND;
+  if(!dmReady(yi,f0)){stWantD(yi,f0,true);return}
+  R.offReq=false;
+  const check=parkingPlan(R.x,R.y,yi);
+  if(!check||check.fs!==R.park.fs){
+    R.park=null;announce('Здесь тесно. Отъедь на свободное место.');return;
+  }
+  R.dm={k:'off',t:0,yi,f0,fs:R.park.fs};
+}
+function mountPoint(){
+  const o=BIKE;
+  if(!o||Math.hypot(o.x-R.x,o.y-R.y)>17)return null;
+  const [dx,dy]=dmFeet(o.params.yi,o.params.fs);
+  const x=o.x+dx,y=o.y+dy,dist=Math.hypot(x-R.x,y-R.y);
+  const steps=Math.max(1,Math.ceil(dist)),ranges=[];
+  for(let i=1;i<=steps;i++)
+    if(!landingClear(R.x+(x-R.x)*i/steps,R.y+(y-R.y)*i/steps,ranges))return null;
+  return {x,y,dist};
+}
+function mountTry(dt=0){
+  const o=BIKE,pt=mountPoint();
+  if(!pt){R.mountReq=false;AUTOW=null;R.mwT=0;return}
+  const P=o.params;
+  R.mountReq=true;
+  if(!dmReady(P.yi,P.f0)||!stReady(P.yi,P.f0)){
+    if(!SQ.length)stWant(P.yi,P.f0);
+    return;
+  }
+  if(pt.dist>1.3){
+    R.mwT=(R.mwT||0)+dt;
+    if(R.mwT>3){AUTOW=null;R.mountReq=false;R.mwT=0;return}
+    AUTOW=[(pt.x-R.x)/pt.dist,(pt.y-R.y)/pt.dist,pt.dist<4 ? .32 : .65];
+    return;
+  }
+  AUTOW=null;R.mwT=0;R.mountReq=false;R.xf=null;
+  o.gone=true;BQ.remove(o);bucketRemove(o);shadowDirty(o);
+  const k=OBJS.indexOf(o);if(k>=0)OBJS.splice(k,1);
+  BIKE=null;
+  Object.assign(R,{foot:false,x:o.x,y:o.y,yi:P.yi,li:0,psi:P.yi*YSTEP*D2R,v:0,steer:0,walk:false,autoRev:0,f:P.f0});
+  RORDER=null;
+  Object.assign(STAND,{k:ST_N,go:0,yi:P.yi,f0:P.f0,t:0,w:0,g:null,gp:0,gt:3,m:0,mt:0});
+  R.dm={k:'on',t:0,yi:P.yi,f0:P.f0,fs:P.fs};
+}
+function stepDM(dt){
+  const D=R.dm;
+  R.v=0;
+  const u=clamp((D.t+dt)/DMDUR,0,1),j=Math.round((D.k==='off'?u:1-u)*DM_N);
+  const pose=j?SPR_ST.get(stKey(D.yi,D.f0,'d'+j)):stGet(ST_N);
+  if(!pose){stWant(D.yi,D.f0);return}
+  D.t+=dt;STAND.cv=pose;
+  if(u<1)return;
+  R.dm=null;
+  if(D.k==='off'){
+    const key=stKey(D.yi,D.f0,'pb');
+    const b=addPrefab('bike-own','riderbike',R.x,R.y,{key,yi:D.yi,f0:D.f0,fs:D.fs},'world');
+    b.caps=[frameSegment(b.x,b.y,D.yi*YSTEP*D2R)];
+    bucketAdd(b);while(!stage2(b));BIKE=b;
+    R.xf={cv:pose,ax:ROXS,ay:ROYS,x:R.x,y:R.y,t:0,k:'hold'};
+    const [ox,oy]=dmFeet(D.yi,D.fs);
+    R.x+=ox;R.y+=oy;R.hd16=Math.round(R.psi/TAU*HDIRS+HDIRS)%HDIRS;
+    R.foot=true;R.gp=0;R.settle=false;R.ia='idle';R.it=1.5;
+    Object.assign(STAND,{k:0,go:0,cv:null});
+  }else Object.assign(STAND,{k:ST_N,go:0,cv:stGet(ST_N)});
+  ACTK='';heroActHud();
+}
+function heroActNow(){
+  if(paused||INTRO.on||busyBike())return null;
+  if(!R.foot)return Math.abs(R.v)<2&&!R.walk?{k:'off',t:'Слезть с велосипеда'}:null;
+  if(BIKE)return mountPoint()?{k:'mount',t:'Сесть на велосипед'}:null;
+  if(issued)return null;
+  const w=NPCS.find(n=>n.id==='warden');
+  if(w&&Math.hypot(w.x-R.x,w.y-R.y)<23)
+    return caretakerTalk?{k:'accept',t:'Взять велосипед'}:{k:'talk',t:'Поговорить со смотрителем'};
+  return null;
+}
+function heroAct(){
+  const a=heroActNow();if(!a)return;
+  if(a.k==='off'){
+    const yi=STAND.k?STAND.yi:R.yi;
+    const plan=parkingPlan(R.x,R.y,yi);
+    if(!plan){announce('Здесь не сойти. Отъедь на свободное место.');return}
+    R.park=plan;R.offReq=true;R.v=0;R.autoRev=0;R.walk=false;R.steer=0;
+    stWant(yi,STAND.k?STAND.f0:R.f);
+  }else if(a.k==='mount'){
+    R.v=0;mountTry();
+  }else if(a.k==='talk'){
+    caretakerTalk=true;noticeUntil=0;
+    const w=NPCS.find(n=>n.id==='warden');
+    w.wait=Math.max(w.wait,14);
+  }else if(a.k==='accept'){
+    // Hand the same old teal bike over in open space beside the warden.
+    let facing=null;
+    for(const deg of [180,90,270,0,135,225,45,315]){
+      const psi=deg*D2R;
+      if(!bikeBlocked(R.x,R.y,psi)&&parkingPlan(R.x,R.y,Math.round(deg/YSTEP)%NY)){facing=deg;break}
+    }
+    if(facing===null){announce('Отойди чуть в сторону, чтобы поставить велосипед.');return}
+    issued=true;caretakerTalk=false;noticeUntil=0;
+    Object.assign(R,{foot:false,psi:facing*D2R,yi:Math.round(facing/YSTEP)%NY,v:0,steer:0,walk:false,autoRev:0,li:0});
+    RORDER=null;
+  }
+  ACTK='';heroActHud();hintUpdate();
+}
+function heroActHud(){
+  const a=heroActNow(),k=a?.k||'-';
+  if(k===ACTK)return;
+  ACTK=k;
+  const b=$('bAct');b.hidden=!a;
+  if(a)b.innerHTML=a.t+' <b>E</b>';
+  $('bBack').hidden=R.foot||busyBike();
+  $('bBrake').hidden=R.foot||busyBike();
+}
+// END engine/journey.js
 // the picture of the hero now: walking, running, or standing (the feet settled first)
 function heroNow() { const d = R.hd16 || 0; if (R.v > .4 || R.settle) return heroSprite(R.gk === 'run' ? 'run' : 'walk', d, R.gf || 0); return heroSprite(R.ia === 'look' ? 'look' : 'idle', d, R.ib || 0) }
 // a footprint: a small dark print where the foot came down (side: -1 left, 1 right), on what takes one (the tracks' own grounds)
@@ -10174,6 +10619,40 @@ function objShadow(o, v) { if (!o.csv) o.csv = []; if (!o.csv[v]) { const c = ca
 
 // ================= particles: falling leaves, rain, splashes =================
 let leaves = [], drops = [], splashes = [], leafAcc = 0;
+// Small, stable drifts at the foot of trunks, walls and fences.
+const windrows=new WeakMap();
+function leafDrifts(){
+  const colors=['#65432b','#86512d','#995f34','#b17639','#956332','#b99153'];
+  ctx.globalAlpha=.72;
+  for(const o of VIS){
+    if(o.gone||!(CROWN_R[o.t]||o.sp?.drip||o.p==='fence'||o.p==='logpile'))continue;
+    let pile=windrows.get(o);
+    if(!pile){
+      pile=[];
+      const rng=mulberry(Math.floor(h2(o.x,o.y,1544)*4294967295));
+      const add=(x,y,n)=>{
+        for(let i=0;i<n;i++){
+          const dx=Math.round((rng()-rng())*10),dy=Math.round((rng()-rng())*4);
+          const px=Math.round(x+dx),py=Math.round(y+dy);
+          if(TRKM[matAt(px,py)]===null)continue;
+          pile.push([px,py,Math.floor(rng()*6),rng()<.35?2:1]);
+        }
+      };
+      if(o.circle){
+        if(rng()<.62)add(o.x+(rng()-.5)*8,o.y+o.circle[2],8+Math.floor(rng()*15));
+      }else for(const s of o.solids||[]){
+        const dx=s[2]-s[0],dy=s[3]-s[1];
+        if(Math.max(dx,dy)<12)continue;
+        for(let i=0;i<Math.min(5,Math.ceil(Math.max(dx,dy)/32));i++)
+          if(dx>=dy)add(s[0]+rng()*dx,s[3]+1,19);
+          else add(s[0]-1,s[1]+rng()*dy,14);
+      }
+      windrows.set(o,pile);
+    }
+    for(const [x,y,c,w] of pile){ctx.fillStyle=colors[c];ctx.fillRect(x,y,w,1)}
+  }
+  ctx.globalAlpha=1;
+}
 function stepLeaves(dt, vis) {
   const gust = gustNow(), wind = WX.wind * (.45 + .9 * gust), trees = vis.filter(o => o.leafPts && o.leafPts.length);
   leafAcc += trees.length * dt * (.05 + .3 * wind) * (1 - WX.rain * .4) * SE.fall;
@@ -10187,7 +10666,12 @@ function stepLeaves(dt, vis) {
     else { l.life -= dt; if (l.sh) leafShore(l, dt); // lying: a gust or the wheels lift it again
       if (l.state === 1 && R.v > 6 && Math.abs(l.x - R.x) < 4 && Math.abs(l.y - R.y) < 4) { l.state = 2; l.tt = 0; l.vx = (l.x < R.x ? -1 : 1) * (6 + Math.random() * 14) + Math.sin(R.psi) * 10; l.vy2 = -Math.cos(R.psi) * 10; l.hop = 0; leafKick() }
       if (l.state === 1 && gust > .6 && Math.random() < (gust - .6) * WX.wind * dt * 1.4) { l.state = 2; l.tt = 0; const m = (14 + Math.random() * 30) * WX.wind; l.vx = WINDX * m; l.vy2 = WINDY * .7 * m; l.hop = 0 }
-      if (l.state === 2) { l.tt += dt; l.x += l.vx * dt; l.y += l.vy2 * dt; l.vx *= 1 - dt * 1.6; l.vy2 *= 1 - dt * 1.6; l.hop = Math.sin(Math.min(1, l.tt / .8) * Math.PI) * 3; if (Math.random() < dt * 6) l.rot = (l.rot + 1) & 7; if (l.tt > .8) { l.state = 1; l.hop = 0 } } } }
+      if (l.state === 2) { l.tt += dt;
+        const nx=l.x+l.vx*dt,ny=l.y+l.vy2*dt;
+        if(vis.some(o=>!o.gone&&(o.circle?Math.hypot(nx-o.circle[0],ny-o.circle[1])<o.circle[2]+1:o.solids?.some(s=>inSolid(s,nx,ny,1))))){
+          l.state=1;l.hop=0;l.life=Math.max(l.life,22);continue;
+        }
+        l.x=nx;l.y=ny; l.vx *= 1 - dt * 1.6; l.vy2 *= 1 - dt * 1.6; l.hop = Math.sin(Math.min(1, l.tt / .8) * Math.PI) * 3; if (Math.random() < dt * 6) l.rot = (l.rot + 1) & 7; if (l.tt > .8) { l.state = 1; l.hop = 0 } } } }
   leaves = leaves.filter(l => l.life > 0 && l.x > CAM.x - 60 && l.x < CAM.x + W + 60 && l.y > CAM.y - 80 && l.y < CAM.y + H + 60) }
 function drawLeaves(onGround) { for (const l of leaves) { if ((l.state === 0) === onGround) continue; ctx.globalAlpha = l.state ? clamp(l.life / 3, 0, 1) * (l.fi === undefined ? 1 : l.fi) : 1; drawLeafK(l.state === 2 ? Object.assign({}, l, { state: 1 }) : l, Math.round(l.x), Math.round(l.y - (l.hop || 0))) } ctx.globalAlpha = 1 }
 let RAINSL = 0;
@@ -10268,8 +10752,27 @@ function pudShape(p, lv) { const key = Math.round(lv * 4); if (!p.cv) p.cv = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (x + .5 - w / 2) / rx, dy = (y + .5 - h / 2) / ry, d = Math.hypot(dx, dy) + (vn(x * .4, y * .4, p.sd) - .5) * .5; if (d > 1.12) continue;
     c.fillStyle = d > .92 ? 'rgba(52,40,30,.55)' : (y < h * .45 && h2(x, y, p.sd) < .25) ? 'rgba(150,164,176,.9)' : 'rgba(92,106,118,.88)'; c.fillRect(x, y, 1, 1) } return p.cv[key] = { cv, w, h } }
 function drawPuddles(cx0, cy0) { if (PUD < .03) return; const dim = 1 - LT.dark * .6;
+  const sky='rgb('+LT.sky.map(Math.round).join(',')+')';
+  const nearbyLights=LT.dark>.12?LIGHTS.filter(l=>Math.abs(l.x-R.x)<W+85&&Math.abs(l.y-R.y)<H+130):[];
   for (const p of PUDS) { if (p.x < cx0 - 20 || p.x > cx0 + W + 20 || p.y < cy0 - 20 || p.y > cy0 + H + 20) continue; const S = pudShape(p, PUD); if (!S) continue;
-    ctx.globalAlpha = dim; ctx.drawImage(S.cv, Math.round(p.x - S.w / 2), Math.round(p.y - S.h / 2)); ctx.globalAlpha = 1;
+    ctx.globalAlpha = dim; ctx.drawImage(S.cv, Math.round(p.x - S.w / 2), Math.round(p.y - S.h / 2));
+    const radius=(S.w-4)*.5, py=Math.round(p.y);
+    const glint=Math.sin(1.4*t+p.sd);
+    ctx.globalAlpha=dim*(.28+.28*LT.warm+.09*glint)*(1-.58*WX.rain);
+    ctx.fillStyle=sky;
+    ctx.fillRect(Math.round(p.x-radius*.44+LT.side*radius*.24),py-1,Math.max(1,Math.round(radius*.8)),1);
+    ctx.fillRect(Math.round(p.x+radius*.12),py,Math.ceil(radius*.4),1);
+    for(const light of nearbyLights){
+      const dx=light.x-p.x,dy=p.y-light.y;
+      if(dy<0||dy>115||Math.abs(dx)>radius+9)continue;
+      const strength=lightLevel(light,LT.dark)*smst(1-Math.abs(dx)/(radius+9))*smst(1-dy/115);
+      ctx.fillStyle='rgb('+light.c+')';
+      ctx.globalAlpha=.86*strength;
+      const x=Math.round(p.x+clamp(dx,-radius*.4,radius*.4));
+      ctx.fillRect(x-1,py,Math.min(3,Math.ceil(radius)),1);
+      ctx.fillRect(x+Math.round(glint),py-1,1,1);
+    }
+    ctx.globalAlpha=1;
     if (WX.rain > .05) { const n = 1 + Math.round(WX.rain * 3); for (let k = 0; k < n; k++) { const ph = (t * (1.3 + .2 * k) + h2(p.sd, k, 3)) % 1, rx = h2(p.sd, k + Math.floor(t * (1.3 + .2 * k) + h2(p.sd, k, 3)), 4) - .5, ry = h2(p.sd, k + 9 + Math.floor(t * (1.3 + .2 * k) + h2(p.sd, k, 3)), 5) - .5;
       const cx = p.x + rx * S.w * .6, cy = p.y + ry * S.h * .5, rr = .5 + ph * 2.5; ctx.fillStyle = `rgba(200,214,226,${.6 * (1 - ph)})`; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; ctx.fillRect(Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr * .5), 1, 1) } } } } }
 // the bike in a puddle: a splash of drops and its sound, once each time it rolls in
@@ -10310,21 +10813,82 @@ const FALL_SQ = [[0, 1], [.12, .9], [.3, .58], [.5, .3], [.75, .1], [1, 0]];
 const { paintCable, paintCableShadow, drawContact, paintLamp, drawVegetation, drawBloom } = createCanvasRenderer({
   ctx, objLift, treeTypes: TREES, falloff: FALL_SQ, clamp
 });
+// Ripples distort short bands of the real shoreline silhouettes. The clip
+// excludes planks, banks and roads, even inside a sprite's bounding box.
+function drawReflections(water,x0,y0){
+  if(!water)return;
+  ctx.save();
+  ctx.clip(water);
+  ctx.imageSmoothingEnabled=false;
+  const rough=clamp(WIND.s*1.35+WX.rain*.7,0,1);
+  const sky=LT.sky.map(Math.round);
+  ctx.fillStyle='rgb('+sky.join(',')+')';
+  ctx.globalAlpha=.07+.13*LT.warm+.04*(1-rough);
+  ctx.fillRect(x0,y0,W,H);
+  ctx.scale(1,-1);
+  const phase=t*(1.55+rough*2.7);
+  for(const o of objsIn(x0-48,y0-55,x0+W+48,y0+H+6)){
+    if(!o.ready||!o.cv||o.gone||o.flat)continue;
+    const boat=o.p==='boat', pile=o.p==='azPile'||o.p==='piling';
+    if(!(CROWN_R[o.t]||boat||pile||o.sp?.drip||o.p==='wheel'||o.p==='pole'))continue;
+    const base=Math.round(o.y)+(boat?4:0),x=Math.round(o.x-o.ax);
+    const depth=Math.min(48,Math.floor(o.ay*.62));
+    if(depth<2||base+depth<y0||x+o.mw<x0||x>x0+W)continue;
+    const src=o.p==='wheel'?o.pfr[wheelIdx(o)]:o.cv;
+    for(let d=0;d<depth;d+=3){
+      const h=Math.min(3,depth-d),v=base+d;
+      const wave=Math.sin(v*1.3+phase)+.55*Math.sin(.53*v-phase*.7);
+      const shift=Math.round(wave*(.28+rough*1.8+d*.018));
+      const sy=Math.max(0,Math.floor(o.ay-(d+h)/.62));
+      ctx.globalAlpha=(.44-.23*rough)*(1-.72*d/depth)*(.87+wave*.08);
+      ctx.drawImage(src,0,sy,o.mw,Math.min(o.mh-sy,5),x+shift,-v-h,o.mw,h);
+    }
+  }
+  ctx.restore();
+}
+
+// A fence running north crosses many depth planes. Sort its visible pixels
+// by the depth stored by the model renderer. Keep one collider and shadow.
+function splitFenceDepth(list){
+  for(let i=list.length-1;i>=0;i--){
+    const o=list[i][1];
+    if(o.p!=='fence'||o.params.axis!=='n'||!o.dn)continue;
+    if(!o.rails){
+      const layers=new Map(),s=o.sp.s;
+      for(let j=0;j<o.dn.length;j++){
+        if(!s.d[j*4+3])continue;
+        const depth=Math.round(Number.isFinite(o.dn[j])?o.dn[j]:Math.max(0,o.ay-Math.floor(j/s.w)-7));
+        const band=Math.round(depth/3)*3;
+        let part=layers.get(band);
+        if(!part)layers.set(band,part=new Spr(s.w,s.h));
+        part.d.set(s.d.subarray(j*4,j*4+4),j*4);
+      }
+      o.rails=Array.from(layers,([depth,part])=>[o.y-depth-.1,{rail:o,cv:part.canvas(),paintIndex:o.paintIndex}]);
+    }
+    list.splice(i,1,...o.rails);
+  }
+}
 function drawWorld() {
   RLB += (deckLift(R.x, R.y) - RLB) * Math.min(1, LASTDT * 14); JOLT.t += LASTDT; RLIFT = RLB + (R.foot ? 0 : joltLift()); worldT(); const cx0 = Math.floor(CAM.x), cy0 = Math.floor(CAM.y), night = LT.dark > .38;
+  let waterClip=null;
   // the ground
-  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {  const key = ckey(ci, cj); let cv = CHUNKS.get(key); if (!cv) { if (CBAND.has(key)) { while (!bakeStep(ci, cj)); cv = CHUNKS.get(key) } else cv = bakeChunk(ci, cj) } ctx.drawImage(cv, ci * CK, cj * CK) }
+  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {  const key = ckey(ci, cj); let cv = CHUNKS.get(key); if (!cv) { if (CBAND.has(key)) { while (!bakeStep(ci, cj)); cv = CHUNKS.get(key) } else cv = bakeChunk(ci, cj) } ctx.drawImage(cv, ci * CK, cj * CK);
+    if(cv.damp&&WET>.01){ctx.globalAlpha=WET;ctx.drawImage(cv.damp,ci*CK,cj*CK);ctx.globalAlpha=1}
+    if(cv.waterPath)(waterClip??=new Path2D()).addPath(cv.waterPath);
+  }
+  drawReflections(waterClip,cx0,cy0);
+  skiffSand(cx0,cy0);
   drawTracks(cx0, cy0); drawBrooks(cx0, cy0); drawWater(cx0, cy0); drawCulvertFlow(cx0, cy0); drawDamSpray(cx0, cy0); drawWeirFlow(cx0, cy0); drawPuddles(cx0, cy0);
   if (WET > .01) { ctx.globalAlpha = .3 * WET; ctx.fillStyle = '#120d0a'; ctx.fillRect(cx0, cy0, W + 2, H + 2); ctx.globalAlpha = 1 }
   // what is in view (and a margin: tall trees reach up into the screen from below it)
-  VIS.length = 0; for (const o of objsIn(cx0 - 165, cy0 - 20, cx0 + W + 165, cy0 + H + 310)) { if (!o.ready) continue; const x0 = o.x - o.ax, y0 = o.y - o.ay; if (x0 > cx0 + W + 2 || x0 + o.mw < cx0 - 2 || y0 > cy0 + H + 2 || y0 + o.mh < cy0 - 2) continue; VIS.push(o) } visCount = VIS.length;
+  VIS.length = 0; for (const o of objsIn(cx0 - 165, cy0 - 20, cx0 + W + 165, cy0 + H + 310)) { if (!o.ready) continue; const x0 = o.x - o.ax, y0 = o.y - o.ay; if (x0 > cx0 + W + 2 || x0 + o.mw < cx0 - 2 || y0 > cy0 + H + 2 || y0 + o.mh < cy0 - 2) continue; VIS.push(o) } visCount = VIS.length; leafDrifts();
   // cast shadows: all on one layer first, so overlapping shadows don't double up
   SHSET = shWhole(sunSet(), cx0, cy0);
   if (shLayer.width !== W + 4 || shLayer.height !== H + 4) { shLayer.width = W + 4; shLayer.height = H + 4 }
   for (const [v, a] of SHSET) { shCtx.clearRect(0, 0, shLayer.width, shLayer.height);
     for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {  shCtx.drawImage(shadowChunk(ci, cj, v), ci * CK - cx0 + 2, cj * CK - cy0 + 2) }
     if (R.foot) { const Hs = heroNow(); if (!Hs.sh[v]) { const c = castShadowV(Hs.mask, Hs.w, Hs.h, Hs.ax, Hs.ay, SUNV[v][0], SUNV[v][1]); Hs.sh[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } const s = Hs.sh[v]; shCtx.drawImage(s.cv, Math.round(R.x) + s.dx - cx0 + 2, Math.round(R.y - RLIFT) + s.dy - cy0 + 2) }
-    const a2 = R.foot ? null : STAND.cv || RSETS.get(rk(...(rPick(R.yi, R.li) || [0, 0]))); if (a2 && a2.mask) { if (!a2.sh[v]) { const c = castShadowV(a2.mask, RW, RH, ROXS, ROYS, SUNV[v][0], SUNV[v][1]); a2.sh[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } const s = a2.sh[v]; shCtx.drawImage(s.cv, Math.round(R.x) + s.dx - cx0 + 2, Math.round(R.y - RLIFT) + s.dy - cy0 + 2) }
+    const a2 = R.foot ? null : STAND.cv || R.roadPose || RSETS.get(rk(...(rPick(R.yi, R.li) || [0, 0]))); if (a2 && a2.mask) { if (!a2.sh[v]) { const c = castShadowV(a2.mask, RW, RH, ROXS, ROYS, SUNV[v][0], SUNV[v][1]); a2.sh[v] = { cv: softShadow(c.cv), dx: c.dx, dy: c.dy } } const s = a2.sh[v]; shCtx.drawImage(s.cv, Math.round(R.x) + s.dx - cx0 + 2, Math.round(R.y - RLIFT) + s.dy - cy0 + 2) }
     ctx.globalAlpha = a; ctx.drawImage(shLayer, cx0 - 2, cy0 - 2); ctx.globalAlpha = 1 }
   drawFlecks(cx0, cy0); drawFrost(cx0, cy0); drawRings();
   drawWireShadows(cx0, cy0);
@@ -10334,6 +10898,7 @@ function drawWorld() {
   drawLeaves(true);
   // everything standing, back to front, the rider among them; flat things (decks) first
   const rkey = riderKey(), list = VIS.map(o => [vegetationDepth(o, R, rkey, SOFT[o.t], RLIFT, ROXS, ROYS, RW, RH), o]);
+  splitFenceDepth(list);
   list.push([rkey, null]); queueSquirrels(list);
   for (const o of FIGOBJ) o._figs = null; FIGOBJ.length = 0; const HF = R.foot ? heroNow() : null, RF = { fy: R.y, w: HF ? HF.w : RW, h: HF ? HF.h : RH, img: null }; for (const o of OCC) { (o._figs || (o._figs = [], FIGOBJ.push(o), o._figs)).push(RF) }
   for (const C of COWS) if (C.x > cx0 - 30 && C.x < cx0 + W + 30 && C.y > cy0 - 10 && C.y < cy0 + H + 40) list.push([C.y, { cow: C }]);
@@ -10346,6 +10911,11 @@ function drawWorld() {
   for (const l of leaves) if (l.state === 0) list.push([l.gy, { leaf: l }]);
   for (const Wr of WIRES) if (Wr.bb[2] > cx0 && Wr.bb[0] < cx0 + W && Wr.bb[3] > cy0 && Wr.bb[1] < cy0 + H) list.push([Wr.key, { wire: Wr }]); list.sort((a, b) => a[0] - b[0]);
   for (const [, o] of list) {
+    if(o?.rail){
+      const f=o.rail;
+      ctx.drawImage(o.cv,Math.round(f.x-f.ax),Math.round(f.y-f.ay-objLift(f)));
+      continue;
+    }
     if (o && o.wire) { drawWire(o.wire); continue }
     if (o && o.cow) { drawCow(o.cow); continue } if (o && o.hen) { drawHen(o.hen); continue } if (o && o.dog) { drawDog(o.dog); continue }
     if (o && o.gull) { drawGull(o.gull); continue }
@@ -10356,14 +10926,14 @@ function drawWorld() {
     if (!o && HF && R.xf && R.xf.k === 'hold') { const X = R.xf, x = Math.round(X.x) - X.ax, y = Math.round(X.y) - X.ay; ctx.drawImage(X.cv, x, y); RF.img = X.cv; RF.rx = x; RF.ry = y; continue }
     if (!o && HF) { const x = Math.round(R.x) - HF.ax, y = Math.round(R.y - RLIFT) - HF.ay, X = R.xf && R.xf.k === 'out' ? R.xf : null, xa = X ? clamp(X.t / .32, 0, 1) : 1; if (X) ctx.globalAlpha = xa; ctx.drawImage(HF.cv, x, y); if (X) { ctx.globalAlpha = 1 - xa; ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = HF.cv; RF.rx = x; RF.ry = y;
       for (const b of INB) if (b.ready && VIS.includes(b)) drawSway(b, Math.round(b.x - b.ax + (b.kx || 0)), Math.round(b.y - b.ay + (b.ky || 0)), Math.round(R.y - RLIFT) - 2); continue }
-    if (!o) { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])); const c = STAND.cv || a[R.f] || a.find(Boolean); ctx.drawImage(c, Math.round(R.x) - ROXS, Math.round(R.y - RLIFT) - ROYS); if (R.xf && R.xf.k === 'in') { const X = R.xf; ctx.globalAlpha = 1 - clamp(X.t / .32, 0, 1); ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = c; RF.rx = Math.round(R.x) - ROXS; RF.ry = Math.round(R.y - RLIFT) - ROYS }
+    if (!o) { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])); const c = STAND.cv || R.roadPose || a[R.f] || a.find(Boolean); ctx.drawImage(c, Math.round(R.x) - ROXS, Math.round(R.y - RLIFT) - ROYS); if (R.xf && R.xf.k === 'in') { const X = R.xf; ctx.globalAlpha = 1 - clamp(X.t / .32, 0, 1); ctx.drawImage(X.cv, Math.round(X.x) - X.ax, Math.round(X.y) - X.ay); ctx.globalAlpha = 1 } RF.img = c; RF.rx = Math.round(R.x) - ROXS; RF.ry = Math.round(R.y - RLIFT) - ROYS }
       continue }
     const x = Math.round(o.x - o.ax + (o.kx || 0)), y = Math.round(o.y - o.ay + (o.ky || 0) + (o.wob || 0) - objLift(o));
     if (o.fcv || o.bp && Math.abs(o.bp) > .02) drawSway(o, x, y); else if (o.pfr) { const k = o.p === 'boom' ? gateIdx(o) : o.p === 'wgate' ? wgateIdx(o) : o.p === 'wheel' ? wheelIdx(o) : flapIdx(o), lit = night && o.pfrN[k] && objLit(o) > .5; ctx.drawImage(o._img = lit ? o.pfrN[k] : o.pfr[k], x, y) } else ctx.drawImage(o._img = night && o.ncv ? o.ncv : o.cv, x, y); o._dx = x; o._dy = y; if (o._figs) for (const F of o._figs) figOver(o, F); if (o.sp && o.sp.pour) drawPour(o); if (o.sp && o.sp.wins && LT.dark > .25) drawWins(o, x, y) }
   // the rider behind a crown: his shape shows faintly through it, so he is never lost in the wood
   { const rx = Math.round(R.x) - ROXS, ry = Math.round(R.y) - ROYS; if (VIS.some(o => o.nk && !SOFT[o.t] && o.y > R.y && R.x > o.x - o.ax && R.x < o.x - o.ax + o.mw && R.y - 10 > o.y - o.ay && R.y - 10 < o.y - o.ay + o.mh && o.mask[Math.round(R.y - 10 - o.y + o.ay) * o.mw + Math.round(R.x - o.x + o.ax)])) {
     if (HF) { ctx.globalAlpha = .42; ctx.drawImage(HF.cv, Math.round(R.x) - HF.ax, Math.round(R.y - RLIFT) - HF.ay); ctx.globalAlpha = 1; GHOSTN++ }
-    else { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])), c = STAND.cv || a[R.f] || a.find(Boolean); ctx.globalAlpha = .42; ctx.drawImage(c, rx, ry); ctx.globalAlpha = 1; GHOSTN++ } } } }
+    else { const pk = rPick(R.yi, R.li); if (pk) { const a = RSETS.get(rk(pk[0], pk[1])), c = STAND.cv || R.roadPose || a[R.f] || a.find(Boolean); ctx.globalAlpha = .42; ctx.drawImage(c, rx, ry); ctx.globalAlpha = 1; GHOSTN++ } } } }
   drawDripsSplash(); drawWheelWater();
   // the falling rain, its splashes (screen space)
   scrT();
@@ -10373,6 +10943,8 @@ function drawWorld() {
 // away from it too (further over, and the sprite sheared about its foot). clipY: only what is below that line (the front of a bush
 // the bike is in, drawn again over its wheels)
 function drawSway(o, x, y, clipY) { let c = o.fcv ? frameF(o) : 0, sh = 0; if (o.bp && Math.abs(o.bp) > .02) { c += o.bp * 3.5 * (o.fcv ? o.fcv.length / 8 : 1); sh = o.bp * (SOFT[o.t].sh || .3) }
+  // The birds need the actual displayed wind frame, including contact.
+  if (o.fcv) o.fi = clamp(Math.round(c), 0, o.fcv.length - 1);
   drawVegetation(o, x, y, c, sh, clipY);
 }
 // ---- smoke from chimneys, fires burning at night ----
@@ -10479,7 +11051,7 @@ function stepBreath(dt) { const T = WX.now ? WX.now.temp : 8, k = clamp((6.5 - T
   if (k > .03) { const vis = (x, y) => x > CAM.x - 20 && x < CAM.x + W + 20 && y > CAM.y - 20 && y < CAM.y + H + 40;
     for (const P of NPCS.concat(SITS)) { if (!vis(P.x, P.y)) continue; const S = npcSpr(P); if (!S) continue; const top = Math.round(P.y) - S.ay + sprTop(S.cv); breathOf(hashStr(P.look && P.look.id || 'p') + Math.round(P.sit ? P.x : 0), P.x, top + 4.5, P.dir * Math.PI / 4, P.moving ? 2.6 : 3.8, k, dt) }
     if (R.foot) { const H = heroNow(); breathOf(7, R.x, Math.round(R.y - RLIFT) - H.ay + sprTop(H.cv) + 4.5, R.psi, R.v > 30 ? 1.7 : R.v > 1 ? 2.5 : 3.6, k, dt) }
-    else { const pk = rPick(R.yi, R.li), a = pk && RSETS.get(rk(pk[0], pk[1])), c = a && (STAND.cv || a[R.f] || a.find(Boolean)); if (c) breathOf(7, R.x + Math.sin(R.psi) * 2, Math.round(R.y - RLIFT) - ROYS + sprTop(c) + 4.5, R.psi, R.v > 25 ? 1.6 : R.v > 3 ? 2.2 : 3.6, k, dt) } }
+    else { const pk = rPick(R.yi, R.li), a = pk && RSETS.get(rk(pk[0], pk[1])), c = a && (STAND.cv || R.roadPose || a[R.f] || a.find(Boolean)); if (c) breathOf(7, R.x + Math.sin(R.psi) * 2, Math.round(R.y - RLIFT) - ROYS + sprTop(c) + 4.5, R.psi, R.v > 25 ? 1.6 : R.v > 3 ? 2.2 : 3.6, k, dt) } }
   const wv = WINDX * (2 + 14 * WIND.s), wy = WINDY * (1 + 6 * WIND.s);
   for (const p of BREATH) { p.t += dt; p.vx += (wv - p.vx) * dt * 1.4; p.vy += (wy * .5 - .8 - p.vy) * dt * 1.2; p.x += p.vx * dt; p.y += p.vy * dt } BREATH = BREATH.filter(p => p.t < p.life) }
 // (each puff a small soft cloud that swells as it goes: a 2 px core, a ring round it, then a wider haze, thinning)
@@ -10707,6 +11279,13 @@ function makeTrailContacts(A){
       +noise*(.45*Math.exp(-t*370)+.15*Math.exp(-Math.abs(t-.017)*480));
   }
   SND.knock=knock;
+  const pawl=A.createBuffer(1,Math.floor(sr*.026),sr),click=pawl.getChannelData(0);
+  for(let i=0;i<click.length;i++){
+    const u=i/sr;
+    click[i]=(.38*Math.sin(11530*u)+.28*Math.sin(19350*u)+.32*(2*Math.random()-1))
+      *(Math.exp(-u*238)+.25*Math.exp(-Math.abs(u-.003)*670));
+  }
+  SND.pawl=pawl;
 }
 
 function trailContact(kind,foot,strength,pan){
@@ -10773,6 +11352,79 @@ function trailMotion(dt,sp,kind){
   T.distance+=gap*(kind==='timber'?1:.55+Math.random()*.95);
   trailContact(kind,false,Math.min(1,Math.sqrt(sp)),rp(.16));
 }
+
+// In the concrete tubes the low resonance carries farther than the spray.
+// Locate the outlets with the same normal and offsets as drawCulvertFlow.
+function culvertSound(x,y){
+  let power=0,side=0,spray=0;
+  for(const c of DAMR.culverts){
+    if(Math.abs(x-c.x)>400||Math.abs(y-c.y)>400)continue;
+    for(const offset of CULV_OFF[c.k]){
+      const dx=c.x+c.tx*offset-c.nx*DAMK.st-x;
+      const dy=c.y+c.ty*offset-c.ny*DAMK.st-y;
+      const d=Math.hypot(dx,dy),weight=smst(1-d/350)**2;
+      power+=weight;
+      side+=weight*clamp(dx/75,-.85,.85);
+      spray+=smst(1-d/145)**2;
+    }
+  }
+  return {low:1-Math.exp(-power),high:1-Math.exp(-spray),pan:side/(power||1)};
+}
+
+function roofSound(x,y){
+  let nearest=100,pan=0;
+  for(const o of VIS){
+    if(!o.sp?.drip||o.gone)continue;
+    for(const [x0,y0,x1,y1,h] of o.sp.drip){
+      // Project each eave back down to the ground near the listener.
+      const ax=o.x+x0-x,ay=o.y+y0+h-y,dx=x1-x0,dy=y1-y0;
+      const u=clamp(-(ax*dx+ay*dy)/(dx*dx+dy*dy||1),0,1);
+      const d=Math.hypot(ax+u*dx,ay+u*dy);
+      if(d<nearest){nearest=d;pan=clamp((ax+u*dx)/42,-.8,.8)}
+    }
+  }
+  return {level:smst(1-nearest/100)**2,pan};
+}
+
+function localWeatherSound(lvl,set,rain,trees,now){
+  const c=culvertSound(R.x,R.y);
+  const roof=rain>.005?roofSound(R.x,R.y):{level:0,pan:0};
+  const patter=roof.level*Math.sqrt(rain);
+  function stereo(layer,level,pan){
+    lvl(layer,level,.32);
+    if(!layer.on)return;
+    for(let i=0;i<2;i++)set(layer.parts[i].gain,Math.sqrt(.5*(1+(i?pan:-pan))),.22);
+  }
+  stereo(SND.pipe,.34*c.low*(1+.07*Math.sin(now*1.8)),c.pan);
+  stereo(SND.outflow,.48*c.high,c.pan);
+  stereo(SND.roof,.46*patter,roof.pan);
+  if(patter>.02&&Math.random()<patter*.86)
+    shot(SND.knock,0,.065,(.018+.046*Math.random())*patter,
+      {rate:1.75*cents(360),pan:roof.pan+rp(.15),hp:380,at:Math.random()*.09,fade:.002});
+  if(trees*rain>.01&&Math.random()<trees*rain*.64&&SND.hits?.length)
+    shot(SND.buf.rain_leaves,SND.hits[Math.floor(Math.random()*SND.hits.length)],.1,
+      .16*trees*Math.sqrt(rain),{rate:cents(240),pan:rp(.9),lp:3900,fade:.004});
+}
+
+// Twelve teeth per wheel revolution. Count distance so slowing down also
+// changes the timing. A little runout makes every twelfth click stronger.
+function freehub(material){
+  if(!SND.pawl||R.foot||!R.coast){R.clickDistance=0;return}
+  const spacing=6.5*TAU/12;
+  R.clickDistance=(R.clickDistance||0)+R.travel;
+  while(R.clickDistance>=spacing){
+    R.clickDistance-=spacing;
+    R.tooth=((R.tooth||0)+1)%12;
+    const speed=Math.min(1,R.v/40);
+    shot(SND.pawl,0,.024,(R.tooth?.043:.064)*(.32+.68*speed),
+      {rate:cents(60),lp:3050+1200*speed,pan:-.06,fade:.00045});
+    if(R.braking&&R.v>10&&!(R.tooth%3)){
+      const wood=material==='timber',soft=material==='mud';
+      if(SX.buf.white)shot(SX.buf.white,0,.09,(wood?.043:soft?.034:.02)*speed,
+        {lp:wood?2020:soft?540:1210,hp:wood?1150:120,fade:.02});
+    }
+  }
+}
 // END engine/trail_audio.js
 let LKS = 0; function leafKick() { if (!SND.on || !SND.ready || !SND.buf.leaves || t - LKS < .07) return; LKS = t; const b = SND.buf.leaves; shot(b, Math.random() * (b.duration - .2), .05 + Math.random() * .07, .04 + .04 * Math.random(), { rate: 1 + Math.random() * .3, pan: rp(.25), fade: .008, to: SND.crunchIn }) }
 // ---- the camp's own sounds, placed where they come from: real recordings (snd/CREDITS.txt) of a campfire crackling, rain
@@ -10835,6 +11487,7 @@ function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); if (!S
   set(SND.fogLP.frequency, Math.max(3500, 14000 - 6000 * fog - 3000 * night), 3);
   const gl = clamp(.55 + .45 * g * Math.min(1.6, wl), 0, 1.4);
   if(doP)SND.T.canopy=trailCanopy(R.x,R.y);
+  if(doP) localWeatherSound(lvl,set,live?r:0,SND.T.canopy,T0);
   const trees=SND.T.canopy,open=1-trees;
   lvl(SND.reeds, open*(.008+.105*Wd*gl)*(1-.69*r),1.2);
   lvl(SND.windT, (.075 + .5 * Math.pow(Wd, .8) * gl) * (1 - .45 * r) * (1 - .4 * fog) * (.25+.84*trees), 1.6); set(SND.windT.f[0].frequency, 2200 + 8000 * Wd * (.4 + .6 * g), 2);
@@ -10848,15 +11501,15 @@ function sndUpdate(dt) { if (SND.on && SND.ctx && SND.ready) sndCamp(dt); if (!S
   { let lk = 1e9; for (const L of layersNear(R.x, R.y)) if (L.mat === 'lake') lk = Math.min(lk, layerD(L, R.x, R.y)); const wl = clamp(1 - Math.max(0, lk) / 90, 0, 1) * (.35 + .4 * Math.min(1, WIND.s * 1.5)); // (the water of a big lake lapping, near its shore)
     lvl(SND.stream, .32 * Math.max(prox * prox, Math.min(1.4, fl * fl), wl * wl * (.72 + .28 * Math.sin(WS.ph * TAU))), 1.2) }
   lvl(SND.rumble, .05 * sp * (1 - .6 * r), .6); lvl(SND.hiss, .012 * WET * sp * (1 - .5 * r), .8);
-  const material=trailMaterial(R.surf,R.surf==='forest'?standAt(R.x,R.y):null,INPUD);
+  const material=(!R.foot&&!INPUD&&R.road?.tone)||trailMaterial(R.surf,R.surf==='forest'?standAt(R.x,R.y):null,INPUD);
   const [resonance,cutoff,volume]=trailMaterials[material];
-  lvl(SND.roll,sp*volume*(1-.45*r),.08);
+  lvl(SND.roll,sp*volume*(1-.45*r)*(R.foot?1:.8+.65*(R.road?.rough||0)+(R.braking?.52:0)),.08);
   set(SND.roll.f[0].frequency,resonance,.06);
   set(SND.roll.f[1].frequency,cutoff,.06);
   lvl(SND.slosh, Math.min(1,sp)*(material==='water' ? .23:material==='mud' ? .105:0),.13);
   if (doP) { const side = WINDX * clamp(Wd * 2, 0, 1) * .25; for (const L of [SND.reeds, SND.windT, SND.windL, SND.rainLv, SND.rainLt, SND.rainHv, SND.stream]) { if (!L.on) continue; for (let i = 0; i < 2; i++) { const m = 1 + .3 * Math.sin(T0 * (i ? .0371 : .0233) + L.ph * (i + 1)) + .12 * Math.sin(T0 * (i ? .113 : .089) + L.ph * 3), sd = (L === SND.windT || L === SND.windL) ? (i ? 1 - side : 1 + side) : 1; sp_(L.parts[i].gain, .71 * m * sd, 2) } } }
   if (!live) return; const T = SND.T;
-  trailMotion(dt,sp,material);
+  trailMotion(dt,sp,material); freehub(material);
   T.pecker -= dt; if (T.pecker <= 0) { T.pecker = 45 + Math.random() * 75; if (trees>.4 && r < .15 && fog < .6 && Wd < .75 && LT.day > .6) woodpecker() }
   T.owl -= dt; if (T.owl <= 0) { const nt = LT.day < .4; T.owl = nt ? 35 + Math.random() * 45 : 60 + Math.random() * 90; if ((nt || fog > .45 || WX.cloud > .7) && r < .3 && Wd < .6 && (nt || Math.random() < .6)) owl() }
   if (r <= .05 && WET > .15) { T.drip -= dt; if (T.drip <= 0) { T.drip = (.35 + Math.random() * 1.4) / WET; drip() } } }
@@ -10869,9 +11522,21 @@ const elPlace = $('placeName'); let PLACEK = '';
 function placeHud() { let n; const isle = DAMR.pts ? isleAt(R.x, R.y) : 0; if (inPlace(R.x, R.y, 30)) n = placeOf(R.x, R.y).P.name; else if (matAt(R.x, R.y) === 'dam') n = 'Дамба через залив'; else if (isle) n = isle === 1 ? 'Сосновый островок' : 'Второй остров'; else { const m = matAt(R.x, R.y), S = standAt(R.x, R.y); n = m === 'bridge' ? 'Мост' : m === 'bog' ? 'Болото' : m === 'brook' ? 'Ручей' : m === 'road' ? (layerAt(R.x, R.y).L?.trail || layerAt(R.x, R.y).L?.wroad ? 'Лесная дорога' : 'Просёлок') : m === 'path' ? 'Тропинка' : ({ spruce: 'Ельник', mixed: 'Смешанный лес', hazel: 'Орешник', bor: 'Сосновый бор', birch: 'Березняк' })[S.id] || 'Лес' }
   if (n !== PLACEK) { PLACEK = n; elPlace.textContent = n } }
 const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-function windText() { const i = WINDS.reduce((b, w, k) => Math.abs(w[1] - WIND.s) < Math.abs(WINDS[b][1] - WIND.s) ? k : b, 0), ar = ARROWS[((Math.round(Math.atan2(WINDY, WINDX) / (Math.PI / 4)) % 8) + 8) % 8], tt = WX.now ? ' · ' + tempText(WX.now.temp) : ''; return (i === 0 ? 'штиль' : '<b>' + ar + '</b> ' + WINDS[i][0] + ' ветер') + tt }
+function windText() { const i = WINDS.reduce((b, w, k) => Math.abs(w[1] - WIND.s) < Math.abs(WINDS[b][1] - WIND.s) ? k : b, 0), ar = ARROWS[((Math.round(Math.atan2(WINDY, WINDX) / (Math.PI / 4)) % 8) + 8) % 8], tt = WX.now ? ' · ' + tempText(WX.now.temp) : ''; return (i === 0 ? 'штиль' : '<b style="transform:rotate('+ARROWS.indexOf(ar)*45+'deg)">→</b> ' + WINDS[i][0] + ' ветер') + tt }
 const bSnd = $('bSound'), bP = $('bPause'), bW = $('bWeather'), bT = $('bTime'), bWd = $('bWind'), bDev = $('bDev');
-function togglePause() { paused = !paused; bP.textContent = paused ? 'Дальше' : 'Пауза' }
+function togglePause(){
+  if(INTRO.on||!elLoad.hidden)return;
+  paused=!paused;clearControls();last=performance.now();resetFrameTiming();
+  bP.textContent=paused?'Продолжить':'Пауза';
+  document.body.classList.toggle('paused',paused);
+  if(SND.ctx&&SND.on){if(paused)SND.ctx.suspend();else SND.ctx.resume()}
+  ACTK='';heroActHud();
+}
+document.addEventListener('click',e=>{
+  if(paused&&!INTRO.on&&e.target!==bP&&!e.target.closest('dialog')){
+    e.preventDefault();e.stopImmediatePropagation();
+  }
+},true);
 bP.onclick = togglePause;
 bW.onclick = () => { const prev = WX.mode; WX.mode = ORDER[(ORDER.indexOf(WX.mode) + 1) % ORDER.length]; if (WX.mode === 'auto' && prev !== 'auto') { WX.cur = prev; WX.timer = wxLen(prev) } bW.innerHTML = 'Погода: <b>' + (WX.mode === 'auto' ? 'авто' : STATES[WX.mode].n.toLowerCase()) + '</b>' };
 bT.onclick = () => { const i = (DAYMODES.findIndex(m => m[0] === DAY.mode) + 1) % DAYMODES.length; DAY.mode = DAYMODES[i][0]; bT.innerHTML = 'Время: <b>' + DAYMODES[i][1] + '</b>' };
@@ -10880,7 +11545,7 @@ bSnd.onclick = () => { try { if (!SND.ctx) { bSnd.innerHTML = 'Звук: <b>за
   SND.on = !SND.on; if (SND.on) { if(SND.T)SND.T.stepN=R.stepN; SND.ctx.resume() } else if (SND.ready) muteHillMaster(); if (SND.ready) bSnd.innerHTML = 'Звук: <b>' + (SND.on ? 'вкл' : 'выкл') + '</b>' } catch (e) { bSnd.innerHTML = 'Звук: <b>недоступен</b>' } };
 // ---- the touch stick: appears where the thumb lands (not on the buttons), follows the thumb, gone when it lifts ----
 const elStick = $('stick'), elKnob = $('knob');
-cvs.addEventListener('pointerdown', e => { if (DEV.on && e.pointerType === 'mouse') { devPick(e); return } if (e.pointerType === 'mouse') return; STICK.on = true; STICK.id = e.pointerId; STICK.x0 = e.clientX; STICK.y0 = e.clientY; STICK.dx = STICK.dy = 0; cvs.setPointerCapture(e.pointerId);
+cvs.addEventListener('pointerdown', e => { if (paused||busyBike()||STICK.on)return; if (DEV.on && e.pointerType === 'mouse') { devPick(e); return } if (e.pointerType === 'mouse') return; STICK.on = true; STICK.id = e.pointerId; STICK.x0 = e.clientX; STICK.y0 = e.clientY; STICK.dx = STICK.dy = 0; cvs.setPointerCapture(e.pointerId);
   elStick.style.left = (e.clientX - 50) + 'px'; elStick.style.top = (e.clientY - 50) + 'px'; elStick.hidden = false; elKnob.style.transform = 'translate(0px,0px)' });
 cvs.addEventListener('pointermove', e => { if (!STICK.on || e.pointerId !== STICK.id) return; let dx = e.clientX - STICK.x0, dy = e.clientY - STICK.y0; const m = Math.hypot(dx, dy); if (m > 46) { dx *= 46 / m; dy *= 46 / m } STICK.dx = dx; STICK.dy = dy; elKnob.style.transform = `translate(${dx}px,${dy}px)` });
 const stickUp = e => { if (e.pointerId !== STICK.id) return; if (DEV.on && Math.hypot(STICK.dx, STICK.dy) < 6) devPick(e); STICK.on = false; STICK.dx = STICK.dy = 0; elStick.hidden = true };
@@ -10890,6 +11555,21 @@ let HINTK = '';
 function hintUpdate() { let best = null, bd = 1e9, bw = null; for (const W of PLW) for (const p of W.P.poi || []) { const [x, y] = W.toW(p.x, p.y), d = Math.hypot(R.x - x, R.y - y); if (d < p.r && d < bd) { bd = d; best = p; bw = W } }
   let k = best ? bw.pre + best.id : ''; let name = best ? best.name : '', text = best ? best.hint : '';
   if (!best) for (const W of PLW) for (const e of W.P.exits || []) { const [x, y] = W.toW(e.x, e.y); if (Math.hypot(R.x - x, R.y - y) < 60) { k = W.pre + 'exit-' + e.id; name = 'Дальше: ' + e.to; text = (e.km ? e.km.toString().replace('.', ',') + ' км · ' : '') + (e.road && JOINED.has(W.pre + e.road) ? 'по лесной дороге' : 'здесь тропа уйдёт в общую карту'); break } }
+  if(t<noticeUntil){HINTK='notice';return}
+  if(issued&&best?.id==='orders'){
+    k='orders-issued';name='У крыльца';text='От крыльца мимо ворот идёт дорога к бухте.';
+  }
+  if(!issued&&GAMEMODE){
+    const w=NPCS.find(n=>n.id==='warden');
+    const d=w?Math.hypot(R.x-w.x,R.y-w.y):Infinity;
+    if(d>=23)caretakerTalk=false;
+    if(d<23){
+      k=caretakerTalk?'offer':'talk';name='Смотритель';
+      text=caretakerTalk?'Бери мой старый. До бухты довезёт. На мокрых досках тормози заранее.':'Подойди, Рома. Я тебе велосипед оставил.';
+    }else if(d<220&&(!best||best.id==='rental')){
+      k='guide';name='У крыльца';text='За велосипедом к смотрителю в зелёной куртке. Он бывает у доски объявлений.';
+    }
+  }
   if (k !== HINTK) { HINTK = k; elHint.hidden = !k; elHintN.textContent = name; elHintT.textContent = text } }
 
 // ================= the developer's view: metres, names, footprints =================
@@ -10915,9 +11595,24 @@ function drawMap() { if (!MAPX || t - mapT < .35) return; mapT = t; const g = MA
   for (const L of order) { const col = { lake: '#3d6a86', pond: '#3d6a86', river: '#4f7f96', brook: '#5f8fa6', bog: '#3e3a26', glade: '#56663a', road: '#c9954a', path: '#b89a6a', bridge: '#a87a4a', gravel: '#8a867c', beach: '#c8b88a', dam: '#8f8676' }[L.mat]; if (!col) continue; g.fillStyle = g.strokeStyle = col;
     if (L.ellipse) { const [ex, ey, rx, ry] = L.ellipse; g.beginPath(); g.ellipse(X(ex), Y(ey), Math.max(1, rx / K), Math.max(1, ry / K), 0, 0, TAU); g.fill() }
     else if (L.line) { g.lineWidth = Math.max(1, L.w * 2 / K); g.lineCap = 'round'; g.beginPath(); L.line.forEach((p, k) => k ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke() } }
-  g.fillStyle = '#f2e4c8'; g.fillRect(Math.round(X(R.x)) - 1, Math.round(Y(R.y)) - 1, 3, 3); g.fillStyle = '#e3a03c'; g.fillRect(Math.round(X(R.x + Math.sin(R.psi) * 30)), Math.round(Y(R.y - Math.cos(R.psi) * 30)), 1, 1) }
+  g.fillStyle = '#f2e4c8';
+  if(BIKE){
+    const ax=X(R.x),ay=Y(R.y),dx=X(BIKE.x)-ax,dy=Y(BIKE.y)-ay;
+    const k=Math.min(1,(MW*.5-5)/(Math.abs(dx)||1),(dy>0?MH-ay-5:ay-5)/(Math.abs(dy)||1));
+    const scale=Math.max(k,9/(Math.hypot(dx,dy)||1));
+    const bx=Math.round(ax+dx*scale),by=Math.round(ay+dy*scale);
+    if(scale>1){g.strokeStyle='#344656';g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke()}
+    g.strokeStyle='#13222f';g.lineWidth=2;g.fillStyle='#73d7ff';
+    g.beginPath();g.moveTo(bx,by-4);g.lineTo(bx+4,by);g.lineTo(bx,by+4);g.lineTo(bx-4,by);g.closePath();g.stroke();g.fill();
+  }
+  g.fillStyle='#ffecbf';g.fillRect(Math.round(X(R.x)) - 1, Math.round(Y(R.y)) - 1, 3, 3); g.fillStyle = '#e3a03c'; g.fillRect(Math.round(X(R.x + Math.sin(R.psi) * 30)), Math.round(Y(R.y - Math.cos(R.psi) * 30)), 1, 1) }
+$('bBrake').onpointerdown=e=>{
+  if(paused||busyBike())return;
+  e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);R.handBrake=true;
+};
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('bBrake').addEventListener(ev,()=>R.handBrake=false);
 $('bAct').addEventListener('click', e => { e.preventDefault(); heroAct() });
-{ const bR = $('bBack'), on = e => { e.preventDefault(); REVHOLD = true }, off = () => { REVHOLD = false }; bR.addEventListener('pointerdown', on); bR.addEventListener('pointerup', off); bR.addEventListener('pointerleave', off); bR.addEventListener('pointercancel', off) }
+{ const bR = $('bBack'), on = e => { e.preventDefault(); if(!paused&&!busyBike())REVHOLD = true }, off = () => { REVHOLD = false }; bR.addEventListener('pointerdown', on); bR.addEventListener('pointerup', off); bR.addEventListener('pointerleave', off); bR.addEventListener('pointercancel', off) }
 const m1 = v => (v / 10).toFixed(1).replace('.', ',');
 // where a point is on the dam's way (from the turning off the village road): how far along it and how far to the right (+) or the
 // left of its middle line, going along it (px); null if it is more than 22 m off it
@@ -11111,15 +11806,19 @@ function bgCheck() { if (!BGBUSY || !libT || t - bgT < .5) return; bgT = t; BGBU
 // (LONGLOG: the last long frames, where the rider was and what took the time, for the developer's tools)
 const WHY = {}, FT = {}, LONGLOG = []; let ftT = 0; const ft = k => { const n = performance.now(); FT[k] = (FT[k] || 0) + n - ftT; ftT = n };
 function frame(now) {
-  if (now - last > 100 && last > 0) { LONGF++; if (!BGBUSY) LONGF2++; let bk = 'gc/браузер', bv = 25; for (const k in FT) if (FT[k] > bv) { bv = FT[k]; bk = k } WHY[bk] = (WHY[bk] || 0) + 1; LONGLOG.push([Math.round(now - last), Math.round(R.x), Math.round(R.y), Object.entries(FT).filter(e => e[1] > 8).map(e => e[0] + ' ' + Math.round(e[1])).join(', ')]); if (LONGLOG.length > 80) LONGLOG.shift() } for (const k in FT) FT[k] = 0; ftT = performance.now(); const rdt = clamp((now - last) / 1000, 0, .05); last = now; FDT += (rdt - FDT) * .05; const dt = Math.abs(rdt - FDT) < FDT * .3 ? FDT : rdt; LASTDT = paused ? 0 : dt;
+  if (now - last > 100 && last > 0) { LONGF++; if (!BGBUSY) LONGF2++; let bk = 'gc/браузер', bv = 25; for (const k in FT) if (FT[k] > bv) { bv = FT[k]; bk = k } WHY[bk] = (WHY[bk] || 0) + 1; LONGLOG.push([Math.round(now - last), Math.round(R.x), Math.round(R.y), Object.entries(FT).filter(e => e[1] > 8).map(e => e[0] + ' ' + Math.round(e[1])).join(', ')]); if (LONGLOG.length > 80) LONGLOG.shift() } for (const k in FT) FT[k] = 0; ftT = performance.now();
+  // Physics caps a frame at 50 ms. The day still follows foreground play time on slow devices.
+  const elapsed = document.hidden ? 0 : Math.max(0, (now - last) / 1000);
+  const rdt = Math.min(elapsed, .05); last = now; FDT += (rdt - FDT) * .05; const dt = Math.abs(rdt - FDT) < FDT * .3 ? FDT : rdt; LASTDT = paused ? 0 : dt;
+  if(paused&&!INTRO.on){resetFrameTiming();requestAnimationFrame(frame);return}
   if (!paused) { t += dt;
-    const gm = stepDay(dt), auto = WX.mode === 'auto'; WX.now = wxNow(); if (auto) WX.cur = WX.now.name;
+    const gm = stepDay(DAY.mode === 'cycle' ? elapsed : dt), auto = WX.mode === 'auto'; WX.now = wxNow(); if (auto) WX.cur = WX.now.name;
     const tgt = auto ? WX.now : STATES[WX.mode], kk = tc => Math.min(1, auto ? gm / tc : dt * .22), mist = 0;
     WX.rain += (tgt.rain - WX.rain) * kk(10); WX.fog += (Math.max(tgt.fog, tgt.fog + mist) - WX.fog) * kk(30); WX.cloud += (tgt.cloud - WX.cloud) * kk(25);
     stepWind(dt, gm); stepRays(dt, gm);
     PUD = clamp(PUD + (WX.rain > .1 ? gm * WX.rain * .035 : -gm * .0045 * (1 - .5 * WX.cloud) * (.4 + .6 * LT.day)), 0, 1);
     if (WX.rain > .08) { const cap = Math.min(1, .12 + WX.rain * .92); if (WET < cap) WET = Math.min(cap, WET + gm * WX.rain * .045); else WET = Math.max(cap, WET - gm * .006) } else WET = Math.max(0, WET - gm * .011 * (1 - .55 * WX.cloud) * (1 - .5 * WX.fog) * (.3 + .7 * LT.day));
-    ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) { if (!BIKE || Math.hypot(BIKE.x - R.x, BIKE.y - R.y) > 18 || wantDir(true)) { R.mountReq = false; AUTOW = null; R.mwT = 0 } else mountTry(dt) } if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(dt); stepStand(dt); stepRider(dt) } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
+    ft('погода'); regionsAbout(R.x, R.y); ft('мир: участки'); if (R.xf) { if (R.xf.k === 'hold') { if (!R.foot || R.v > .4 && !R.mountReq) R.xf = null } else { R.xf.t += dt; if (R.xf.t > .32) R.xf = null } } if (R.dm) stepDM(dt); else if (R.foot) { if (R.mountReq) mountTry(dt); if (R.foot) stepFoot(dt) } else { if (R.offReq) offStep(); if(!R.dm){stepStand(dt);stepRider(dt)} } stepBrush(dt); stepLife(dt); stepCam(dt); fireSched(); stepFireRain(dt, gm); stepNpcs(dt); stepBreath(dt); stepCows(dt); stepHens(dt); stepDogs(dt); stepGates(dt); stepSparks(dt); stepSmoke(dt); stepPuddleRide(dt); stepDrips(dt); stepLeaves(dt, VIS); stepRain(dt) } ft('движение');
   sndUpdate(dt); ft('звук'); rWarm(); heroWarm(paused ? (INTRO.on ? 2 : 8) : 2.5); if (!INTRO.on) dmWarm(); ft('велосипедист'); buildSome(paused ? (INTRO.on ? 3 : 8) : 4); ft('фоновая сборка');
   if (INTRO.on) { resetFrameTiming(); requestAnimationFrame(frame); return } // (the story covers the window: the world behind it is not drawn, only made ready a little at a time)
   scrT(); ctx.fillStyle = '#1a1612'; ctx.fillRect(0, 0, W, H);
@@ -11149,8 +11848,31 @@ function frostChunk(ci, cj) { const key = ckey(ci, cj); let cv = FROSTC.get(key)
     const road = m === 'road' || m === 'gravel' || m === 'track' ? .3 : m === 'path' || m === 'dirt' ? .5 : 1, n = vn(x * .07, y * .07, SEED + 1301) * .65 + vn(x * .25, y * .25, SEED + 1302) * .35, cover = clamp((n - .35) * 1.5, 0, .85) * road, b = .55 * h2(x, y, SEED + 1304) + .45 * bay(x, y);
     if (cover > b) { const i = (r * CK + c) * 4, hi = h2(x, y, SEED + 1303) < .04 * cover; d[i] = hi ? 246 : 214; d[i + 1] = hi ? 250 : 226; d[i + 2] = hi ? 255 : 236; d[i + 3] = hi ? 255 : Math.round(120 + 90 * cover) } }
   g.putImageData(img, 0, 0); FROSTC.set(key, cv); return cv }
-function drawFrost(cx0, cy0) { if (FROST < .02) return; ctx.globalAlpha = smst(FROST) * .7;
-  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) ctx.drawImage(frostChunk(ci, cj), ci * CK, cj * CK);
+const frostMask=document.createElement('canvas'), frostG=frostMask.getContext('2d');
+function drawFrost(cx0, cy0) {
+  if (shadedFrost < .02) return;
+  const open=smst(FROST)*.7, extra=smst(shadedFrost)*.7-open;
+  // Only static shadows. A passing rider must never leave a moving white patch.
+  const sun=SHSET.filter(([v])=>v!==MOONV), weight=sun.reduce((a,s)=>a+s[1],0);
+  if (frostMask.width!==CK || frostMask.height!==CK) frostMask.width=frostMask.height=CK;
+  ctx.globalAlpha=open;
+  for (let cj = Math.floor(cy0 / CK); cj <= Math.floor((cy0 + H) / CK); cj++) for (let ci = Math.floor(cx0 / CK); ci <= Math.floor((cx0 + W) / CK); ci++) {
+    const ice=frostChunk(ci,cj);
+    if(open>.001)ctx.drawImage(ice,ci*CK,cj*CK);
+    if(extra<.002||!weight)continue;
+    frostG.clearRect(0,0,CK,CK);
+    frostG.globalCompositeOperation='lighter';
+    for(const [v,a] of sun){
+      frostG.globalAlpha=a/weight;
+      frostG.drawImage(shadowChunk(ci,cj,v),0,0);
+    }
+    frostG.globalAlpha=1;
+    frostG.globalCompositeOperation='source-in';
+    frostG.drawImage(ice,0,0);
+    ctx.globalAlpha=extra/(1-open);
+    ctx.drawImage(frostMask,ci*CK,cj*CK);
+    ctx.globalAlpha=open;
+  }
   ctx.globalAlpha = 1; if (FROSTC.size > 80) for (const k of FROSTC.keys()) { const ci = k % 65536 - 32768, cj = Math.floor(k / 65536) - 32768; if (Math.abs(ci * CK - cx0) > 900 || Math.abs(cj * CK - cy0) > 900) FROSTC.delete(k) } }
 
 // ---- winter moths at the lights ----
@@ -11177,7 +11899,52 @@ function drawRings() { for (const q of RINGS) { const u = q.t / q.life;
     for (let i = 0; i < n; i++) { const ang = i / n * TAU; ctx.fillRect(Math.round(q.x + Math.cos(ang) * rad), Math.round(q.y + Math.sin(ang) * rad * .5), 1, 1) }
     if (q.k && q.t < .1) { ctx.fillStyle = 'rgba(236,244,246,.85)'; ctx.fillRect(Math.round(q.x), Math.round(q.y) - (q.t < .05 ? 1 : 2), 1, 1) } } } // (the splash thrown up in the middle)
 
-function stepLife(dt) { stepMoths(dt); stepRings(dt); stepGulls(dt); stepSquirrels(dt); stepBath(dt); stepBirds(dt); stepTracks(dt) }
+// BEGIN engine/shore.js
+// The eastern skiff moves across the sand on two runners. Keep the same
+// object, fitted collision boxes and draw order throughout the haul.
+const skiff=OBJS.find(o=>o.id==='buhta/boat-1');
+function stepSkiff(){
+  if(!skiff)return;
+  const o=skiff,h=DAY.h,land=smst((h-17.7)/.04)+1-smst((h-6.65)/.04);
+  const target=o.W.oy+245+Math.round(86*land);
+  if(o.y===target)return;
+  // A time preset can cross a whole evening in a few frames. Don't pull
+  // through either Roma or the bike even if the destination itself is free.
+  const occupied=p=>p&&Math.abs(p.x-o.x)<42&&p.y>Math.min(o.y,target)-24&&p.y<Math.max(o.y,target)+24;
+  if(occupied(R)||occupied(BIKE))return;
+  const dy=target-o.y;
+  bucketRemove(o);
+  if(o.s1){
+    shadowDirty(o);
+    for(const box of o.solids){box[1]+=dy;box[3]+=dy;if(box.raw)box.oy+=dy}
+  }
+  o.y=target;o.wy+=dy;o._wk=o._lf=undefined;
+  bucketAdd(o);
+  if(o.s1)shadowDirty(o);
+}
+function skiffSand(cx,cy){
+  if(!skiff||skiff.x<cx-25||skiff.x>cx+W+25)return;
+  const ox=skiff.x,oy=skiff.W.oy;
+  if(oy+331<cy||oy+268>cy+H)return;
+  const h=DAY.h,back=1-smst((h-7.5)/4.3);
+  const end=h<12?331:skiff.y;
+  ctx.save();
+  for(let y=oy+269;y<=end;y++){
+    const wobble=Math.round(1.3*Math.sin((y-oy)*.096));
+    for(const sign of [-1,1]){
+      const x=ox+sign*13+wobble;
+      if(matAt(x,y)!=='beach')continue;
+      const grain=h2(x,y,SEED+280);
+      ctx.globalAlpha=(.28+.36*grain)*(h<12?back:1);
+      ctx.fillStyle='#63412a';ctx.fillRect(x,y,grain<.3?1:2,1);
+      ctx.fillStyle='#ecd8a5';ctx.fillRect(x-1,y,1,1);
+      if(grain>.8){ctx.fillStyle='#ab8053';ctx.fillRect(x+2,y,2,1)}
+    }
+  }
+  ctx.restore();
+}
+// END engine/shore.js
+function stepLife(dt) { stepSkiff(); for(const wheel of millWheels)stepMillWheel(wheel,dt); stepMoths(dt); stepRings(dt); stepGulls(dt); stepSquirrels(dt); stepBath(dt); stepBirds(dt); stepTracks(dt) }
 // over the lit picture: the moths (in the lamplight they shine), the foxfire's specks; the birds over everything
 function drawLife() { worldT(); drawFoxDots(); drawGuardGlow(); drawMoths();
   drawBirdsHigh(); }

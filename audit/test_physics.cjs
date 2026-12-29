@@ -58,6 +58,24 @@ assert.equal(wedged.autoRev,0,'no automatic reverse without forward demand');
 const blocked=world(()=>[],(x,y)=>y < -12 ? obstacle : false);
 for(let i=0;i<10;i++) blocked.ride(wedged,.05,[0,-1,1],false,false,40,flat,0);
 assert.ok(wedged.autoRev>0 && wedged.v<0 && wedged.y>0,'reverse after sustained obstruction');
+blocked.ride(wedged,.05,null,true,false,40,flat,0);
+assert.equal(wedged.autoRev,0,'brake cancels automatic reverse');
+for (const hz of [30,60,120]) for (const speed of [0,-9,50]) {
+  const bike={...rider(),v:speed,autoRev:.9};
+  const slope={...flat,a:12,dx:1,dy:1};
+  for(let i=0;i<hz;i++){
+    const before=bike.v;
+    open.ride(bike,1/hz,[1,0,1],true,true,50,slope,0);
+    assert.ok(bike.v*before>=0 && Math.abs(bike.v)<=Math.abs(before));
+  }
+  assert.equal(bike.v,0);
+  assert.equal(bike.walk,false);
+  const stopped={...bike};
+  for(let i=0;i<hz;i++)open.ride(bike,1/hz,[1,0,1],true,true,50,slope,0);
+  assert.deepEqual(bike,stopped);
+  open.ride(bike,1/hz,null,false,true,50,flat,0);
+  assert.ok(bike.v<0);
+}
 const sliding=rider();
 sliding.v=20;
 const side=world(()=>[],(x,y)=>x>0 ? obstacle : false);

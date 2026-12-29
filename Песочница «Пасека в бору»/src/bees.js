@@ -1,59 +1,71 @@
 // Local coordinates, relative to the hive entrance. Keep the world RNG independent.
 const beeRandom = mulberry(Math.floor(Math.random() * 4294967296));
-const beeFlowers = PLACES.borovoe.objects.filter(o => o.p === 'aster');
-const apiaryBees = apiaryHives.flatMap(h => Array.from({length:2+Math.floor(beeRandom()*4)}, () => {
-  const radius = 19 + 34*beeRandom(), x = h.x, y = h.y-5;
-  return {x,y,hx:x,hy:y,radius,speed:14+beeRandom()*20, wing:beeRandom()*6,
-    flowers:beeFlowers.filter(f => Math.hypot(f.x-x,f.y-6-y) <= radius-4),
-    goal:'home', moving:false, wait:beeRandom()*3, hops:0};
+const beeFlowers=PLACES.borovoe.objects.filter(o=>o.p==='aster').map(f=>({
+  ...f,visits:0,heads:apiaryBlooms(f.seed).map(h=>({x:f.x+h.tip-14,y:f.y+h.top-13}))
+}));
+const apiaryBees=apiaryHives.flatMap(h=>Array.from({length:2+Math.floor(beeRandom()*4)},()=>{
+  const radius=200+100*beeRandom(),x=h.x,y=h.y-3.5;
+  return {x,y,hx:x,hy:y,radius,speed:32+beeRandom()*20,wing:beeRandom()*6,
+    threshold:beeRandom()*.93,pitch:198+beeRandom()*56,
+    flowers:beeFlowers.filter(f=>f.heads.every(a=>Math.hypot(a.x-x,a.y-y)<=radius)),
+    goal:'home',moving:false,wait:beeRandom()*5,hops:0,pollen:false};
 }));
 
-function beeTrip(b,home) {
-  const rand = beeRandom;
-  b.x0=b.x; b.y0=b.y;
-  if (home) {
-    b.goal='home'; b.tx=b.hx; b.ty=b.hy; b.hops=0;
-  } else {
-    if (b.goal==='home') b.hops=3+Math.floor(rand()*7);
-    b.hops--;
-    if (b.goal!=='flower' && b.flowers.length && rand()<.32) {
-      const f=b.flowers[Math.floor(rand()*b.flowers.length)];
-      b.goal='flower'; b.tx=f.x+rand()*6-3; b.ty=f.y-5-rand()*2;
-    } else {
-      b.goal='air';
-      const a=rand()*Math.PI*2, r=b.radius*Math.sqrt(rand());
-      // Alternate short darts and foraging flights.
-      const k=rand()<.48 ? .2+.24*rand() : 1;
-      b.tx=b.x+k*(b.hx+r*Math.cos(a)-b.x);
-      b.ty=b.y+k*(b.hy+r*Math.sin(a)-b.y);
-    }
-  }
-  // All three points of the quadratic curve stay inside the flight disc.
-  const dx=b.tx-b.x, dy=b.ty-b.y, bend=(rand()-.5)*1.3;
-  const cx=b.x-b.hx+dx*.5-dy*bend, cy=b.y-b.hy+dy*.5+dx*bend;
-  const scale=b.radius/Math.max(b.radius,Math.hypot(cx,cy));
-  b.cx=b.hx+cx*scale; b.cy=b.hy+cy*scale;
-  b.duration=.14+Math.hypot(dx,dy)/(b.speed*(.75+.6*rand()));
-  b.u=0; b.moving=true;
+function beeActivity(){
+  // Mild early October afternoons. A sunlit entrance is warmer than the air.
+  const warm=(WX.now?.temp??16)+2*LT.day*(1-(WX.cloud??0));
+  const ease=x=>smst(Math.max(0,Math.min(1,x)));
+  return ease((warm-9)/6)*ease((LT.day-.43)/.4)*ease(1-WX.rain/.04);
 }
 
-function stepApiary(dt) {
-  for (const b of apiaryBees) {
-    const shelter=LT.day<.45+.003*b.radius || WX.rain>.06+.003*b.radius;
-    if (shelter && b.goal!=='home') beeTrip(b,true);
-    if (!b.moving) {
-      if (shelter || (b.wait-=dt)>0) continue;
-      beeTrip(b,b.goal!=='home' && b.hops<=0);
+function beeTrip(b,home){
+  const rand=beeRandom;
+  b.x0=b.x;b.y0=b.y;
+  if(home){
+    if(b.patch){b.patch.visits--;b.previous=b.patch;b.patch=null}
+    b.goal='home';b.tx=b.hx;b.ty=b.hy;b.hops=0;
+  }else{
+    if(!b.patch){
+      // A new outing favours unoccupied patches, often across the clearing.
+      let best=-1;
+      for(const f of b.flowers){
+        const score=rand()*(f===b.previous ? .35 : 1)/(1+f.visits);
+        if(score>best){best=score;b.patch=f}
+      }
+      b.patch.visits++;
+      b.hops=1+Math.floor(rand()*3);
+    }else b.hops--;
+    const choices=b.patch.heads.filter(h=>Math.hypot(h.x-b.x,h.y-b.y)>2);
+    const head=choices[Math.floor(rand()*choices.length)]||b.patch.heads[0];
+    b.goal='flower';b.tx=head.x;b.ty=head.y;
+  }
+  const dx=b.tx-b.x,dy=b.ty-b.y,d=Math.hypot(dx,dy),bend=(rand()-.5)*.8;
+  const cx=b.x-b.hx+dx*.5-dy*bend,cy=b.y-b.hy+dy*.5+dx*bend;
+  const scale=b.radius/Math.max(b.radius,Math.hypot(cx,cy));
+  b.cx=b.hx+cx*scale;b.cy=b.hy+cy*scale;
+  b.duration=.23+d/(home?Math.max(36,b.speed):b.speed*(.8+.35*rand()));
+  b.lift=Math.min(8,1+d*.05);b.u=0;b.moving=true;
+}
+
+function stepApiary(dt){
+  const activity=beeActivity();
+  for(const b of apiaryBees){
+    const shelter=activity<=b.threshold;
+    if(shelter&&b.goal!=='home')beeTrip(b,true);
+    if(!b.moving){
+      if(shelter||(b.wait-=dt)>0)continue;
+      if(b.goal==='flower')b.pollen=true;
+      beeTrip(b,b.goal!=='home'&&b.hops<=0);
     }
     b.wing+=dt*(64+b.speed);
     b.u=Math.min(1,b.u+dt/b.duration);
-    const u=smst(b.u), v=1-u;
+    const u=.55*b.u+.45*smst(b.u),v=1-u;
     b.x=v*v*b.x0+2*v*u*b.cx+u*u*b.tx;
     b.y=v*v*b.y0+2*v*u*b.cy+u*u*b.ty;
-    if (b.u===1) {
+    if(b.u===1){
       b.moving=false;
-      b.wait=b.goal==='home' ? .6+3*beeRandom() :
-        b.goal==='flower' ? .5+1.6*beeRandom() : .05+.38*beeRandom();
+      if(b.goal==='home')b.pollen=false;
+      b.wait=b.goal==='home'?1+4*beeRandom():.85+1.6*beeRandom();
     }
   }
 }
@@ -63,11 +75,14 @@ function drawApiaryBees() {
   if (!place) return;
   for (const b of apiaryBees) {
     if (!b.moving && b.goal==='home') continue;
-    const px=Math.round(place.ox+b.x), py=Math.round(place.oy+b.y);
+    const lift=b.moving?Math.sin(Math.PI*b.u):0;
+    const px=Math.round(place.ox+b.x+lift*1.35*Math.sin(b.wing*.048));
+    const py=Math.round(place.oy+b.y-lift*(b.lift+Math.sin(b.wing*.065)));
     if (px<CAM.x-2 || px>CAM.x+W || py<CAM.y || py>CAM.y+H+1) continue;
     ctx.fillStyle='#553319'; ctx.fillRect(px,py,2,1);
     ctx.fillStyle='#ffd05a'; ctx.fillRect(px+(b.tx<b.x0?1:0),py,1,1);
-    if ((b.moving || b.goal==='air') && Math.sin(b.wing)>0) {
+    if(b.pollen)ctx.fillRect(px,py+1,1,1);
+    if (b.moving && Math.sin(b.wing)>0) {
       ctx.fillStyle='#ffefd2'; ctx.fillRect(px,py-1,1,1);
     }
   }
@@ -80,20 +95,20 @@ function apiaryPresence() {
   return smst(1-Math.hypot((R.x-w.ox-a)/220,(R.y-w.oy-z)/150));
 }
 
-// One small voice bank for the whole yard, plus a single close pass.
+// A muted hive chorus, soft distant flights and three individually panned voices.
 let beeAudio=null, beeTick=0;
 function createBeeAudio(A) {
   const bus=A.createGain(), sources=[];
   bus.connect(SND.master);
   const harmonics=[0,1,.62,.38,.28,.16,.13,.09,.04];
   const wave=A.createPeriodicWave(new Float32Array(harmonics.length),new Float32Array(harmonics));
-  function layer(pitches) {
+  function layer(pitches,soft=false) {
     const gain=A.createGain(), pan=A.createStereoPanner ? A.createStereoPanner() : null;
     gain.gain.value=0;
     if (pan) { gain.connect(pan); pan.connect(bus) } else gain.connect(bus);
     let voice;
     for (const hz of pitches) {
-      voice=A.createOscillator(); voice.setPeriodicWave(wave);
+      voice=A.createOscillator(); if(soft)voice.type='triangle';else voice.setPeriodicWave(wave);
       voice.frequency.value=hz;
       const wobble=A.createOscillator(), depth=A.createGain();
       wobble.frequency.value=.9+Math.random()*5;
@@ -104,7 +119,7 @@ function createBeeAudio(A) {
     }
     return {gain:gain.gain,pan:pan?.pan,pitch:voice.frequency};
   }
-  return {bus,sources,hive:layer([183,196,209,221,233]),pass:layer([250]),idle:0};
+  return {bus,sources,hive:layer([169,186,202,214],true),far:layer([196,218,237],true),passes:[222,235,248].map(p=>layer([p])),idle:0};
 }
 
 function updateApiaryAudio(dt) {
@@ -114,33 +129,48 @@ function updateApiaryAudio(dt) {
   beeTick+=dt;
   if (beeTick<.05 && live) return;
   const step=beeTick; beeTick=0;
-  let volume=0, side=0, nearest=32, fly=null;
-  if (live) {
-    const x=R.x-w.ox, y=R.y-w.oy-5;
-    for (const h of apiaryHives) {
-      const dx=h.x-x, d=Math.hypot(dx,h.y-5-y);
-      const weight=smst(1-d/125)**2;
-      volume+=weight; side+=weight*clamp(dx/60,-.85,.85);
+  let volume=0,side=0,far=0,farSide=0,airborne=0;
+  const close=[];
+  if(live){
+    const x=R.x-w.ox,y=R.y-w.oy-5;
+    for(const h of apiaryHives){
+      const dx=h.x-x,d=Math.hypot(dx,h.y-3.5-y);
+      const weight=smst(1-d/112)**2;
+      volume+=weight;side+=weight*clamp(dx/60,-.85,.85);
     }
-    for (const b of apiaryBees) {
-      if (!b.moving && b.goal!=='air') continue;
-      const d=Math.hypot(b.x-x,b.y-y);
-      if (d<nearest) { nearest=d; fly=b }
+    for(const b of apiaryBees){
+      if(!b.moving)continue;
+      airborne++;
+      const dx=b.x-x,d=Math.hypot(dx,b.y-y);
+      if(d>112)continue;
+      const weight=smst(1-d/112)*smst(d/38);
+      far+=weight;farSide+=weight*clamp(dx/66,-.8,.8);
+      if(d<40)close.push({b,dx,d});
     }
   }
-  const activity=smst((LT.day-.44)/.28)*smst(1-WX.rain/.32);
-  const hum=.017*(1-Math.exp(-volume)) * activity;
-  const pass=.044*smst(1-nearest/32);
-  if (!beeAudio && !(hum+pass)) return;
-  const m=beeAudio ||= createBeeAudio(A), now=A.currentTime;
+  const hum=.016*(1-Math.exp(-volume))*Math.min(1,airborne/10);
+  const distant=.007*(1-Math.exp(-far*.56));
+  if(!beeAudio&&!(hum+distant+close.length))return;
+  const m=beeAudio ||= createBeeAudio(A),now=A.currentTime;
   m.hive.gain.setTargetAtTime(hum,now,live ? .23 : .04);
-  m.pass.gain.setTargetAtTime(pass,now,.065);
-  if (volume) m.hive.pan?.setTargetAtTime(side/volume,now,.17);
-  if (fly) {
-    m.pass.pan?.setTargetAtTime(clamp((w.ox+fly.x-R.x)/20,-.9,.9),now,.08);
-    m.pass.pitch.setTargetAtTime(209+fly.speed+27*Math.sin(Math.PI*fly.u),now,.09);
+  m.far.gain.setTargetAtTime(distant,now,.14);
+  if(volume)m.hive.pan?.setTargetAtTime(side/volume,now,.17);
+  if(far)m.far.pan?.setTargetAtTime(farSide/far,now,.17);
+  close.sort((a,b)=>a.d-b.d);close.length=Math.min(3,close.length);
+  // Keep the same oscillator on each bee when two cross paths.
+  for(const voice of m.passes){
+    if(!close.some(q=>q.b===voice.b))voice.b=null;
   }
-  m.idle=hum+pass ? 0 : m.idle+step;
+  for(const q of close){
+    const voice=m.passes.find(v=>v.b===q.b)||m.passes.find(v=>!v.b);
+    const approach=voice.b?clamp((voice.d-q.d)/step,-65,65):0;
+    voice.b=q.b;voice.d=q.d;
+    voice.pan?.setTargetAtTime(clamp(q.dx/17,-.94,.94),now,.045);
+    voice.pitch.setTargetAtTime(q.b.pitch+approach*.23+13*Math.sin(Math.PI*q.b.u),now,.075);
+  }
+  for(const voice of m.passes)
+    voice.gain.setTargetAtTime(voice.b ? .038*smst(1-voice.d/40)**2:0,now,.06);
+  m.idle=hum+distant+close.length ? 0 : m.idle+step;
   if (m.idle>2) {
     for (const source of m.sources) source.stop();
     m.bus.disconnect(); beeAudio=null;

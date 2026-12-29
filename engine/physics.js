@@ -61,8 +61,9 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
     const ranges = [];
     let target = 0, steering = 0, refused = false;
     r.walk = false;
-    if (r.autoRev > 0) r.autoRev -= dt;
-    if (reverse || r.autoRev > 0) {
+    if (brake) r.autoRev = 0;
+    else if (r.autoRev > 0) r.autoRev -= dt;
+    if (!brake && (reverse || r.autoRev > 0)) {
       target = -9;
       r.walk = true;
     } else if (want && !brake) {
@@ -78,11 +79,20 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
       }
     }
 
-    const acc = target > r.v ? (r.v < 0 ? 40 : 24) : brake ? 80 : (target < 0 || want) ? 30 : 12;
-    r.v += slope.a * dt;
+    const grip = r.road?.grip ?? 1;
+    const acc = brake ? 80 * grip : target > r.v ? (r.v < 0 ? 40 : 24 * Math.sqrt(grip))
+      : (target < 0 || want) ? 30 : (r.road?.drag ?? 12);
+    const ox = r.x, oy = r.y;
+    if (!brake) r.v += slope.a * dt;
     r.v += clamp(target - r.v, -acc * dt, acc * dt);
     r.steer += clamp(steering - r.steer, -dt * 2.4, dt * 2.4);
     const ds = r.v * dt, wob = wobble * clamp(r.v / 18, 0, 1);
+    // A held brake also pins the wheels against lateral slope drift.
+    if (brake && !r.v) {
+      r.blockT = 0;
+      r.forceTurn = 0;
+      return 0;
+    }
     const psi = r.psi + ds * Math.tan(r.steer + wob) / wheelbase;
     const x = r.x + Math.sin(psi) * ds + slope.dx * dt;
     const y = r.y - Math.cos(psi) * ds + slope.dy * dt;
@@ -106,13 +116,15 @@ function createPhysics({ bucketSize, objectsIn, prepare, terrainHit, inSolid, ga
       if (r.blockT > .4) { r.autoRev = .9; r.blockT = 0 }
     } else if (!refused) r.blockT = 0;
     r.psi = wrapA(r.psi);
-    return ds;
+    return Math.sign(ds) * Math.hypot(r.x-ox, r.y-oy);
   }
 
   function moveFoot(r, x, y, radius) {
     if (x === r.x && y === r.y) return;
     const ranges = [];
-    if (blocked(r.x, r.y, radius, ranges) || !blocked(x, y, radius, ranges)) {
+    const obstruction = blocked(x, y, radius, ranges);
+    if (!obstruction || (obstruction !== true && obstruction === blocked(r.x, r.y, radius, ranges)
+        && movingAway(r, obstruction, x, y))) {
       r.x = x; r.y = y;
     } else if (!blocked(x, r.y, radius, ranges)) {
       r.x = x; r.v *= .85;

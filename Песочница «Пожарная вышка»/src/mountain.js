@@ -16,7 +16,11 @@ function ridgeHeight(x,y){
  const a=Y<trackY(i,X)&&i>0?i-1:Y>trackY(i+1,X)&&i<3?i+1:i;
  const u=(Y-trackY(a,X))/(trackY(a+1,X)-trackY(a,X));
  const blend=smst((u-.17)/.66),h=trackLevel(a,X)*(1-blend)+trackLevel(a+1,X)*blend;
- const fade=smst(Math.min(X,2100-X)/400)*smst(Y/215)*smst((1360-Y)/73);
+ // The road from the mill skirts the mountain on the west and south.
+ // Let the west bank follow its bend. Preserve the full height of the
+ // switchback at x=532.5 and leave room for the foot of the last turn.
+ const west=318+.86*Math.max(0,Y-1230);
+ const fade=smst((X-west)/211)*smst((2100-X)/400)*smst(Y/215)*smst((1350-Y)/60);
  return h*fade+(1-fade)*(tLarge(x,y)+tMid(x,y));
 }
 // Rocks and the collision boundary follow the same irregular crest. The

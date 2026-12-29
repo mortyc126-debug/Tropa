@@ -74,22 +74,19 @@ def compose(base):
         modules.append(f'// {name}\n'+js+f'\nconst [{key}OX,{key}OY] = locate(PLACES.{key});\n')
     sandbox_motion.apply(rep)
     sandbox_layers.apply(rep)
-    rep("for (const o of OBJS) if (o.p === 'bike' &&", "for (const o of objsIn(R.x-16,R.y-16,R.x+16,R.y+16)) if (o.p === 'bike' &&")
     rep('for (const o of OBJS) if (pred(o))', 'for (const o of (SX.roofs ||= OBJS.filter(o=>["tent","van","car","zCar","wxVan"].includes(o.p)))) if (pred(o))')
     rep("near(o => o.p === 'van' || o.p === 'car')", "near(o => o.p !== 'tent')")
     rep('!base.flat ', 'base.flat !== true ')
     rep('f.flat || base.flat ?', 'f.flat || base.flat === true ?')
-    rep('const { blocked, ride, moveFoot }', 'const { blocked, ride, moveFoot, bikeBlocked }')
     rep('live && !R.foot ? R.v / 30', 'live && !R.foot ? Math.abs(R.v) / 30')
     rep('SND.master.gain.setTargetAtTime(0, SND.ctx.currentTime, .1);', 'muteApiaryMaster();')
     rep('last = performance.now(); resetFrameTiming() });', 'last = performance.now(); resetFrameTiming(); if (document.hidden && SND.ready) muteApiaryMaster() });')
     rep('stepSquirrels(dt); stepBath(dt);', "if (nearSite('koltso',R.x,R.y)) { stepSquirrels(dt); stepBath(dt) }")
     rep('!document.hidden) stepApiary(dt);', "!document.hidden && nearSite('borovoe',R.x,R.y)) stepApiary(dt);")
-    rep('if (o.sp && o.sp.pour) drawPour(o);', """if (o.p === 'wxMast' || o.p === 'wxSock') drawInstruments(o);
+    rep('if (o.sp && o.sp.pour) drawPour(o);', """if (o.p === 'wxBarograph' || o.p === 'wxSock') drawInstruments(o);
     if (o.p === 'mtTower') drawSignal(o);
     if (o.p === 'oxRod') drawFloat(o);
     if (o.sp && o.sp.pour) drawPour(o);""")
-    rep('WX.wind=WIND.s;GUSTPOS','stepInstruments(dt);WX.wind=WIND.s;GUSTPOS')
     rep('function stepBirds(dt) { if (!BSTART) bInit();', "function stepBirds(dt) { if (!BSTART) bInit(); if (nearSite('prioz',R.x,R.y)) visitCove(dt);")
     rep('drawWater(cx0, cy0); drawCulvertFlow', "drawWater(cx0, cy0); if (nearSite('prioz',R.x,R.y)) drawPads(cx0,cy0); drawCulvertFlow")
     rep('  drawTracks(cx0, cy0);', "  if (nearSite('shahty',R.x,R.y)) drawMineRails(); drawTracks(cx0, cy0);")
@@ -192,7 +189,7 @@ const placeTreeNear = (x, y, rr) => treesAt(x,y).some""")
     rep('const dw = MAPW.on ? mapwD(x, y) : -1, wet = dw < 0;', 'const dw = localWater(L,x,y), wet = dw < 0;')
     rep('c = bayColor(x, y, bayDist(x, y));', 'c = L.pit ? pitWater(x,y,d) : L.oxbow ? oxbowColor(x,y,d) : bayColor(x, y, bayDist(x, y));')
     rep('if (hh < p) { const lr', 'if (hh < p && siteScatter(x,y,hh,p)) { const lr')
-    rep('col = groundShade(groundColor(x, y), x, y, grid)', 'col = siteSurface(groundShade(groundColor(x, y), x, y, grid),x,y)')
+    rep('col = groundShade(groundColor(x, y, hit), x, y, grid)', 'col = siteSurface(groundShade(groundColor(x, y, hit), x, y, grid),x,y)')
     rep('function terrH(x, y, full = true) {', '''function terrH(x, y, full = true) {
   const z = hillHeight(x,y) ?? ridgeHeight(x,y) ?? pitLevel(x,y);
   if (z !== null) return z;
@@ -202,7 +199,7 @@ function terrainBase(x,y,full,mine=false) {''')
     rep('return (tLarge(x, y) + (tMid(x, y)', 'return ((mine?quarryGrade(x,y):0) + tLarge(x, y) + (tMid(x, y)')
     rep('ssm(6, 150, d) + rel', '(mine ? quarryShore(x,y) : ssm(6,150,d)) + rel')
     rep('return deckBlocked(x, y, rad) || npcBlocks(x, y, rad);', 'return hillHit(x,y,rad) || ridgeHit(x,y,rad) || pitHit(x,y,rad) || deckBlocked(x, y, rad) || npcBlocks(x, y, rad);')
-    rep('partOfDay(DAY.h) + slopeText()', 'partOfDay(DAY.h) + slopeText() + hillReadout() + ridgeReadout()')
+    rep('partOfDay(DAY.h) + slopeText()', "partOfDay(DAY.h) + (DEV.on?slopeText()+hillReadout()+ridgeReadout():'')")
     rep('else if (st < .03) c = PAL.stone[2] }', """else if (st < .03) c = PAL.stone[2];
     if (L.id === 'zales/square') c=zSquare(c,x,y);
     if (L.id === 'yuzhny/runway' || L.id === 'yuzhny/hangar-pad') c=runwayPixel(x-yuzhnyOX,y-yuzhnyOY,c);
@@ -215,5 +212,20 @@ function terrainBase(x,y,full,mine=false) {''')
     rep("hb.offsetHeight + 'px'", "(pitHudHeight = hb.offsetHeight) + 'px'")
     rep('<button id="bSeed"', '<button id="bAtlas" type="button">Карта <b>M</b></button><button id="bSeed"')
     rep('background:var(--plate);pointer-events:none}', 'background:var(--plate);cursor:pointer}')
-    rep('bDev.onclick = toggleDev;', 'bDev.onclick = toggleDev;\n'+(ENGINE/'atlas.js').read_text())
+    rep(html[html.index('  // signposts at the forks:'):html.index("  // the bridges' railing posts")], '')
+    rep("Вниз от указателя идёт", "Вдоль рельсов вниз идёт")
+    rep("За указателем поворот на вершину.", "Здесь поворот на вершину.")
+    rep("До Залесья три километра на север.", "На север уходит дорога к Залесью.")
+    rep("(e.km ? e.km.toString().replace('.', ',') + ' км · ' : '') + ", "")
+    rep('bDev.onclick = toggleDev;', 'bDev.onclick = toggleDev;\n'+(ENGINE/'routes.js').read_text()+'\n'+(ENGINE/'atlas.js').read_text())
+    rep('</style>\n<canvas id="scene"', (ENGINE/'portrait.css').read_text()+'\n</style>\n<canvas id="scene"')
+    rep('<button id="bPause"', '<button id="bSettings" type="button" aria-label="Погода, время и лес" aria-expanded="false">···</button><button id="bPause"')
+    rep('function resize() { const cw = innerWidth,', (ENGINE/'portrait.js').read_text()+'\nfunction resize() { const cw = fieldWidth(),')
+    rep('fxSize(W * SC, H * SC);', """fxSize(W * SC, H * SC);
+  for(const el of [cvs,devCv,FX.v,FX.w,FX.c,FX.g,FX.b])el.style.left='var(--edge)';""")
+    rep('innerWidth<=640', 'fieldWidth()<=640',2)
+    rep('innerWidth * .94 / CARD.W', 'fieldWidth() * .94 / CARD.W')
+    rep('function stepCam(dt, snap) { const lead', 'function stepCam(dt, snap) { const [idleX,idleY]=restCamera(dt,snap); const lead')
+    rep('tx = R.x + Math.sin(R.psi) * lead', 'tx = R.x + idleX + Math.sin(R.psi) * lead')
+    rep('ty = R.y - Math.cos(R.psi) * lead', 'ty = R.y + idleY - Math.cos(R.psi) * lead')
     return '\n'.join(line.rstrip() for line in html.split('\n'))

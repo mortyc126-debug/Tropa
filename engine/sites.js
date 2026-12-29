@@ -48,9 +48,11 @@ function siteLook(h,lead){
 // Control points on karta-tropy. Exact joins come from the laid layers,
 // including their actual endpoints after the local paths were rounded.
 const links=[];
-const roadNames={kluchi:'КЛЮЧ',elnino:'КОРДОН',prioz:'СТАРИЦА',zales:'ЗАЛЕСЬЕ',koltso:'ХОЛМ',
-  yuzhny:'МЕТЕОСТАНЦИЯ',shahty:'ШТОЛЬНЯ',borovoe:'ПАСЕКА',mill:'МЕЛЬНИЦА',gorny:'ВЫШКА',almaz:'КАРЬЕР'};
 function linkSites(){
+  // Map navigation replaces arrows. Remove them before making sprites,
+  // collision buckets and exclusion zones for vegetation.
+  for(const {P} of PLW)P.objects=P.objects.filter(o=>!['signpost','signpost2','azArrow'].includes(o.p));
+  WORLD_SIGNS.length=0;
   const cell=([x,y])=>[MAPW.ox+x*MAP_CELL, MAPW.oy+y*MAP_CELL];
   const end=(key)=>{
     const [id,road,i]=key.split(':'), W=PLACES[id].W, L=LAYER[W.pre+road];
@@ -70,16 +72,6 @@ function linkSites(){
         if(exit.linked){exit.to+=' / '+PLACES[dest].name;exit.km=null}
         else {exit.linked=true;exit.to=PLACES[dest].name;exit.km=km;exit.road=road}
       }
-      // A direction post past each fork, set off the road and any crossing.
-      const forward=source===from;
-      for(let j=40;j<130;j+=4){
-        const i=forward?j:pts.length-1-j, [x,y]=pts[i],[u,v]=pts[i+(forward?1:-1)];
-        const d=Math.hypot(u-x,v-y),sx=x-(v-y)*29/d,sy=y+(u-x)*29/d;
-        if(mapwD(sx,sy)<8||wayD(sx,sy)<9)continue;
-        WORLD_SIGNS.push({id:id+'-'+dest,p:'signpost',x:sx,y:sy,params:{
-          dir:u>x?1:-1,text:roadNames[dest]+' '+km.toFixed(1).replace('.',',')}});
-        break;
-      }
     }
     // A crossing uses the same planks as the mill, with a landing on each bank.
     for(let i=0;i<pts.length;i++){
@@ -95,10 +87,6 @@ function linkSites(){
       }
     }
   }
-  // Long-distance signs are placed on the actual links below.
-  PLACES.kluchi.objects.find(o=>o.id==='sign-west').text='КОРДОН';
-  PLACES.borovoe.objects.find(o=>o.id==='fork').left='МЕЛЬНИЦА';
-  PLACES.shahty.objects.find(o=>o.id==='back').right='ПАСЕКА';
   link('kluchi:trail-west:-1','elnino:north:-1',[[166,258],[134,284],[108,301],[49,317],[63,344],[112,364],[130,398],[104,449],[72,440]]);
   link('elnino:south:-1','zales:north:-1',[[91,560],[52,574],[67,615],[132,649],[115,708],[110,764],[145,797],[72,847],[136,902],[115,917],[181,946],[179,994],[132,1018]]);
   link('elnino:east:-1','prioz:north:-1',[[164,474],[205,482],[208,522],[267,503],[301,522],[324,498],[362,498],[338,542],[390,565],[323,586],[392,617],[364,670],[401,707],[349,741]]);

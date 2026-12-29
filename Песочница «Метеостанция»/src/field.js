@@ -55,7 +55,7 @@ const wxStops=[
  ['Сенокос',airX+1700,638],['Южное поле',airX+1180,1370],
  ['Ан-2',airX+700,992],['Машина смены',937,864],['Просека',3460,960]
 ];
-const wxYard=[1174,645,1474,847],wxMastBase=[1394,752];
+const wxYard=[1293,727,1343,761],wxMastBase=[1317,747];
 PLACES.yuzhny=(()=>{
  const objects=[],ground=[],power={spans:[],drops:[],exits:[]};
  const put=(p,x,y,extra={})=>{
@@ -74,16 +74,23 @@ PLACES.yuzhny=(()=>{
  path('service',12,[[891,858],[937,864],[1070,868],[1280,882],[1500,885],[1650,848]],'road');
  path('parking',8,[[937,864],[956,841]],'gravel');
  path('front-door',6,[[1070,868],[1103,851],[1103,841]]);
- path('instruments',7,[[1280,882],[1280,840],[1280,742],[1337,742]]);
+ path('instruments',5,[[1280,882],[1277,843],[1280,823],[1295,798],[1299,780],[1317,757]]);
  path('utility',5,[[897,858],[902,737],[957,691],[994,691]]);
  ground.push({id:'parking-bay',mat:'gravel',rect:[911,790,996,843]},
   {id:'transformer-pad',mat:'gravel',rect:[947,642,1011,682]},
   {id:'yard',mat:'gravel',rect:wxYard});
  const office=put('wxOffice',1070,811);
  put('van',952,822);put('wxKit',926,837);
- put('wxMast',...wxMastBase);put('wxScreen',1229,796);
- put('wxSun',1230,709);put('wxGauge',1408,805);
- put('wxLogger',1312,696);put('wxRadiometer',1323,796);
+ put('wxBarograph',...wxMastBase);
+ // Grass against the chain link. Keep a ragged mown strip to the shelter.
+ const yardRng=mulberry(6233);
+ for(let i=0;i<148;i++){
+  const x=1180+Math.floor(yardRng()*288),y=653+Math.floor(yardRng()*184);
+  if((y>719&&Math.abs(x-1317)<32)||(y>760&&Math.abs(x-1281-(832-y)*.34)<16))continue;
+  const border=x<1202||x>1442||y<673||y>818;
+  const t=border&&i%7===0?'rosehip':i%6===0?'lowshrub':i%9===1?'fern':'grass';
+  objects.push({id:'verge-'+i,t,x,y,seed:658+i,sz:border?1:.8});
+ }
  put('wxBox',1444,735);
  put('wxGateLight',1253,841,{dir:-1});put('wxGateLight',1307,841,{dir:1});
  for(const [x,y,len,axis] of [[1174,645,300,'x'],[1174,847,202,'y'],[1474,847,202,'y'],[1174,847,83,'x'],[1303,847,171,'x']])
@@ -108,9 +115,9 @@ PLACES.yuzhny=(()=>{
  const hv=put('pole',752,564,{kind:'hv'}),ktp=put('ktp',977,669);
  const feed=put('pole',1148,666,{kind:'concrete',lamp:true});
  const nw=put('wxLamp',1189,672,{dir:1}),ne=put('wxLamp',1459,672,{dir:-1});
- const sw=put('wxLamp',1189,829,{dir:1}),se=put('wxLamp',1459,829,{dir:-1});
+
  power.exits.push({from:hv,dx:-610,dy:-302,line:'station-in'});
- power.spans.push([hv,ktp],[ktp+':out',feed],[feed,nw],[nw,ne],[nw,sw],[ne,se]);
+ power.spans.push([hv,ktp],[ktp+':out',feed],[feed,nw],[nw,ne]);
  power.drops.push([feed,office,62,-55]);
  let prev=ne;
  for(const [i,[x,y]] of road.slice(0,-1).entries()){
@@ -166,8 +173,8 @@ PLACES.yuzhny=(()=>{
    {id:'birches',share:.75,bt:'birch',keep:.52,size:1.04,kinds:[['birch',7],['aspen',3],['decid',2]],underKeep:.5,under:[['fern',3],['grass',3]]},
    {id:'pine',share:.25,keep:.48,kinds:[['spruce',6],['birch',2]],underKeep:.4,under:[['grass',3],['mush',1]]}
   ]},
-  npcs:[],poi:wxStops.map(([name,x,y],i)=>({id:'field-'+i,x,y,name,r:i<2?83:117,hint:[
-   'За жалюзи видны сухой и смоченный термометры. На мачте крутятся чашки анемометра.',
+  npcs:[],poi:[{id:'pressure',x:1317,y:758,r:45,name:'Барограф М-22А',hint:'За стеклом перо выводит на свежей ленте кривую давления.'},...wxStops.map(([name,x,y],i)=>({id:'field-'+i,x,y,name,r:i<2?83:117,hint:[
+   'От калитки тропа ведёт к старому барографу.',
    'Под антенной — аппаратная и пост наблюдателей. До Залесья три километра на север.',
    'За тяжёлыми створками пахнет маслом. Жёлтая линия выводит прямо на полосу.',
    'Ветер расправляет полосатый рукав. За ним начинается старая полоса.',
@@ -178,5 +185,5 @@ PLACES.yuzhny=(()=>{
    'У старого Ан-2 оторвало правую консоль верхнего крыла. На обшивке ещё видны полосы.',
    'УАЗ привёз смену наблюдателей. У задней двери ждут разгрузки штатив и кофры.',
    'В просеке видны опоры линии. На западе метеостанция, на востоке аэродром.'
-  ][i]})),exits:[{id:'north',road:'north',to:'Залесье',x:900,y:0,km:3}]};
+  ][i]}))],exits:[{id:'north',road:'north',to:'Залесье',x:900,y:0,km:3}]};
 })();

@@ -1,24 +1,29 @@
 // Local coordinates. mapAt is the Borovoe marker in karta-tropy.
 PF.hive = ({paint,seed}) => {
   const [sprite] = t3sprite(() => {
-    const m=T3(), wood=[108,73,43], rim=[202,181,137], tin=[139,151,145];
+    const m=T3(),wood=[101,73,46],rim=[161,129,86],tin=[125,137,129];
+    const top=seed%4===0?10:seed%4===1?8:9;
+    const faded=cmix(paint,[156,141,108],.26);
+    const boards=(x,n,z)=>{
+      const grain=h2(Math.floor((x+n)*.58),Math.floor(z),seed);
+      const worn=vn((x+n)*.38,z*.57,seed)+.18*grain;
+      if(worn>.81||z<4&&grain<.33)return cmul(wood,.91+grain*.48);
+      return cmul(faded,(.83+.25*grain)*(Math.floor(z)===6?.79:1));
+    };
     m.seed=seed;
-    for (const x of [-5,4]) t3box(m,x,0,0,x+1.6,9,4,wood);
-    t3box(m,-7,-1,3,7,10,4.5,wood);
-    for(let i=0;i<2;i++) {
-      const z=4.5+i*6;
-      t3box(m,-6.5,0,z,6.5,10,z+5.4,paint,{tex:fvBoards(paint,3,seed+i)});
-      t3box(m,-6.6,-.2,z+5.4,6.6,10,z+6,rim);
-      t3box(m,-1.7,-.7,z+3,1.7,0,z+4,wood);
-    }
-    t3box(m,-3,-.6,5,3,0,6,[43,33,23]);
-    t3box(m,-4,-3,4,4,0,5,rim);
-    t3box(m,-7.5,-1,16.5,7.5,11,18,wood);
-    t3box(m,-8,-1.6,18,8,11.6,19,tin);
-    if(seed%3===0) t3box(m,-3,3,19,3,6,21,[151,83,54]);
+    for(const x of [-3.6,2.1])t3box(m,x,.1,0,x+1.6,6,2.8,wood);
+    t3box(m,-4.7,-.4,2,4.7,6.6,3,wood);
+    t3box(m,-4.3,0,3,4.3,6.5,top,paint,{tex:boards});
+    t3box(m,-2,-.55,3.3,2,0,4.2,[48,31,20]);
+    t3box(m,-2.8,-1.7,2.8,2.8,0,3.3,rim);
+    t3box(m,-4.8,-.4,top,4.8,7,top+1,wood);
+    t3box(m,-5,-.7,top+1,5,7.3,top+2,tin,{tex:(x,n,z)=>
+      vn(x*.33,n*.3,seed+7)>.69?[129,82,53]:cmul(tin,.8+.32*h2(x,n,seed))});
+    if(seed%3===0)t3box(m,-2,2,top+2,1.8,4,top+3,[130,82,56]);
+    if(seed%4===2)t3box(m,2,-.4,5,4,0,8,rim);
     return m;
   },[0]);
-  return {...sprite,solids:[[-7,-10,7,1]].map(t3w)};
+  return {...sprite,solids:[[-4.5,-6.5,4.5,.7]].map(t3w)};
 };
 
 // The apiary has its own gable-end house. Keep the house tag for birds and
@@ -97,19 +102,39 @@ function keeperHouse() {
 // leaving clear space above even the tallest lid.
 PF.honey = () => {
   const [sprite]=t3sprite(()=>{
-    const m=T3(), oak=[131,83,47], trim=[235,201,133], green=[59,108,94];
+    const m=T3(), oak=[120,80,48], trim=[201,175,125], green=[67,99,81];
     for(const x of [-20,19]) {
       t3box(m,x,0,0,x+2,2,26,oak);
       t3box(m,x,13,0,x+2,15,29,oak);
     }
     t3box(m,-16,0,0,16,8,8,green,{tex:fvBoards(green,4,9)});
     t3box(m,-17,-1,8,17,9,9,trim);
-    for(let i=0;i<6;i++){
-      const x=-13+i*5, n=2, h=i%3===0?12.5:14;
-      t3cyl(m,x,n,2,9,h,i%2?[221,106,12]:[131,56,17]);
-      t3cyl(m,x,n,2,h,h+1,trim);
-      t3box(m,x-1,n-2,10,x+1,n-1,11,[255,230,174]);
+    // Buckwheat, linden and creamed honey. A folded cloth and beeswax
+    // candles leave open counter space in front of the rack of comb.
+    const linen=[205,183,140],wax=[220,165,65],amber=[179,94,23];
+    const jar=(x,n,r,h,col,lid,label)=>{
+      t3cyl(m,x,n,r,9,h-.9,col);
+      t3cyl(m,x,n,r*.76,h-.9,h,cmul(col,.85));
+      t3cyl(m,x,n,r*.88,h,h+.8,lid);
+      if(label)t3box(m,x-r*.68,n-r-.1,10.1,x+r*.68,n-r+.4,11.6,linen);
+      t3line(m,[x-r*.6,n-r,10],[x-r*.6,n-r,h-1],[249,208,129]);
+    };
+    jar(-13,2.6,2.55,15.5,[119,56,22],linen,true);
+    t3cyl(m,-13,2.6,2.6,14.4,15.6,linen);
+    t3cyl(m,-13,2.6,2.65,14.4,14.9,[124,60,37]);
+    jar(-8.1,1.7,1.7,12.4,wax,[125,54,34],false);
+    jar(-4,3.7,2.05,14.4,amber,[116,124,105],true);
+    jar(1,1.6,2.15,12,[213,168,95],linen,false);
+    t3box(m,5,4,9,14,5,14.6,oak);
+    t3box(m,6,3.8,10,13,4,13.8,wax,{tex:(x,n,z)=>h2(x,z,81)<.47?amber:wax});
+    for(const x of [6,8,10]){
+      const z=x===8?14:12.5;
+      t3cyl(m,x,1,.76,9,z,wax);
+      t3line(m,[x,1,z],[x,1,z+1],oak);
     }
+    t3box(m,12,-.9,9,16,2,9.5,linen);
+    t3box(m,12,-1.4,5,16,-1,9.5,linen);
+    t3line(m,[12,-1.6,6],[16,-1.6,6],[134,65,41]);
     for(let i=0;i<11;i++){
       const x=-22+i*4,c=i%2?trim:green;
       t3face(m,[[x,-3,26],[x+4,-3,26],[x+4,17,31],[x,17,31]],c,null,{both:true});
@@ -121,23 +146,41 @@ PF.honey = () => {
 };
 
 // Small clumps of late asters and goldenrod. They never block the bicycle.
+// Draw and pollinate exactly the same flower heads, including the outer stems.
+function apiaryBlooms(seed){
+  const r=mulberry(seed),gold=seed%3===0;
+  return Array.from({length:11+seed%9},()=>{
+    const x=4+Math.floor(r()*20),y=11+Math.floor(r()*4);
+    return {x,y,tip:x+Math.round(r()*4)-2,top:y-3-Math.floor(r()*(gold?7:5)),gold};
+  });
+}
 PF.aster = ({seed}) => {
-  const s=new Spr(28,16), rng=mulberry(seed);
-  const petals=seed%3 ? [194,142,184] : [235,164,45];
-  for(let i=0;i<32;i++){
-    const x=2+Math.floor(rng()*24), y=11+Math.floor(rng()*4);
-    const top=y-2-Math.floor(rng()*8), lean=Math.round(rng()*4)-2;
-    s.line(x,y,x+lean,top,i%2?[83,94,43]:[102,109,47]);
-    s.set(x+lean-1,top,petals); s.set(x+lean+1,top,petals);
-    s.set(x+lean,top-1,petals); s.set(x+lean,top,[255,213,101]);
+  const s=new Spr(28,16);
+  const heads=apiaryBlooms(seed);
+  for(const {x,y,tip,top} of heads){
+    s.line(x,y,tip,top,x%2?[83,94,43]:[102,109,47]);
+    s.line(x,y-2,x+(x%2?2:-2),y-3,[117,116,54]);
+  }
+  for(const {tip:x,top:y,gold} of heads){
+    if(gold){
+      s.line(x-1,y+1,x+1,y-1,[194,135,44]);
+      s.set(x,y-1,[231,183,70]); s.set(x+1,y+1,[213,156,52]);
+    }else{
+      const petal=x%2?[178,135,166]:[162,128,172];
+      s.set(x-1,y,petal); s.set(x+1,y,petal);
+      s.set(x,y-1,[211,167,191]); s.set(x,y,[237,189,76]);
+    }
   }
   return {s,ax:14,ay:13,solids:[]};
 };
 
 const hivePaint=[[88,151,158],[213,155,60],[132,159,99],[184,98,67],[121,147,178],[219,187,115]];
-const apiaryHives = Array.from({length:12},(_,i)=>({
-  id:'hive-'+(i+1),p:'hive',seed:123+i,paint:hivePaint[(i+(i>=6?2:0))%6],
-  x:396+(i%6)*33+(i>=6?7:0), y:(i<6?362:459)+[0,2,-1,1,-2,0][i%6]
+// Small family groups, with the keeper's walk left open between them.
+const apiaryHives = [
+  [401,359],[427,341],[462,366],[502,349],[535,361],[548,334],
+  [405,448],[431,462],[474,436],[498,451],[533,463],[551,446]
+].map(([x,y],i)=>({
+  id:'hive-'+(i+1),p:'hive',seed:123+i,paint:hivePaint[[0,4,2,3,5,1,1,2,4,0,5,3][i]],x,y
 }));
 
 PLACES.borovoe={
@@ -158,7 +201,12 @@ PLACES.borovoe={
   ],
   objects:[
     ...apiaryHives,
-    ...[[398,380],[437,378],[537,378],[546,379],[411,433],[426,435],[527,434],[561,438],[576,342],[650,346],[593,480],[365,345],[422,327],[479,326],[557,480],[452,474]].map(([x,y],i)=>({id:'aster-'+i,p:'aster',underRide:true,seed:345+i,x,y})),
+    ...[[398,380],[437,378],[537,378],[411,433],[439,425],[522,429],[571,430],[576,342],
+        [595,485],[387,339],[409,327],[479,326],[557,480],[447,446],[324,313],[320,436],
+        [376,264],[454,253],[511,263],[566,248],[630,257],[696,298],[694,376],[694,429],
+        [666,483],[607,532],[548,542],[438,532],[391,525],[246,395],[255,358],[327,384],
+        [738,455],[758,382],[746,333],[375,452],[489,374],[349,422],[584,369],[507,522]]
+        .map(([x,y],i)=>({id:'aster-'+i,p:'aster',underRide:true,seed:345+i,x,y})),
     {id:'cabin',p:'house',apiary:true,x:615,y:321,w:52,d:34,h:29,seed:47},
     {id:'well',p:'well',x:426,y:298,seed:4},
     {id:'wood',p:'logpile',x:515,y:293,seed:39},
@@ -188,5 +236,5 @@ PLACES.borovoe={
     {id:'jars',name:'Медовый прилавок',hint:'Под навесом стоят банки последнего сбора.',x:611,y:478,r:40},
     {id:'water',name:'Колодец',hint:'За изгородью начинается старый сосняк.',x:424,y:312,r:30}
   ],
-  exits:[{id:'north',x:737,y:0,to:'Мельница',km:3.3,road:'road-n'},{id:'south',x:74,y:800,to:'Старая штольня',km:3,road:'road-s'}]
+  exits:[{id:'north',road:'road-n',x:737,y:0,to:'Мельница'},{id:'south',road:'road-s',x:74,y:800,to:'Старая штольня'}]
 };

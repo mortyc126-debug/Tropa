@@ -269,13 +269,17 @@
  };
  PF.azPile=({gauge,moored})=>{
   const m=T3();
-  t3cyl(m,0,0,2.4,0,9,wood);t3cyl(m,0,0,2.7,6,8,iron);
+  t3cyl(m,0,0,2.4,0,9,wood);
+  t3cyl(m,0,0,2.49,0,3.8,[78,74,46]);
+  t3cyl(m,0,0,2.53,3.8,4.7,[181,165,124]);t3cyl(m,0,0,2.7,6,8,iron);
   if(moored){
    line(m,[0,0,7],[6,5,3],wood);line(m,[6,5,3],[13,13,8],wood);
   }
   if(moored)ring(m,2,-2,3,3.8);
   if(gauge){
    box(m,-1,-2,0,2,0,26,cream);
+   box(m,-3,-2.5,4,4,-2,5,red);
+   line(m,[-1,-2.6,4],[2,-2.6,4],cream);
    for(let z=1;z<26;z+=2)line(m,[-1,-2.2,z],[z%4===1?1.5:0,-2.2,z],z<11?red:coal);
   }
   return finish(m,[[-2,-2,2,2]],null,1.5);
@@ -337,6 +341,11 @@
   const m=T3(),brick=[166,93,64];
   box(m,-42,0,0,42,37,5,tin);
   box(m,-40,1,5,40,36,39,brick,{tex:(x,n,z)=>{
+   // The mesh is scaled by finish() before texturing.
+   const tide=13.2+.95*vn(x*.18,n*.19,331);
+   const weather=h2(Math.floor(x),Math.floor(n+z),125);
+   if(Math.abs(z-tide)<.88 && weather>.13)return cmul([201,183,146],.83+.18*weather);
+   if(z<tide)return cmul([107,91,61],.8+.28*weather);
    const row=Math.floor(z/3.3),b=(x+n+60+row%2*4)/8;
    if(z/3.3%1<.15||b%1<.12)return [153,130,103];
    const faded=vn(x*.062,n*.07+z*.07,91)+z*.005>.67;
@@ -351,6 +360,12 @@
   }
   box(m,-11,-1,1,9,2,29,teal,worn(teal,.47));
   line(m,[-1,-1.2,2],[-1,-1.2,29],coal);
+  for(const [a,b] of [[-36,-13],[11,29]]){
+   line(m,[a,.6,9],[b,.6,9],cream);
+   for(let x=a;x<b;x+=5)line(m,[x,.4,9],[x,.4,8],rust);
+  }
+  box(m,21,-.3,4,24,1,13,cream);
+  for(let z=5;z<=12;z++)line(m,[21,-.5,z],[z===9?26:z%2?24:22,-.5,z],z===9?red:coal);
   box(m,-4,-1.5,12,-2,-1,14,cream);
   box(m,-12,-6,0,10,0,2,tin);
   box(m,-14,-8,31,12,2,33,iron);

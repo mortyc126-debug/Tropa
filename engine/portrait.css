@@ -1,0 +1,50 @@
+:root{--field:min(100vw,61dvh);--edge:calc((100vw - var(--field))/2)}
+body{background:radial-gradient(ellipse at center,#36291d,#130f0c 83%)}
+.hud{left:var(--edge);right:var(--edge);padding-inline:9px}
+.hud.bottom{gap:5px}
+.hud.top{gap:5px}
+.hud.top .plate{padding:5px 7px;min-width:0}
+.hud.top .val{font-size:clamp(13px,1.8dvh,16px)}
+.hud.top .wnd{font-size:clamp(10px,1.38dvh,12px)}
+.hud.bottom button{min-height:37px;padding:5px 7px}
+#bBack,#bBrake{min-height:44px}
+#bAct,#map{right:calc(var(--edge) + 10px)}
+#bAct{max-width:calc(var(--field) - 20px)}
+#hint{width:calc(var(--field) - 20px);box-sizing:border-box;bottom:calc(var(--hudH) + 9px)}
+body:has(#bAct:not([hidden])) #hint{bottom:calc(var(--hudH) + 62px)}
+#map{top:calc(var(--topH,90px) + 9px)!important;width:63px;height:84px}
+#devPanel{left:calc(var(--edge) + 10px);box-sizing:border-box;width:calc(var(--field) - 20px);z-index:3}
+#introTxt,#introAsk{max-width:calc(var(--field) - 26px)}
+#introSkip{right:calc(var(--edge) + 10px)}
+#introSnd{left:calc(var(--edge) + 10px)}
+#bSettings{order:10;font-size:17px;line-height:1;letter-spacing:1px}
+body:not(.tuning) :is(#bTime,#bWeather,#bWind,#bSeed),body.paused .hud.bottom button:not(#bPause),
+body.paused :is(#hint,#bAct,#map,#devPanel){display:none}
+body.tuning #bSettings{border-color:var(--amber)}
+body.paused:not(:has(dialog[open])) .hud.bottom{top:0;align-items:center;background:#100e0966;z-index:6}
+body.paused #bPause{padding:12px 22px;font-size:16px}
+body:has(dialog[open]) #bPause{display:none}
+.hud,#map,#hint,#bAct{transition:opacity .25s}
+body.rest :is(.hud,#map,#hint,#bAct,.hud button){opacity:0;pointer-events:none;transition:opacity 1.65s}
+@media(max-height:650px){
+ .hud.bottom button{min-height:30px;font-size:11px;padding:4px}
+ .hud.top .lbl,#wind{display:none}
+ #map{width:42px!important;height:56px!important}
+ #hint{font-size:11px;padding:4px}
+ #hint .val{font-size:12px}
+ #hint .wnd{font-size:10px}
+}
+@media(pointer:coarse){
+ #bAct b,#bAtlas b,#foldMap span{display:none}
+ .hud.bottom{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .hud.bottom button{min-height:42px;padding-inline:3px}
+ #bSettings{order:0;grid-column:4;grid-row:1}
+ #bAtlas{grid-column:3;grid-row:1}
+ #bPause{grid-column:2;grid-row:1}
+ #bSound{grid-column:1;grid-row:1}
+ #bBack,#bBrake{grid-column:span 2}
+ #bBrake{grid-column:3 / span 2;grid-row:2}
+ #bBack{grid-column:1 / span 2;grid-row:2}
+ body.tuning :is(#bTime,#bWeather,#bWind,#bSeed){grid-column:span 2}
+ body.paused:not(:has(dialog[open])) .hud.bottom{display:flex}
+}

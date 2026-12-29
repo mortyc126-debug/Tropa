@@ -38,8 +38,8 @@ CHECK = """scene => {
     } else {
         const weather = scene === 'weather';
         const counts = weather
-            ? {wxOffice:1,wxHangar:1,wxMast:1,wxSock:2,wxScreen:1,wxGauge:1,wxSun:1,
-               van:1,wxKit:1,wxPlane:1,wxWing:1,wxLamp:4,wxGateLight:2,wxBox:1,wxLogger:1,wxRadiometer:1,ktp:1}
+            ? {wxOffice:1,wxHangar:1,wxBarograph:1,wxSock:2,wxMast:0,wxScreen:0,wxGauge:0,wxSun:0,
+               van:1,wxKit:1,wxPlane:1,wxWing:1,wxLamp:2,wxGateLight:2,wxBox:1,wxLogger:0,wxRadiometer:0,ktp:1}
             : scene === 'oxbow'
             ? {oxShelter:1,fire:1,oxSeat:5,oxChop:1,oxPack:2,oxBlind:1,oxHammock:1,
                oxRail:2,oxPost:4,oxBasket:1,oxRod:1,oxMarker:2,oxCreel:2,oxDry:1}
@@ -286,7 +286,8 @@ CHECK = """scene => {
                 lights.some(l=>lightLevel(l,0)!==0 || lightLevel(l,1)<.9)) throw Error('Yard lighting');
         }
         const pad=PL.ground.find(l=>l.id==='yard').rect;
-        for(const type of ['wxMast','wxSun','wxScreen','wxGauge','wxBox','wxLogger','wxRadiometer']){
+        if(pad[2]-pad[0]>55||pad[3]-pad[1]>40) throw Error('Oversized instrument pad');
+        for(const type of ['wxBarograph']){
             const {x,y}=fixture(type);
             if(x-OX<pad[0]||x-OX>pad[2]||y-OY<pad[1]||y-OY>pad[3]||
                LAYER.yard.mat!=='gravel') throw Error('Off slab '+type);
@@ -313,14 +314,10 @@ CHECK = """scene => {
                 if (bikeBlocked(x+__SB.OX,(y0+y1)/2+OY,a)) throw Error('Runway ' + x);
             }
         }
-        const {WIND,stepInstruments} = __SB, saved = WIND.s;
-        WIND.s = 1;
-        for (let i=0;i<60;i++) stepInstruments(1/60);
-        if (__SB.rotorSpeed < 1) throw Error('Stalled anemometer');
-        WIND.s = 0;
-        for (let i=0;i<180;i++) stepInstruments(1/60);
-        if (__SB.rotorSpeed > .02) throw Error('Rotor spinning without wind');
-        WIND.s = saved;
+        const trace=__SB.barographTrace(18);
+        if(trace.length!==7||trace.some(v=>!Number.isFinite(v)||v<980||v>1040))throw Error('Pressure trace');
+        const next=__SB.barographTrace(20);
+        if(next[1]!==trace[0]||next[0]===trace[0])throw Error('Paper drum stalled');
     }
     if (scene === 'village') {
         for (const o of OBJS.filter(o => o.p === 'zGate')) {
@@ -382,7 +379,7 @@ def check(browser, scene):
     html = html.replace("window.__SB = {", "window.__SB = {bikeBlocked, moveFoot,")
     if scene != 'hill':
         prefix = {'weather': 'wx', 'oxbow': 'ox', 'village': 'z', 'ranger': 'fr', 'lookout': 'mt', 'quarry': 'az'}[scene]
-        extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, stepInstruments, get rotorSpeed(){return rotorSpeed}," if scene == 'weather' else ''
+        extra = "regionsAbout,WIRES,LIGHTS,lightLevel,objShadow, barographTrace," if scene == 'weather' else ''
         if scene == 'oxbow':
             extra = "FIRES,bWater,"
         if scene == 'ranger':

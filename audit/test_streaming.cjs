@@ -127,6 +127,7 @@ const ground = new Function(`
   const terrH=(x,y)=>Math.sin(x*.03)+Math.cos(y*.11);
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const siteSurface=([r,g,b],x,y)=>[r+(x&3),g+(y&7),b];
+  const layerAt=()=>({L:null}), smst=x=>{const u=clamp(x,0,1);return u*u*(3-2*u)};
   const groundColor=(x,y)=>[128+x%43,140+y%51,194];
   const ckey=(x,y)=>x+','+y, tiles=new Map();
   class ImageData { constructor(w,h) {this.data=new Uint8ClampedArray(w*h*4)} }

@@ -23,9 +23,9 @@
  #atlas footer{font-size:12px;line-height:1.45}
  #atlas footer button{color:#ffcb80;white-space:nowrap;padding:9px}
  #atlas footer button:disabled{opacity:.55}
- @media(max-width:720px),(max-height:550px){
- #atlas{width:min(96vw,540px)}
- #map{width:63px;height:84px;top:104px}
+ @media all{
+ #atlas{width:calc(var(--field) - 12px)}
+
  #atlas section{grid-template-columns:1fr}
  #atlas canvas{max-width:44dvh;margin:auto}
  #atlas nav{grid-template-columns:1fr 1fr;padding:4px;gap:0}
@@ -40,7 +40,7 @@
  <div class="zoom"><button id="atlasMinus" aria-label="Отдалить">−</button>
  <button id="atlasHome" title="Вся карта"></button>
  <button id="atlasPlus" aria-label="Приблизить выбранное место">+</button></div>
- <button id="foldMap">Закрыть · Esc</button></header>
+ <button id="foldMap">Закрыть<span> · Esc</span></button></header>
  <section><canvas width="1500" height="1737" aria-label="Дороги, водоёмы и ваше положение"></canvas>
  <aside><nav></nav><div class="key" aria-label="Условные обозначения"></div></aside></section>
  <footer><span id="mapNote"></span><button id="travel">Переместиться</button></footer>`;
@@ -154,6 +154,25 @@
  }
  const labels=['Ключ','Бухта','Дамба','Мельница','Пасека','Штольня','Дубовый холм','Залесье','Южный','Старица','Кордон','Вышка','Карьер'];
  const labelOffset=[[0,86],[-8,-78],[38,85],[160,-34],[144,0],[12,86],[23,85],[84,-80],[6,-85],[152,0],[139,-6],[132,0],[-146,-7]];
+ let survey,fromHere,routeCache;
+ function routeFor(i){
+   if(!fromHere){
+     if(!survey){
+       const paths=LAYERS.filter(l=>l.line&&!l.wroad&&['road','path','bridge','gravel'].includes(l.mat)&&!l.id?.startsWith('link-'));
+       // The packed forecourt is a gravel area. Its three worn approaches
+       // meet at the gate, including the first few metres after handover.
+       const yard=line=>line.map(([x,y])=>PLACES.kluchi.W.toW(x,y));
+       survey=roadSurvey([
+         ['forecourt',yard([[396,374],[443,376],[480,378],[480,342]])],
+         ['forecourt-east',yard([[480,378],[555,367],[704,346]])],
+         ...paths.map(l=>[l.id,l.line]),...[...links,...WORLD_ROADS].map(l=>[l.id,l.pts]),
+         ['dam',DAMR.pts],['mill',DAMR.mill]],stops[0]);
+     }
+     fromHere=survey(R);routeCache=new Map();
+   }
+   if(!routeCache.has(i))routeCache.set(i,fromHere(stops[i]));
+   return routeCache.get(i);
+ }
  function draw(){
    if(!ready)printBase();
    const z=levels[level];
@@ -169,6 +188,14 @@
        overview.width=W;overview.height=H;
        overview.getContext('2d').drawImage(map,0,0);
      }
+   }
+   const s=stops[pick],distance=Math.hypot(s.x-R.x,s.y-R.y);
+   const route=distance<70?null:routeFor(pick);
+   if(route){
+     g.save();g.lineJoin='round';g.lineCap='round';g.beginPath();
+     for(const [x,y] of route.path)g.lineTo(X(x),Y(y));
+     g.lineWidth=15;g.strokeStyle='#ffedbb';g.stroke();
+     g.lineWidth=8;g.strokeStyle='#ac3b20';g.stroke();g.restore();
    }
    g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
    for(const [i,s] of stops.entries()){
@@ -188,9 +215,9 @@
      g.strokeStyle=pick===i?'#ffbf57':'#fff1c8';g.lineWidth=pick===i?10:5;g.stroke();
      g.font='bold 45px monospace';g.fillStyle='#ffebba';g.fillText(i+1,x,py+2);
    }
-   function marker(o,color){
+   function marker(o,color,dx=0,dy=0){
      if(level&&(X(o.x)<0||X(o.x)>W||Y(o.y)<0||Y(o.y)>H))return;
-     g.save();g.translate(clamp(X(o.x),18,W-18),clamp(Y(o.y),18,H-18));
+     g.save();g.translate(clamp(X(o.x)+dx,21,W-21),clamp(Y(o.y)+dy,21,H-21));
      g.rotate(TAU/8);g.fillStyle=color;g.fillRect(-14,-14,28,28);
      g.strokeStyle='#fff9de';g.lineWidth=6;g.strokeRect(-14,-14,28,28);g.restore();
    }
@@ -204,11 +231,23 @@
    if(here){
      g.beginPath();g.arc(X(here.x),Y(here.y),52,0,TAU);g.strokeStyle='#bd381d';g.lineWidth=7;g.stroke();
    }else marker(R,'#d63716');
-   if(BIKE)marker(BIKE,'#2064a0');
-   const s=stops[pick],distance=Math.hypot(s.x-R.x,s.y-R.y);
+   if(BIKE){
+     // At country scale even a short walk is subpixel. Give the bike
+     // a tether to the true position rather than hiding one of the two.
+     const x=X(BIKE.x),y=Y(BIKE.y);
+     const overlap=Math.hypot(x-X(R.x),y-Y(R.y))<43||
+       (here&&Math.hypot(x-X(here.x),y-Y(here.y))<76);
+     const dx=overlap?(x>W/2?-64:64):0,dy=overlap?(y>H/2?-52:52):0;
+     if(overlap){
+       g.beginPath();g.moveTo(x,y);g.lineTo(x+dx,y+dy);
+       g.strokeStyle='#1d4057';g.lineWidth=5;g.stroke();
+     }
+     marker(BIKE,'#2064a0',dx,dy);
+   }
    note.textContent=(here?'◯ Вы здесь':'◆ Вы здесь')+(BIKE?' · Синий ромб — велосипед':'')+' · '+s.name+
-     (distance<70?' · рядом':' · '+(distance/10000).toFixed(2).replace('.',',')+' км по прямой');
-   if(R.foot&&!BIKE)note.textContent+=' · Велосипеды слева от ворот турбазы. Взять — E.';
+     (distance<70?' · рядом':!route?' · вне сети дорог':' · '+(route.length/10000).toFixed(2).replace('.',',')+
+       (route.offRoad?' км от ближайшей дороги':' км по дороге'));
+   if(R.foot&&!BIKE)note.textContent+=' · Смотритель в зелёной куртке у крыльца выдаёт велосипед.';
    go.disabled=R.foot||!!R.dm||!!R.mountReq||!!R.offReq||distance<70;
    go.textContent=R.foot?'Нужен велосипед':'Переместиться';
  }
@@ -261,7 +300,8 @@
    $('bAtlas').blur();KEYS.clear();resetFrameTiming();
  }
  function open(){
-   if(!elLoad.hidden||INTRO.on||dialog.open)return;
+   if(!elLoad.hidden||INTRO.on||dialog.open||paused||busyBike())return;
+   fromHere=null;routeCache=null;
    resume=!paused;if(resume)togglePause();
    KEYS.clear();STICK.on=false;elStick.hidden=true;REVHOLD=false;
    const d=s=>Math.hypot(s.x-R.x,s.y-R.y);

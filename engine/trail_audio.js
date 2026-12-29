@@ -67,6 +67,13 @@ function makeTrailContacts(A){
       +noise*(.45*Math.exp(-t*370)+.15*Math.exp(-Math.abs(t-.017)*480));
   }
   SND.knock=knock;
+  const pawl=A.createBuffer(1,Math.floor(sr*.026),sr),click=pawl.getChannelData(0);
+  for(let i=0;i<click.length;i++){
+    const u=i/sr;
+    click[i]=(.38*Math.sin(11530*u)+.28*Math.sin(19350*u)+.32*(2*Math.random()-1))
+      *(Math.exp(-u*238)+.25*Math.exp(-Math.abs(u-.003)*670));
+  }
+  SND.pawl=pawl;
 }
 
 function trailContact(kind,foot,strength,pan){
@@ -132,4 +139,77 @@ function trailMotion(dt,sp,kind){
   const gap=30/trailMaterials[kind][3];
   T.distance+=gap*(kind==='timber'?1:.55+Math.random()*.95);
   trailContact(kind,false,Math.min(1,Math.sqrt(sp)),rp(.16));
+}
+
+// In the concrete tubes the low resonance carries farther than the spray.
+// Locate the outlets with the same normal and offsets as drawCulvertFlow.
+function culvertSound(x,y){
+  let power=0,side=0,spray=0;
+  for(const c of DAMR.culverts){
+    if(Math.abs(x-c.x)>400||Math.abs(y-c.y)>400)continue;
+    for(const offset of CULV_OFF[c.k]){
+      const dx=c.x+c.tx*offset-c.nx*DAMK.st-x;
+      const dy=c.y+c.ty*offset-c.ny*DAMK.st-y;
+      const d=Math.hypot(dx,dy),weight=smst(1-d/350)**2;
+      power+=weight;
+      side+=weight*clamp(dx/75,-.85,.85);
+      spray+=smst(1-d/145)**2;
+    }
+  }
+  return {low:1-Math.exp(-power),high:1-Math.exp(-spray),pan:side/(power||1)};
+}
+
+function roofSound(x,y){
+  let nearest=100,pan=0;
+  for(const o of VIS){
+    if(!o.sp?.drip||o.gone)continue;
+    for(const [x0,y0,x1,y1,h] of o.sp.drip){
+      // Project each eave back down to the ground near the listener.
+      const ax=o.x+x0-x,ay=o.y+y0+h-y,dx=x1-x0,dy=y1-y0;
+      const u=clamp(-(ax*dx+ay*dy)/(dx*dx+dy*dy||1),0,1);
+      const d=Math.hypot(ax+u*dx,ay+u*dy);
+      if(d<nearest){nearest=d;pan=clamp((ax+u*dx)/42,-.8,.8)}
+    }
+  }
+  return {level:smst(1-nearest/100)**2,pan};
+}
+
+function localWeatherSound(lvl,set,rain,trees,now){
+  const c=culvertSound(R.x,R.y);
+  const roof=rain>.005?roofSound(R.x,R.y):{level:0,pan:0};
+  const patter=roof.level*Math.sqrt(rain);
+  function stereo(layer,level,pan){
+    lvl(layer,level,.32);
+    if(!layer.on)return;
+    for(let i=0;i<2;i++)set(layer.parts[i].gain,Math.sqrt(.5*(1+(i?pan:-pan))),.22);
+  }
+  stereo(SND.pipe,.34*c.low*(1+.07*Math.sin(now*1.8)),c.pan);
+  stereo(SND.outflow,.48*c.high,c.pan);
+  stereo(SND.roof,.46*patter,roof.pan);
+  if(patter>.02&&Math.random()<patter*.86)
+    shot(SND.knock,0,.065,(.018+.046*Math.random())*patter,
+      {rate:1.75*cents(360),pan:roof.pan+rp(.15),hp:380,at:Math.random()*.09,fade:.002});
+  if(trees*rain>.01&&Math.random()<trees*rain*.64&&SND.hits?.length)
+    shot(SND.buf.rain_leaves,SND.hits[Math.floor(Math.random()*SND.hits.length)],.1,
+      .16*trees*Math.sqrt(rain),{rate:cents(240),pan:rp(.9),lp:3900,fade:.004});
+}
+
+// Twelve teeth per wheel revolution. Count distance so slowing down also
+// changes the timing. A little runout makes every twelfth click stronger.
+function freehub(material){
+  if(!SND.pawl||R.foot||!R.coast){R.clickDistance=0;return}
+  const spacing=6.5*TAU/12;
+  R.clickDistance=(R.clickDistance||0)+R.travel;
+  while(R.clickDistance>=spacing){
+    R.clickDistance-=spacing;
+    R.tooth=((R.tooth||0)+1)%12;
+    const speed=Math.min(1,R.v/40);
+    shot(SND.pawl,0,.024,(R.tooth?.043:.064)*(.32+.68*speed),
+      {rate:cents(60),lp:3050+1200*speed,pan:-.06,fade:.00045});
+    if(R.braking&&R.v>10&&!(R.tooth%3)){
+      const wood=material==='timber',soft=material==='mud';
+      if(SX.buf.white)shot(SX.buf.white,0,.09,(wood?.043:soft?.034:.02)*speed,
+        {lp:wood?2020:soft?540:1210,hp:wood?1150:120,fade:.02});
+    }
+  }
 }

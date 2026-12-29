@@ -42,3 +42,37 @@ for (const scene of ['Осенняя тропа (2)', 'Песочница «Да
   assert.equal(timing.low(), false);
   console.log(scene, 'OK');
 }
+
+// Run the actual clock with alternating fast and slow frames, including a
+// background interval. The 50 ms physics cap must not lengthen a day.
+{
+  const html=fs.readFileSync(path.join(__dirname,'..','Осенняя тропа (2)','index.html'),'utf8');
+  const constants=html.slice(html.indexOf('const DAY_MINUTES'),html.indexOf('const DAYMODES'));
+  const clock=html.match(/function stepDay\(dt\)[\s\S]*?computeLight\(\);return gm}/)[0];
+  const elapsed=html.match(/const elapsed = document.hidden [^;]*;/)[0];
+  const advance=html.match(/const gm = stepDay\([^,]+/)[0];
+  const run=new Function(`
+    ${constants}
+    let FROST=0, shadedFrost=0, last=0;
+    const WXD={day:0}, WX={cloud:0,rain:0}, LT={day:1,sunUp:0,murk:0,dark:0,lamp:0},
+      R={foot:true}, clamp=(v,l,h)=>Math.max(l,Math.min(v,h)), computeLight=()=>{};
+    ${clock}
+    return (ms, hidden=false)=>{
+      const document={hidden}, now=last+ms;
+      ${elapsed}
+      last=now;
+      const dt=Math.min(.05,elapsed);
+      ${advance};
+      return [DAY.h,WXD.day,gm];
+    };
+  `)();
+  const hidden=run(60000,true);
+  assert.ok(Math.abs(hidden[0]-7.2)<1e-8 && hidden[1]===0 && hidden[2]===0);
+  let state;
+  for(let i=0;i<60000;i++){
+    run(20);
+    state=run(100);
+    if(i===29999) assert.ok(Math.abs(state[0]-19.2)<1e-6);
+  }
+  assert.ok(Math.abs(state[0]-7.2)<1e-6 && state[1]===1);
+}
