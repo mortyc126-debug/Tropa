@@ -77,7 +77,6 @@
  // Print the coarse survey once. Symbols are sampled from the stands of
  // this seed. No forest regions or sprite workers are needed for the map.
  function printBase(){
-   if(!NOTRAIL)ensureTrail(MAPW.oy);
    const c=paper.getContext('2d'),im=c.createImageData(W,H),m=MAPW.m;
    for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
      const water=m[i],n=h2(x,y,54)*17-8;

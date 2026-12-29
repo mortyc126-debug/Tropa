@@ -126,10 +126,9 @@ assert.equal(pfBuild(bike),pfBuild(bike));
 assert.equal(pfBuild({...bike,params:{rot:2}}).rot,2,'a regenerated prefab owns its own data');
 console.log('240 region transitions and prefab cache ownership OK');
 
-// Initial road phases are computed before the game starts. They must use the
-// saved seed even when the previous page load consumed different random values.
+// World generation must use the saved seed across page loads.
 const seedStart=game.indexOf('let SEED;'), seedEnd=game.indexOf('const rngFor=',seedStart);
-assert.ok(seedStart>0 && seedEnd>seedStart && seedEnd<game.indexOf('const GWW ='));
+assert.ok(seedStart>0 && seedEnd>seedStart && seedEnd<game.indexOf('const WORLD_AT ='));
 const loadSeed=new Function('localStorage','GAMEMODE','Math',
   game.slice(seedStart,seedEnd)+'\nreturn SEED;');
 const values=new Map();

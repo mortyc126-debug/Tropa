@@ -87,8 +87,20 @@ PREP = """()=>{
    }
  }
  const bridges=LAYERS.filter(l=>l.id?.startsWith('link-')&&l.mat==='bridge');
- assert(bridges.length===2,'Missing plank crossing');
- for(const b of bridges)for(const [x,y] of b.line)regionMake(Math.floor(x/RG),Math.floor(y/RG));
+ assert(!LAYER['trail-east']&&!LAYERS.some(l=>l.trail||l.id?.startsWith('to-trail-')),'Prototype trail');
+ assert(!PLW[0].P.exits.some(e=>e.id==='east'),'Stale exit at camp');
+ const crossings=['elnino-prioz','prioz-koltso','zales-yuzhny','koltso-yuzhny'];
+ assert(bridges.length===crossings.length,'Unexpected number of bridges');
+ for(const id of crossings){
+   const b=bridges.find(l=>l.id.startsWith('link-'+id+'-bridge-'));
+   assert(b,'No crossing on '+id);
+   const depths=b.line.map(p=>__SB.mapwD(...p));
+   assert(depths[0]>0 && depths.at(-1)>0 && Math.min(...depths)<-12,'Dry bed or missing landing '+id);
+   for(const [x,y] of b.line)regionMake(Math.floor(x/RG),Math.floor(y/RG));
+ }
+ for(const r of links)for(const [x,y] of r.pts){
+   if(__SB.mapwD(x,y)<0)assert(matAt(x,y)==='bridge','Road over open water '+r.id);
+ }
  for(const k of ['trail-west','buhta/path-beach','mill/walk','borovoe/road-n','shahty/ridge',
    'koltso/spiral','zales/corn','yuzhny/north','prioz/south','elnino/north','gorny/switchback',
    'almaz/heap','almaz/west']){
